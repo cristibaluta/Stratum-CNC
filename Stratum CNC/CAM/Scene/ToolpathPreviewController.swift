@@ -37,17 +37,14 @@ struct ToolpathPreviewInput {
         (stocks.first { $0.id == setup.stockID } ?? stocks[0]).stock
     }
 
-    /// Whether `toolpath`'s result is on the canvas now: the open toolpath, or every one when none
-    /// is open and `showsAllToolpaths` is on.
+    /// Whether `toolpath`'s result is on the canvas now: the open toolpath, or, when none
+    /// is open and `showsAllToolpaths` is on, every toolpath of the active setup.
     func isShownOnCanvas(_ toolpath: ToolpathData) -> Bool {
-        // No setup selected (an object is): no toolpaths on the canvas
-        guard isSetupSelected else {
-            return false
-        }
         if let selectedToolpathID {
-            return toolpath.id == selectedToolpathID
+            // No setup selected (an object is): no toolpaths on the canvas
+            return isSetupSelected && toolpath.id == selectedToolpathID
         }
-        return showsAllToolpaths
+        return showsAllToolpaths && setup(for: toolpath).id == activeSetupID
     }
 
     func isInActiveSetup(_ toolpath: ToolpathData) -> Bool {

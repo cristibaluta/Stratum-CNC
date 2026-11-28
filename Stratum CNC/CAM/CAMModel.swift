@@ -96,6 +96,7 @@ class CAMModel: ObservableObject {
                 applyActivePlacement()
                 syncFocusToActiveSetup()
                 updateToolpathPreview()
+                generateAllIfNeeded()
             }
         }
     }
@@ -195,9 +196,9 @@ class CAMModel: ObservableObject {
         }
     }
 
-    /// The legend's "All toolpaths": with no toolpath open, every toolpath of every setup is
-    /// calculated (what has no current result yet) and drawn; the ones of a setup that is not
-    /// the active one are faded. An open toolpath always wins: then only that one is shown.
+    /// The legend's "All toolpaths": with no toolpath open, every toolpath of the active setup is
+    /// calculated (what has no current result yet) and drawn. An open toolpath always wins: then
+    /// only that one is shown.
     /// Session-only, like the results.
     @Published var showsAllToolpaths = false {
         didSet {
@@ -1351,7 +1352,7 @@ class CAMModel: ObservableObject {
         guard showsAllToolpaths, selectedToolpathID == nil else {
             return
         }
-        for toolpath in toolpaths {
+        for toolpath in toolpaths where setup(for: toolpath).id == activeSetupID {
             generateIfNeeded(toolpath.id)
         }
     }
