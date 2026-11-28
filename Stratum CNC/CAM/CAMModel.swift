@@ -284,6 +284,10 @@ class CAMModel: ObservableObject {
     /// The objects `ensureDefaultSetups` has already seen, to tell an import from a project opening.
     var seenObjectIDs: Set<UUID> = []
 
+    /// True until the project that was just opened has been put on its first setup
+    /// (see `ensureDefaultSetups`).
+    var pendingFirstSetupSelection = true
+
     /// What the tree has selected: a setup (true) or an object (false). Never both. An object
     /// selected shows its position and size on the right; a setup shows its stock.
     @Published var isSetupSelected = false {
@@ -716,7 +720,8 @@ class CAMModel: ObservableObject {
         guard current.stock != stock else {
             return
         }
-        if setupCountsByStock[current.id, default: 0] > 1 {
+        // The partner of an opposite pair is on this stock by design, it doesn't count as another user
+        if otherSetupCount(on: current.id, besidesPairOf: setup) > 0 {
             let copyID = addStock(current.stock, fixtures: current.fixtures, for: setupID)
             // The copy's fixtures are refitted to the new size, as for any stock change
             setStock(copyID, to: stock)
@@ -725,14 +730,25 @@ class CAMModel: ObservableObject {
         }
     }
 
-    /// Cuts a setup from another of the project's stocks.
+    /// How many setups other than this one and its opposite partner are cut from a stock.
+    private func otherSetupCount(on stockID: UUID, besidesPairOf setup: Setup) -> Int {
+        setups.filter { $0.stockID == stockID && $0.id != setup.id && $0.id != setup.oppositeID }.count
+    }
+
+    /// Cuts a setup from another of the project's stocks. Its opposite partner follows.
     func assignStock(_ stockID: UUID, to setupID: UUID) {
         guard stocks.contains(where: { $0.id == stockID }),
               let index = setups.firstIndex(where: { $0.id == setupID }),
               setups[index].stockID != stockID else {
             return
         }
-        setups[index].stockID = stockID
+        var updated = setups
+        updated[index].stockID = stockID
+        if let partnerID = updated[index].oppositeID,
+           let partner = updated.firstIndex(where: { $0.id == partnerID }) {
+            updated[partner].stockID = stockID
+        }
+        setups = updated
     }
 
     /// Adds a stock to the project and, with `setupID`, cuts that setup from it. The fixtures given
@@ -759,7 +775,7 @@ class CAMModel: ObservableObject {
             return
         }
         let current = projectStock(for: setup)
-        if setupCountsByStock[current.id, default: 0] <= 1 {
+        if otherSetupCount(on: current.id, besidesPairOf: setup) == 0 {
             setStock(current.id, to: stock)
         } else {
             addStock(stock, for: setupID)
@@ -1023,6 +1039,46 @@ class CAMModel: ObservableObject {
         return setup.id
     }
 
+    /// Ends the opposite pair a setup is in; both keep the stock they share.
+    private func unlinkOpposite(of id: UUID) {
+        guard let setup = setup(withID: id), let partnerID = setup.oppositeID else {
+            return
+        }
+        var updated = setups
+        for index in updated.indices where updated[index].id == id || updated[index].id == partnerID {
+            updated[index].oppositeID = nil
+        }
+        setups = updated
+    }
+
+    /// Adds the setup on the face opposite to `id`'s (bottom for a top, back for a front, right for
+    /// a left, and the other way round), cut from the same stock and on the same objects. The two
+    /// are a pair: the stock is shared, so editing it from one changes the other. Returns nil when
+    /// the setup has no opposite face or already has its partner.
+    @discardableResult
+    func addOppositeSetup(of id: UUID) -> UUID? {
+        guard let index = setups.firstIndex(where: { $0.id == id }),
+              let face = setups[index].face,
+              !setups.contains(where: { $0.id == setups[index].oppositeID }) else {
+            return nil
+        }
+        let source = setups[index]
+        let opposite = face.opposite
+        var partner = Setup(face: opposite,
+                            name: Setup.uniqueName(for: opposite, among: Set(setups.map(\.name))),
+                            stockID: source.stockID,
+                            usesFixtures: source.usesFixtures)
+        partner.items = source.items
+        partner.groupID = source.groupID
+        partner.oppositeID = source.id
+        var updated = setups
+        updated[index].oppositeID = partner.id
+        updated.append(partner)
+        setups = updated
+        activeSetupID = partner.id
+        return partner.id
+    }
+
     /// A copy of a setup right after it, with copies of its toolpaths (same objects, same stock and
     /// fixtures, same cuts). Made to be changed afterwards, e.g. cut from another stock. Becomes
     /// the active setup. A rest toolpath's copy stays linked to the copy of its pocket.
@@ -1033,6 +1089,8 @@ class CAMModel: ObservableObject {
         }
         var copy = setups[index]
         copy.id = UUID()
+        // A copy is not part of the original's opposite pair
+        copy.oppositeID = nil
         let taken = Set(setups.map(\.name))
         var number = 2
         while taken.contains("\(copy.name) \(number)") {
@@ -1122,6 +1180,8 @@ class CAMModel: ObservableObject {
         } ?? false
         setups[index].angle = face.angle
         setups[index].axis = axis
+        // Turned to another face, it is no longer the opposite of its partner
+        unlinkOpposite(of: id)
         if wasDefaultName {
             let others = Set(setups.enumerated().filter { $0.offset != index }.map(\.element.name))
             setups[index].name = Setup.uniqueName(for: face, axis: axis, among: others)
@@ -1161,6 +1221,7 @@ class CAMModel: ObservableObject {
         for toolpath in toolpaths(in: id) {
             deleteToolpath(toolpath.id)
         }
+        unlinkOpposite(of: id)
         setups.removeAll { $0.id == id }
         if activeSetupID == id {
             activeSetupID = setups[0].id

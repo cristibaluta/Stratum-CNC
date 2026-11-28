@@ -55,6 +55,19 @@ enum SetupFace: String, Codable, CaseIterable, Identifiable, Sendable {
         self.rawValue.capitalized
     }
 
+    /// The face on the other side of the stock: top/bottom, front/back, left/right. The two are
+    /// cut from the same stock (see `Setup.oppositeID`).
+    var opposite: SetupFace {
+        switch self {
+            case .top:    return .bottom
+            case .bottom: return .top
+            case .front:  return .back
+            case .back:   return .front
+            case .left:   return .right
+            case .right:  return .left
+        }
+    }
+
     var persistedName: String {
         self.rawValue
     }

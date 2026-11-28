@@ -67,9 +67,13 @@ struct Setup: Identifiable, Codable, Hashable, @unchecked Sendable {
     /// The group (virtual object) this setup was made for, if any. The items follow the group's
     /// members: when they change, `CAMModel.syncGroupSetups` updates them.
     var groupID: UUID?
+    /// The setup on the opposite face (top/bottom, front/back, left/right) this one was made as a
+    /// pair with. A pair is always cut from the same stock: editing the stock in one changes the other.
+    /// Both setups point at each other; nil when it has no partner.
+    var oppositeID: UUID?
 
     private enum CodingKeys: String, CodingKey {
-        case id, name, angle, axis, stockID, usesFixtures, items, groupID
+        case id, name, angle, axis, stockID, usesFixtures, items, groupID, oppositeID
     }
 
     /// The key of the stock a setup used to carry; only read.
@@ -86,6 +90,7 @@ struct Setup: Identifiable, Codable, Hashable, @unchecked Sendable {
         usesFixtures = try c.decodeIfPresent(Bool.self, forKey: .usesFixtures) ?? false
         items = try c.decodeIfPresent([SetupItem].self, forKey: .items) ?? []
         groupID = try c.decodeIfPresent(UUID.self, forKey: .groupID)
+        oppositeID = try c.decodeIfPresent(UUID.self, forKey: .oppositeID)
 
         if let saved = try c.decodeIfPresent(UUID.self, forKey: .stockID) {
             stockID = saved

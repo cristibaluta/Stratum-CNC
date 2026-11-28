@@ -820,6 +820,14 @@ struct CAMView: View {
                     editingSetupID = id
                 }
             },
+            onAddOppositeSetup: { sourceID in
+                withAnimation(.easeOut(duration: 0.15)) {
+                    if let id = camModel.addOppositeSetup(of: sourceID) {
+                        camModel.isSetupSelected = true
+                        editingSetupID = id
+                    }
+                }
+            },
             embedded: true
         )
     }

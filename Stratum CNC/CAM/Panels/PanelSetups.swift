@@ -55,6 +55,8 @@ struct PanelSetups: View {
     var onAddCombinedSetup: (([UUID], SetupFace, SetupAxis?) -> Void)?
     /// Context menu: a new setup on a face, on the same objects as the given setup.
     var onAddSetupLike: ((UUID, SetupFace, SetupAxis?) -> Void)?
+    /// Adds the setup on the opposite face, sharing the stock (see `Setup.oppositeID`).
+    var onAddOppositeSetup: ((UUID) -> Void)?
 
     /// Drawn as a section of `PanelProject`: no card of its own, and no send bar (the project's footer has it).
     var embedded = false
@@ -69,6 +71,8 @@ struct PanelSetups: View {
     @State private var choosingOperationFor: UUID?
     /// The setup row under the pointer, which shows its pencil
     @State private var hoveredSetupID: UUID?
+    /// The "Setups" header is under the pointer, which shows its +
+    @State private var isHeaderHovered = false
 
     /// The horizontal padding of a list row (`inspectorListRow`).
     private static let rowInset: CGFloat = 6
@@ -149,7 +153,12 @@ struct PanelSetups: View {
             .help(isExpanded ? "Hide setups" : "Show setups")
 
             addMenu
+                // Only while the header is hovered; it keeps its place so the row doesn't shift
+                .opacity(isHeaderHovered ? 1 : 0)
+                .allowsHitTesting(isHeaderHovered)
         }
+        .contentShape(Rectangle())
+        .onHover { isHeaderHovered = $0 }
     }
 
     /// The + at the top right: a new setup, for one object or for all of them.
@@ -278,6 +287,14 @@ struct PanelSetups: View {
                         .font(.system(size: 12))
                         .lineLimit(1)
                         .truncationMode(.middle)
+                    if let count = toolpathCounts[setup.id], count > 0 {
+                        Text(count == 1 ? "1 op" : "\(count) ops")
+                            .font(.system(size: 10).monospacedDigit())
+                            .foregroundStyle(.tertiary)
+                            .lineLimit(1)
+                            .fixedSize()
+                            .help(count == 1 ? "1 toolpath" : "\(count) toolpaths")
+                    }
                     // The setup that new toolpaths go to: a dot, as the selected row is already highlighted.
                     // It stays when an object is selected instead, and only the highlight goes.
                     if setup.id == activeSetupID {
@@ -287,14 +304,6 @@ struct PanelSetups: View {
                             .help("Active setup")
                     }
                     Spacer(minLength: 4)
-                    if let count = toolpathCounts[setup.id], count > 0 {
-                        Text(count == 1 ? "1 op" : "\(count) ops")
-                            .font(.system(size: 10).monospacedDigit())
-                            .foregroundStyle(.tertiary)
-                            .lineLimit(1)
-                            .fixedSize()
-                            .help(count == 1 ? "1 toolpath" : "\(count) toolpaths")
-                    }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .contentShape(Rectangle())
@@ -319,7 +328,9 @@ struct PanelSetups: View {
                 .buttonStyle(.borderless)
                 .foregroundStyle(.secondary)
                 .help("Edit \(setup.name)")
-
+            }
+            // The active setup always shows its +, the others only while hovered
+            if showsRowActions(setup) || setup.id == activeSetupID {
                 addToolpathButton(for: setup)
             }
         }
@@ -372,14 +383,16 @@ struct PanelSetups: View {
             } label: {
                 Label("Duplicate Setup", systemImage: "plus.square.on.square")
             }
+            if let opposite = setup.face?.opposite, !opposite.isSide || sideFacesAvailable {
+                Button {
+                    onAddOppositeSetup?(setup.id)
+                } label: {
+                    Label("Add \(opposite.title) Setup (same stock)", systemImage: "arrow.up.arrow.down.square")
+                }
+                .disabled(setups.contains { $0.id == setup.oppositeID })
+            }
             faceMenu(title: "Add Setup on Same Objects", systemImage: "plus.square.on.square") { face, axis in
                 onAddSetupLike?(setup.id, face, axis)
-            }
-            Button {
-                renameText = setup.name
-                renamingSetupID = setup.id
-            } label: {
-                Label("Rename…", systemImage: "pencil")
             }
             Divider()
             Button(role: .destructive) {

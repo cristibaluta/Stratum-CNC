@@ -46,6 +46,18 @@ extension CAMModel {
         // What the active setup doesn't include is off the canvas, also for what was just imported
         applyActivePlacement()
 
+        // A project that was just opened starts on its first setup (the top), once every STEP
+        // file has loaded and the setups are healed
+        if pendingFirstSetupSelection, stepWorkspace.modelEntries.allSatisfy({ $0.body != nil }) {
+            pendingFirstSetupSelection = false
+            let first = setups[0]
+            activateSetup(first.id)
+            let owned = first.items.map(\.objectID).first { ids.contains($0) || canvasState.object(withID: $0) != nil }
+            focusedObjectID = owned ?? ids[0]
+            isSetupSelected = false
+            return
+        }
+
         if let focus = focusedObjectID, ids.contains(focus) || canvasState.object(withID: focus) != nil {
             return
         }
