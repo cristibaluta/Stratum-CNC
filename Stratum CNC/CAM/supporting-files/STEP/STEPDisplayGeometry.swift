@@ -13,6 +13,8 @@ struct STEPDisplayGeometry: Sendable {
     struct EdgeRange: Sendable {
         let id: STEP.EdgeID
         let vertices: Range<Int>
+        /// The edge is a circle or a circular arc (the polyline only samples it).
+        var isCircular: Bool = false
     }
     struct Body: Sendable {
         let id: STEP.BodyID
@@ -74,7 +76,11 @@ struct STEPDisplayGeometry: Sendable {
                     points.append(current)
                     previous = current
                 }
-                ranges.append(EdgeRange(id: edge.id, vertices: start..<points.count))
+                var isCircular = false
+                if case .circle = edge.curve {
+                    isCircular = true
+                }
+                ranges.append(EdgeRange(id: edge.id, vertices: start..<points.count, isCircular: isCircular))
             }
             // A body with a mesh but no edges (a smooth STL with no creases and no open boundary)
             // would vanish, and with it its size and position. Its bounding box stands in for edges.

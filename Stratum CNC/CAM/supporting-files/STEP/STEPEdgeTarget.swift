@@ -95,6 +95,17 @@ extension STEPDocumentScene {
         }
         return result
     }
+
+    /// Which of the wanted edges are circles or circular arcs.
+    func circularEdges(among ids: Set<STEP.EdgeID>) -> Set<STEP.EdgeID> {
+        var result: Set<STEP.EdgeID> = []
+        for body in content.geometry.bodies {
+            for edge in body.edges where edge.isCircular && ids.contains(edge.id) {
+                result.insert(edge.id)
+            }
+        }
+        return result
+    }
 }
 
 extension STEPWorkspace {
@@ -115,31 +126,40 @@ extension STEPWorkspace {
                   frame: SetupFrame = .identity,
                   chamferEdge: SC.ChamferEdge? = nil) throws -> [SC.Contour] {
 
-        var polylines = try polylines(for: targets, frame: frame)
-        if let chamferEdge, let rails = Self.chamferRails(of: polylines) {
-            polylines = (chamferEdge == .bottom) ? rails.lower : rails.upper
+        var edges = try sampledEdges(for: targets, frame: frame)
+        if let chamferEdge, let rails = Self.chamferRails(of: edges, points: \.points) {
+            edges = (chamferEdge == .bottom) ? rails.lower : rails.upper
         }
-        return STEPContourBuilder.contours(from: polylines)
+        return STEPContourBuilder.contours(from: edges)
     }
 
     /// The sampled edges as polylines in the toolpath's frame.
     private func polylines(for targets: [STEPEdgeTarget], frame: SetupFrame) throws -> [[SIMD3<Double>]] {
+        try sampledEdges(for: targets, frame: frame).map(\.points)
+    }
 
-        var polylines: [[SIMD3<Double>]] = []
+    /// The sampled edges in the toolpath's frame, each marked when it is a circle or an arc.
+    private func sampledEdges(for targets: [STEPEdgeTarget], frame: SetupFrame) throws -> [STEPContourBuilder.Edge] {
+
+        var edges: [STEPContourBuilder.Edge] = []
         for importID in importIDs(in: targets) {
             guard let scene = documents[importID] else {
                 throw ToolpathGenerator.GenerationError.objectNotFound
             }
             let group = targets.filter { $0.importID == importID }
-            let points = scene.edgePoints(for: Set(group.map(\.edgeID)))
+            let ids = Set(group.map(\.edgeID))
+            let points = scene.edgePoints(for: ids)
+            let circular = scene.circularEdges(among: ids)
             for target in group {
                 guard let edge = points[target.edgeID] else {
                     throw ToolpathGenerator.GenerationError.shapeNotFound
                 }
-                polylines.append(edge.map { frame.map(SIMD3<Double>(Double($0.x), Double($0.y), Double($0.z))) })
+                edges.append(STEPContourBuilder.Edge(
+                    points: edge.map { frame.map(SIMD3<Double>(Double($0.x), Double($0.y), Double($0.z))) },
+                    isCircular: circular.contains(target.edgeID)))
             }
         }
-        return polylines
+        return edges
     }
 
     /// One entry per picked edge for the toolpath panel's "Selected" list: its size and its
@@ -154,17 +174,24 @@ extension STEPWorkspace {
     /// Edges at two heights split into the upper and the lower: a chamfer's rails. `nil` when
     /// they are all at one height (within 0.02 mm).
     private static func chamferRails(of polylines: [[SIMD3<Double>]]) -> (upper: [[SIMD3<Double>]], lower: [[SIMD3<Double>]])? {
-        let heights = polylines.map { $0.isEmpty ? 0 : $0.reduce(0.0) { $0 + $1.z } / Double($0.count) }
+        chamferRails(of: polylines, points: \.self)
+    }
+
+    private static func chamferRails<E>(of items: [E], points: KeyPath<E, [SIMD3<Double>]>) -> (upper: [E], lower: [E])? {
+        let heights = items.map { item -> Double in
+            let p = item[keyPath: points]
+            return p.isEmpty ? 0 : p.reduce(0.0) { $0 + $1.z } / Double(p.count)
+        }
         guard let low = heights.min(), let high = heights.max(), high - low > 0.02 else {
             return nil
         }
         let middle = (low + high) / 2
-        var upper: [[SIMD3<Double>]] = [], lower: [[SIMD3<Double>]] = []
-        for (polyline, height) in zip(polylines, heights) where !polyline.isEmpty {
+        var upper: [E] = [], lower: [E] = []
+        for (item, height) in zip(items, heights) where !item[keyPath: points].isEmpty {
             if height < middle {
-                lower.append(polyline)
+                lower.append(item)
             } else {
-                upper.append(polyline)
+                upper.append(item)
             }
         }
         return (upper, lower)
