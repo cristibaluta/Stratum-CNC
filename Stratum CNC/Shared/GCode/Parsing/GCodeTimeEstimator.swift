@@ -64,37 +64,37 @@ enum GCodeTimeEstimator {
 
             for (letter, value) in Self.words(in: line) {
                 switch letter {
-                case "G":
-                    // `Int(exactly:)` leaves out G91.1, G0.1…, which are not the codes they start with.
-                    switch Int(exactly: value) ?? -1 {
-                    case 0, 1, 2, 3:
-                        mode = Int(value)
-                        isDwell = false
-                    case 4: isDwell = true
-                    case 17, 18, 19: plane = Int(value)
-                    case 20: usesInches = true
-                    case 21: usesInches = false
-                    case 90: isRelative = false
-                    case 91: isRelative = true
+                    case "G":
+                        // `Int(exactly:)` leaves out G91.1, G0.1…, which are not the codes they start with.
+                        switch Int(exactly: value) ?? -1 {
+                            case 0, 1, 2, 3:
+                                mode = Int(value)
+                                isDwell = false
+                            case 4: isDwell = true
+                            case 17, 18, 19: plane = Int(value)
+                            case 20: usesInches = true
+                            case 21: usesInches = false
+                            case 90: isRelative = false
+                            case 91: isRelative = true
+                            default: break
+                        }
+                    case "F": feed = value
+                    case "P": pWord = value
+                    case "S": sWord = value
+                        // In relative mode the words are offsets from where the tool is.
+                    case "X":
+                        target.x = isRelative ? x + value : value
+                        moves = true
+                    case "Y":
+                        target.y = isRelative ? y + value : value
+                        moves = true
+                    case "Z":
+                        target.z = isRelative ? z + value : value
+                        moves = true
+                    case "I": i = value
+                    case "J": j = value
+                    case "R": r = value
                     default: break
-                    }
-                case "F": feed = value
-                case "P": pWord = value
-                case "S": sWord = value
-                // In relative mode the words are offsets from where the tool is.
-                case "X":
-                    target.x = isRelative ? x + value : value
-                    moves = true
-                case "Y":
-                    target.y = isRelative ? y + value : value
-                    moves = true
-                case "Z":
-                    target.z = isRelative ? z + value : value
-                    moves = true
-                case "I": i = value
-                case "J": j = value
-                case "R": r = value
-                default: break
                 }
             }
 
@@ -131,6 +131,7 @@ enum GCodeTimeEstimator {
                                       j: Double,
                                       r: Double?,
                                       clockwise: Bool) -> Double? {
+
             let dx = end.x - start.x, dy = end.y - start.y
 
             if i != 0 || j != 0 {
@@ -139,6 +140,7 @@ enum GCodeTimeEstimator {
                 let from = atan2(start.y - centerY, start.x - centerX)
                 let to = atan2(end.y - centerY, end.x - centerX)
                 var sweep = clockwise ? from - to : to - from
+
                 while sweep <= 0 {
                     sweep += 2 * .pi
                 }
@@ -153,6 +155,7 @@ enum GCodeTimeEstimator {
             if let r, r != 0 {
                 let radius = abs(r)
                 let chord = (dx * dx + dy * dy).squareRoot()
+
                 guard chord > 0, chord <= 2 * radius else {
                     return nil
                 }

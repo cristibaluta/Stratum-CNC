@@ -20,7 +20,7 @@ import Foundation
 /// `MATERIAL` records are read; everything else is skipped. A `cuboid` stock
 /// is the only shape `StockSpec` can describe: `length` runs along X, `width`
 /// along Y and `height` along Z. Not a Makera file (no `BEGIN`) → `nil`.
-struct MakeraHeaderParser: GCodeHeaderParser {
+struct MakeraStudioHeaderParser: GCodeHeaderParser {
 
     private static let linePrefix = ";@MKR|"
 

@@ -14,7 +14,7 @@
 import Foundation
 import StratumCAM
 
-enum ToolpathGCodeBuilder {
+enum GCodeBuilder {
 
     /// One toolpath, ready to go through the G-code engine. It keeps the settings the toolpath
     /// was generated with (feed, plunge, spindle speed, safe heights…) because those differ

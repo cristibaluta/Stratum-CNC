@@ -9,37 +9,6 @@ import Foundation
 import Combine
 import simd
 
-/// Everything derived from a program's lines by reading all of them (the toolpath sections, the
-/// tool numbers, the resume-point index). Built off the main thread when a program loads: each of
-/// these is a full pass with regular expressions, which for a large program took seconds.
-struct ProgramAnalysis: Sendable {
-
-    let toolpaths: [GCodeToolpath]
-    let toolChanges: [GCodeToolpathAnalyzer.ToolChange]
-    let tools: [Int]
-    let resumeResolver: ResumePointResolver
-    /// Time to run the first `n` lines, `lines.count + 1` entries (see `GCodeTimeEstimator`).
-    let cumulativeSeconds: [Double]
-
-    nonisolated static func make(lines: [GCodeLine]) -> ProgramAnalysis {
-        let (toolpaths, toolChanges) = GCodeToolpathAnalyzer.analyzeAll(lines.map { (id: $0.id, text: $0.text) })
-
-        var seen = Set<Int>()
-        var tools: [Int] = []
-        for toolpath in toolpaths {
-            guard let tool = toolpath.toolNumber, seen.insert(tool).inserted else {
-                continue
-            }
-            tools.append(tool)
-        }
-        return ProgramAnalysis(toolpaths: toolpaths,
-                               toolChanges: toolChanges,
-                               tools: tools,
-                               resumeResolver: ResumePointResolver(lines: lines.map(\.text), toolpaths: toolpaths),
-                               cumulativeSeconds: GCodeTimeEstimator.cumulativeSeconds(of: lines.map(\.text)))
-    }
-}
-
 @MainActor
 final class NCFileDocument: ObservableObject {
 
@@ -59,13 +28,7 @@ final class NCFileDocument: ObservableObject {
     @Published var lastError: String?
 
     /// Distinct tool numbers referenced by `T…`/`M6` tool-change pairs in
-    /// the loaded program, in the order each first appears. Cached and
-    /// recomputed only when `lines` actually changes (see `recomputeTools`
-    /// below) rather than being a computed property — `GCodeToolpathAnalyzer`
-    /// is two `NSRegularExpression` passes over every line, and this is read
-    /// from the canvas overlay, whose containing view re-evaluates on every
-    /// `GCodeStore` publish, `scrubLine` included. `GCodeViewer` hit the same
-    /// issue for its own toolpath list; same fix here.
+    /// the loaded program, in the order each first appears.
     @Published private(set) var tools: [Int] = []
 
     /// Every tool/operation section `GCodeToolpathAnalyzer` found in the

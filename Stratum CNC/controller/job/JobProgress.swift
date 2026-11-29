@@ -81,6 +81,7 @@ struct JobProgress: Codable, Equatable {
          originY: Float,
          totalLines: Int,
          now: Date = Date()) {
+
         self.fileName = fileName
         self.fingerprint = fingerprint
         self.remotePath = remotePath
@@ -125,52 +126,53 @@ struct JobProgress: Codable, Equatable {
                           active: Position?,
                           frozen: Position?,
                           now: Date = Date()) -> Outcome {
+
         let base = machineState.split(separator: ":").first.map(String.init) ?? ""
 
         switch phase {
-        case .starting:
-            if let active, let live = Self.livePhase(for: base) {
-                phase = live
-                record(active, at: now)
-                return .changed
-            }
-            if base == "Idle", let sent = playSentAt, now.timeIntervalSince(sent) > Self.startGrace {
-                return .discarded
-            }
-            return .unchanged
-
-        case .running, .held, .suspended:
-            if let live = Self.livePhase(for: base) {
-                guard let active else {
-                    return .unchanged
+            case .starting:
+                if let active, let live = Self.livePhase(for: base) {
+                    phase = live
+                    record(active, at: now)
+                    return .changed
                 }
-                let before = (phase, lastLine, percent)
-                phase = live
-                record(active, at: now)
-                return before == (phase, lastLine, percent) ? .unchanged : .changed
-            }
-            switch base {
-            case "Alarm":
-                phase = .alarm
-                updatedAt = now
-                return .changed
-            case "Idle":
-                if let frozen {
-                    lastLine = max(lastLine, frozen.line)
-                    percent = max(percent, frozen.percent)
+                if base == "Idle", let sent = playSentAt, now.timeIntervalSince(sent) > Self.startGrace {
+                    return .discarded
                 }
-                if percent >= 100 {
-                    return .completed
-                }
-                phase = .interrupted
-                updatedAt = now
-                return .changed
-            default:
                 return .unchanged
-            }
 
-        case .stopped, .alarm, .interrupted:
-            return .unchanged
+            case .running, .held, .suspended:
+                if let live = Self.livePhase(for: base) {
+                    guard let active else {
+                        return .unchanged
+                    }
+                    let before = (phase, lastLine, percent)
+                    phase = live
+                    record(active, at: now)
+                    return before == (phase, lastLine, percent) ? .unchanged : .changed
+                }
+                switch base {
+                    case "Alarm":
+                        phase = .alarm
+                        updatedAt = now
+                        return .changed
+                    case "Idle":
+                        if let frozen {
+                            lastLine = max(lastLine, frozen.line)
+                            percent = max(percent, frozen.percent)
+                        }
+                        if percent >= 100 {
+                            return .completed
+                        }
+                        phase = .interrupted
+                        updatedAt = now
+                        return .changed
+                    default:
+                        return .unchanged
+                }
+
+            case .stopped, .alarm, .interrupted:
+                return .unchanged
         }
     }
 
@@ -189,10 +191,10 @@ struct JobProgress: Codable, Equatable {
 
     private static func livePhase(for base: String) -> Phase? {
         switch base {
-        case "Run": return .running
-        case "Hold": return .held
-        case "Pause": return .suspended
-        default: return nil
+            case "Run": return .running
+            case "Hold": return .held
+            case "Pause": return .suspended
+            default: return nil
         }
     }
 }

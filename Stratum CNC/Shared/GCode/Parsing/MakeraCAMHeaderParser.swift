@@ -145,6 +145,7 @@ struct MakeraCAMHeaderParser: GCodeHeaderParser {
             return nil
         }
         let scale = unitScale(captures(of: stockUnit, in: body)?.first)
+        
         return (x * scale, y * scale, z * scale)
     }
 

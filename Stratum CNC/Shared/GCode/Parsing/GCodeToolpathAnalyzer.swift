@@ -94,20 +94,21 @@ struct GCodeToolpathAnalyzer {
 
             // A modal command alone does not move. Subsequent coordinate-only
             // blocks do, including repeated holes in a canned drilling cycle.
-            let hasAxes = text.range(of: #"(?i)[XYZ]\s*[-+]?(?:\d|\.)"#,
-                                     options: .regularExpression) != nil
-            let hasCenter = text.range(of: #"(?i)[IJ]\s*[-+]?(?:\d|\.)"#,
-                                       options: .regularExpression) != nil
+            let hasAxes = text.range(of: #"(?i)[XYZ]\s*[-+]?(?:\d|\.)"#, options: .regularExpression) != nil
+            let hasCenter = text.range(of: #"(?i)[IJ]\s*[-+]?(?:\d|\.)"#, options: .regularExpression) != nil
             guard let motion = modalMotion,
                   hasAxes || ([2, 3].contains(motion) && hasCenter) else {
                 continue
             }
-            let kind: MoveKind = (81...89).contains(motion) ? .drilling
+            let kind: MoveKind = (81...89).contains(motion)
+                ? .drilling
                 : (motion == 0 ? .rapid : .cutting)
+
             if currentKind != kind {
                 finishCurrent()
                 currentKind = kind
-                currentOperation = kind == .drilling ? "Drilling (G\(motion))"
+                currentOperation = kind == .drilling 
+                    ? "Drilling (G\(motion))"
                     : (kind == .rapid ? "Rapid" : "Cutting")
             }
             if currentStart == nil {
@@ -122,6 +123,7 @@ struct GCodeToolpathAnalyzer {
         // Rapid-only sections are generally setup/repositioning rather than
         // toolpaths. Keep them only when there is no cutting/drilling result.
         let machining = result.filter { $0.operation != "Rapid" }
+
         return (machining.isEmpty ? result : machining, toolChanges)
     }
 
@@ -155,6 +157,7 @@ struct GCodeToolpathAnalyzer {
 
     private static func extractCodes(from text: String) -> [(letter: String, value: Int)] {
         let range = NSRange(text.startIndex..., in: text)
+
         return codeRegex.matches(in: text, range: range).compactMap { match in
             guard match.numberOfRanges >= 3,
                   let letterRange = Range(match.range(at: 1), in: text),
@@ -169,6 +172,7 @@ struct GCodeToolpathAnalyzer {
 
     private static func extractToolNumber(from text: String) -> Int? {
         let range = NSRange(text.startIndex..., in: text)
+        
         guard let match = toolRegex.firstMatch(in: text, range: range),
               let valueRange = Range(match.range(at: 1), in: text) else {
             return nil

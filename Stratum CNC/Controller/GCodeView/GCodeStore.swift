@@ -358,7 +358,7 @@ class GCodeStore: ObservableObject {
         // bump `camModel.revision`, which must not make the fresh program look outdated.
         // Re-read the setup's toolpaths: they may have been edited or removed while generating.
         let current = listed()
-        let plan = ToolpathGCodeBuilder.plan(toolpaths: current, generations: camModel.generations)
+        let plan = GCodeBuilder.plan(toolpaths: current, generations: camModel.generations)
         guard !plan.sections.isEmpty else {
             endCAMImport()
             camImportMessage = plan.nothingToGenerateMessage
@@ -374,7 +374,7 @@ class GCodeStore: ObservableObject {
 
         // The engine can take a while on a big job; keep it off the main thread.
         let gcode = await Task.detached(priority: .userInitiated) {
-            ToolpathGCodeBuilder.generate(sections, stock: stock, setup: headerSetup)
+            GCodeBuilder.generate(sections, stock: stock, setup: headerSetup)
         }.value
 
         await finishGeneratingFromCAM(gcode: gcode, plan: plan, camRevision: revision)
@@ -457,7 +457,7 @@ class GCodeStore: ObservableObject {
         camProgress = []
     }
 
-    private func finishGeneratingFromCAM(gcode: String, plan: ToolpathGCodeBuilder.Plan, camRevision: Int?) async {
+    private func finishGeneratingFromCAM(gcode: String, plan: GCodeBuilder.Plan, camRevision: Int?) async {
 
         guard !gcode.isEmpty else {
             endCAMImport()
