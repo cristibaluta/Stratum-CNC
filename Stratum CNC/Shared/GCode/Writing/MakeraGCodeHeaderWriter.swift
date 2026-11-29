@@ -97,7 +97,9 @@ enum MakeraGCodeHeaderWriter {
                                              ("name", section.name)]))
         }
         lines.append(";@MKR|END")
+
         lines.append("G90 G21")
+
         if let setup = job.setup {
             lines.append("; Setup: \(clean(setup.name)) (\(setup.orientationTitle), stock turned \(setup.angle.roundedInt) deg about \(setup.axis.title))")
         }
