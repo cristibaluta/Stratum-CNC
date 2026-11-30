@@ -17,9 +17,12 @@ import StratumCAM
 
 extension GCodeBuilder {
 
-    /// The motion for one toolpath's outputs: one `motion(for:)` per output (each carries its own
-    /// settings), joined in order. This is the text the program is built from, so anything that
-    /// wants to agree with the program (the time estimate shown in CAM) should use it.
+    /// The motion for one operation's outputs, in order. Each output carries its own settings and
+    /// already starts and ends at its `safeZ`; the retract between the passes of one output is
+    /// decided when the toolpath is generated (`MachineSettings.retractPolicy`).
+    ///
+    /// This is the text the program is built from, so anything that wants to agree with it (the
+    /// time estimate shown in CAM) should use it.
     static func motion(for outputs: [SC.OutputToolpath]) -> String {
         outputs
             .map { motion(for: $0).trimmingCharacters(in: .newlines) }

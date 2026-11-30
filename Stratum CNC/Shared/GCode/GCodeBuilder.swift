@@ -8,6 +8,11 @@
 //    - the tool changes, spindle, air and clearance moves between and around them,
 //    - the `;@MKR|…` header at the top (`MakeraGCodeHeaderWriter`) and the footer at the end.
 //
+//  Every height and speed comes from the toolpath's own `SC.MachineSettings`: nothing about the
+//  machine is hardcoded here. Between operations the tool retracts to `safeZ`; between the passes
+//  of one operation it only lifts `retractZ` (decided when the toolpath is generated, see
+//  `ToolpathGenerator.makeSettings`).
+//
 //  Two steps, so the slow part can run off the main thread:
 //    1. `plan(toolpaths:generations:)` — cheap. Decides which toolpaths are ready to be
 //       posted and which are not (and why). Reads CAM state, so call it on the main actor.
@@ -17,16 +22,17 @@
 //
 //      ;@MKR|BEGIN … ;@MKR|END
 //      G90 G21
+//
 //      ;@MKR|TOOLPATH_START|toolpath_number=1
+//      ; Operation 1: Contour
 //      ; T1-3.175*2*8mm Flat End(Metal)
 //      T1 M6
 //      M7
 //      G0 X.. Y..            (first XY, spindle still off)
 //      S12000 M3
-//      G0 Z15
-//      G0 Z3
+//      G0 Z<safeZ>
 //      …motion…
-//      G0 Z15
+//      G0 Z<safeZ>
 //      M9
 //      …next toolpath: a tool change only if the tool differs, a spindle start only if the speed does…
 //      M5
@@ -152,13 +158,11 @@ enum GCodeBuilder {
     /// - Parameter stock: the stock the setup is cut from (`CAMModel.stock(for:)`): it goes in the header.
     /// - Parameter toolSlots: the `T<n>` each tool has on the machine, by `Tool.id`. Tools that
     ///   aren't listed are numbered in order of first use, which only matches the machine by luck.
-    /// - Parameter framing: clearance / approach heights, air assist, spindle warm-up.
     /// - Returns: `""` when no section has any motion.
     static func generate(_ sections: [Section],
                          stock: StockMaterial? = nil,
                          setup: Setup? = nil,
-                         toolSlots: [UUID: Int] = [:],
-                         framing: ProgramFraming = ProgramFraming()) -> String {
+                         toolSlots: [UUID: Int] = [:]) -> String {
 
         /// A section with its motion written, ready to be placed in the program.
         struct Piece {
@@ -166,9 +170,13 @@ enum GCodeBuilder {
             let motion: String
             /// The first XY the motion goes to, when it starts with a rapid.
             let startPoint: String?
-            /// Each output carries its own settings; the spindle starts once per section, at the
-            /// first one's speed.
-            let spindleSpeed: Double
+            /// Each output carries its own settings; the section's spindle speed and heights are
+            /// the first one's (the spindle starts once per section).
+            let settings: SC.MachineSettings
+
+            var spindleSpeed: Double { settings.cutting.spindleSpeed }
+            /// Retract height between operations: the toolpath's safe Z.
+            var clearanceZ: Double { settings.safeZ }
         }
 
         let pieces = sections.compactMap { section -> Piece? in
@@ -179,8 +187,7 @@ enum GCodeBuilder {
             return Piece(section: section,
                          motion: text,
                          startPoint: startPoint(of: section.outputs),
-                         spindleSpeed: section.outputs.first?.settings.cutting.spindleSpeed
-                                       ?? section.settings.cutting.spindleSpeed)
+                         settings: section.outputs.first?.settings ?? section.settings)
         }
         guard !pieces.isEmpty else {
             return ""
@@ -217,7 +224,9 @@ enum GCodeBuilder {
         for (index, piece) in pieces.enumerated() {
             let toolNumber = toolNumbers[piece.section.tool.id] ?? 0
 
+            lines.append("") // blank line between operations
             lines.append(";@MKR|TOOLPATH_START|toolpath_number=\(index + 1)")
+            lines.append("; Operation \(index + 1): \(MakeraGCodeHeaderWriter.clean(piece.section.name))")
 
             if currentTool != toolNumber {
                 if currentTool != nil {
@@ -228,30 +237,22 @@ enum GCodeBuilder {
                 currentSpeed = nil
             }
 
-            if framing.airAssist {
-                lines.append("M7")
-            }
-            // Over the first cutting point with the spindle still off, then up to clearance
-            // and down to the approach height.
+            lines.append("M7")
+            // Over the first cutting point with the spindle still off, then up to safe Z; the
+            // motion's own first move takes it down from there.
             if let startPoint = piece.startPoint {
                 lines.append("G0 \(startPoint)")
             }
             if currentSpeed != piece.spindleSpeed {
                 lines.append("S\(MakeraGCodeHeaderWriter.format(piece.spindleSpeed)) M3")
-                if framing.spindleWarmUpSeconds > 0 {
-                    lines.append("G4 P\(MakeraGCodeHeaderWriter.format(framing.spindleWarmUpSeconds))")
-                }
                 currentSpeed = piece.spindleSpeed
             }
-            lines.append("G0 Z\(MakeraGCodeHeaderWriter.format(framing.clearanceZ))")
-            lines.append("G0 Z\(MakeraGCodeHeaderWriter.format(framing.approachZ))")
+            lines.append("G0 Z\(MakeraGCodeHeaderWriter.format(piece.clearanceZ))")
 
             lines.append(piece.motion)
 
-            lines.append("G0 Z\(MakeraGCodeHeaderWriter.format(framing.clearanceZ))")
-            if framing.airAssist {
-                lines.append("M9")
-            }
+            lines.append("G0 Z\(MakeraGCodeHeaderWriter.format(piece.clearanceZ))")
+            lines.append("M9")
             currentTool = toolNumber
         }
 

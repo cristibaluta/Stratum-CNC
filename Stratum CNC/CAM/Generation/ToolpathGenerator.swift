@@ -316,6 +316,11 @@ enum ToolpathGenerator {
                                   safeZ: toolpath.safeZ,
                                   retractZ: min(toolpath.retractZ, toolpath.safeZ),
                                   targetDepth: abs(depth),
+                                  // Between the layers of one operation the tool only lifts `retractZ`
+                                  // above the layer it just cut, instead of going all the way up to
+                                  // `safeZ` (which is for getting between operations). Where the hop
+                                  // isn't known to be safe the engine still retracts to `safeZ`.
+                                  retractPolicy: .clearance,
                                   // Only the operations that use them read these (see
                                   // `SC.OperationRequirements.usesAllowance`); the rest ignore them.
                                   allowance: toolpath.operation.stockToLeave,
