@@ -126,7 +126,15 @@ enum GCodeBuilder {
     /// in order into a single program that starts with a Makera-style `;@MKR|…` header
     /// (machine, stock, tools, time estimate, toolpath list).
     /// - Parameter stock: the stock the setup is cut from (`CAMModel.stock(for:)`): it goes in the header.
-    static func generate(_ sections: [Section], stock: StockMaterial? = nil, setup: Setup? = nil) -> String {
+    /// - Parameter toolSlots: the `T<n>` each tool has on the machine, by `Tool.id`. Tools that
+    ///   aren't listed are numbered in order of first use, which only matches the machine by luck.
+    ///
+    /// Everything that isn't motion — clearance height, spindle, air, tool change, end of
+    /// program — is written by `MakeraGCodeHeaderWriter`. The engine is only asked for the moves.
+    static func generate(_ sections: [Section],
+                         stock: StockMaterial? = nil,
+                         setup: Setup? = nil,
+                         toolSlots: [UUID: Int] = [:]) -> String {
 
         let engine = SCGCodeEngine()
 
@@ -136,6 +144,8 @@ enum GCodeBuilder {
             guard !gcode.isEmpty else {
                 return nil
             }
+            // TODO: pass the toolpath's own spindle speed (`section.settings`) as `spindleSpeed:`.
+            // Until then it is read from the engine's `M03 S…` line.
             return MakeraGCodeHeaderWriter.Section(name: section.name, tool: section.tool, gcode: gcode)
         }
 
@@ -143,6 +153,6 @@ enum GCodeBuilder {
             return ""
         }
         return MakeraGCodeHeaderWriter.program(sections: programs,
-                                               job: MakeraGCodeHeaderWriter.JobInfo(stock: stock, setup: setup))
+                                               job: MakeraGCodeHeaderWriter.JobInfo(stock: stock, setup: setup, toolSlots: toolSlots))
     }
 }
