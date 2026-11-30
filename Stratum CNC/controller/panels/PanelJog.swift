@@ -159,58 +159,47 @@ struct PanelJog: View {
     }
 
     private var speedPicker: some View {
-        HStack {
-            Text("Speed")
-                .font(.caption)
-            Picker("Speed", selection: $holdFeed) {
-                Text("Slow").tag(250.0)
-                Text("Medium").tag(750.0)
-                Text("Fast").tag(1500.0)
-            }
-            .labelsHidden()
-            .help("250 / 750 / 1500 mm/min. The machine coasts a little after release — faster means further.")
-            Spacer()
+        Picker("Speed", selection: $holdFeed) {
+            Text("Slow").tag(250.0)
+            Text("Medium").tag(750.0)
+            Text("Fast").tag(1500.0)
         }
+        .pickerStyle(.segmented)
+        .labelsHidden()
+        .help("250 / 750 / 1500 mm/min")
     }
 
     private var stepPicker: some View {
-        HStack {
-            Text("Step")
-                .font(.caption)
             Picker("Step", selection: $selectedJogStep) {
-                Text("0.01 mm").tag(0.01)
-                Text("0.1 mm").tag(0.1)
-                Text("1 mm").tag(1.0)
-                Text("10 mm").tag(10.0)
+                Text("0.01").tag(0.01)
+                Text("0.1").tag(0.1)
+                Text("1").tag(1.0)
+                Text("10").tag(10.0)
                 if ![0.01, 0.1, 1.0, 10.0, 100.0].contains(selectedJogStep) {
                     Text("\(selectedJogStep, specifier: "%g") mm")
                         .tag(selectedJogStep)
                 }
             }
-            .pickerStyle(.menu)
+            .pickerStyle(.segmented)
             .labelsHidden()
-            Spacer()
-        }
+            .font(.caption)
     }
 
     private var joystickView: some View {
         Grid(horizontalSpacing: 5, verticalSpacing: 8) {
+            // Row 1
             GridRow {
                 diagonalButton("arrow.up.left", help: "X- Y+", directions: [.xMinus, .yPlus])
                 jogButton("arrow.up", help: "Y+", direction: .yPlus, isHighlighted: $topHighlighted)
                 diagonalButton("arrow.up.right", help: "X+ Y+", directions: [.xPlus, .yPlus])
             }
+            // Row 2
             GridRow {
                 jogButton("arrow.left", help: "X-", direction: .xMinus, isHighlighted: $leftHighlighted)
-                Button {
-                    onJog?(.absolute(x: 0, y: 0, z: nil, a: nil))
-                } label: {
-                    Image(systemName: "scope")
-                        .frame(width: 36, height: 30)
-                }
-                .help("Go to the work's XY zero")
+                centerButton()
                 jogButton("arrow.right", help: "X+", direction: .xPlus, isHighlighted: $rightHighlighted)
             }
+            // Row 3
             GridRow {
                 diagonalButton("arrow.down.left", help: "X- Y-", directions: [.xMinus, .yMinus])
                 jogButton("arrow.down", help: "Y-", direction: .yMinus, isHighlighted: $bottomHighlighted)
@@ -223,8 +212,12 @@ struct PanelJog: View {
     private func diagonalButton(_ systemName: String,
                                 help: String,
                                 directions: [JogDirection]) -> some View {
-        JogPadButton(systemName: systemName, minWidth: 36, minHeight: 30, showsChrome: false,
-                     isHighlighted: false, begin: { beginJog(directions) })
+        JogPadButton(systemName: systemName,
+                     minWidth: 36,
+                     minHeight: 30,
+                     showsChrome: false,
+                     isHighlighted: false,
+                     begin: { beginJog(directions) })
             .help(help)
     }
 
@@ -255,9 +248,27 @@ struct PanelJog: View {
                            h: CGFloat? = 30,
                            direction: JogDirection,
                            isHighlighted: Binding<Bool>) -> some View {
-        JogPadButton(systemName: systemName, minWidth: w, minHeight: h, showsChrome: true,
-                     isHighlighted: isHighlighted.wrappedValue, begin: { beginJog([direction]) })
-            .help(help)
+
+        JogPadButton(systemName: systemName,
+                     minWidth: w,
+                     minHeight: h,
+                     showsChrome: true,
+                     isHighlighted: isHighlighted.wrappedValue,
+                     begin: {
+                         beginJog([direction])
+                     })
+        .help(help)
+    }
+
+    private func centerButton() -> some View {
+        Button {
+            onJog?(.absolute(x: 0, y: 0, z: nil, a: nil))
+        } label: {
+            Image(systemName: "scope")
+                .frame(width: 36, height: 30)
+        }
+        .buttonStyle(PlainButtonStyle())
+        .help("Go to the work's XY zero")
     }
 
     /// A pad button went down. What it does is decided now, by the mode at
@@ -266,17 +277,17 @@ struct PanelJog: View {
     /// away), even if the mode was switched in between.
     private func beginJog(_ directions: [JogDirection]) -> (_ cancelled: Bool) -> Void {
         switch jogMode {
-        case .hold:
-            directions.forEach { onHold?($0, true) }
-            return { _ in
-                directions.forEach { onHold?($0, false) }
-            }
-        case .step:
-            return { cancelled in
-                if !cancelled {
-                    step(directions)
+            case .hold:
+                directions.forEach { onHold?($0, true) }
+                return { _ in
+                    directions.forEach { onHold?($0, false) }
                 }
-            }
+            case .step:
+                return { cancelled in
+                    if !cancelled {
+                        step(directions)
+                    }
+                }
         }
     }
 
@@ -292,6 +303,7 @@ struct PanelJog: View {
         let y = directions.reduce(0) { $0 + $1.unit.y }
         let z = directions.reduce(0) { $0 + $1.unit.z }
         let a = directions.reduce(0) { $0 + $1.unit.a }
+
         onJog?(.relative(x: x == 0 ? nil : x * selectedJogStep,
                          y: y == 0 ? nil : y * selectedJogStep,
                          z: z == 0 ? nil : z * selectedJogStep,
@@ -323,18 +335,12 @@ struct PanelJog: View {
     }
 }
 
-/// A jog button driven by one `DragGesture(minimumDistance: 0)` instead of a
-/// `Button`. On macOS a `Button` tracks the mouse itself until mouse-up, so a
-/// gesture attached next to it never sees the mouse-down and hold-to-jog
-/// silently does nothing. This view owns the whole press, for both modes.
 private struct JogPadButton: View {
 
     let systemName: String
     var minWidth: CGFloat?
     var minHeight: CGFloat?
-    /// False for the diagonal corners: just the glyph.
     var showsChrome: Bool
-    /// Lit from outside (the game controller's D-pad).
     var isHighlighted: Bool
     /// Called on mouse-down; returns what to do on mouse-up (`true` = the
     /// pointer was dragged well away, i.e. the click was abandoned).
