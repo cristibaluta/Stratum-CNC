@@ -121,7 +121,7 @@ final class ToolpathGenerationStore: ObservableObject {
 
                     // The same program text the export would write for this toolpath, so the
                     // time shown here is the one that ends up in the G-code header.
-                    let gcode = SCGCodeEngine().generateGCode(from: outputs, settings: ToolpathGenerator.makeSettings(from: toolpath))
+                    let gcode = GCodeBuilder.motion(for: outputs)
                     let estimatedSeconds = GCodeTimeEstimator.estimateSeconds(of: gcode)
 
                     return ComputedGeneration(outcome: .success(outputs),

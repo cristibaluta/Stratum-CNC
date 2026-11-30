@@ -2,13 +2,36 @@
 //  ToolpathGCodeBuilder.swift
 //  Stratum CNC
 //
-//  Turns the toolpaths the user generated in CAM into a G-code program, using
-//  StratumCAM's `SCGCodeEngine`.
+//  Turns the toolpaths the user generated in CAM into a G-code program. StratumCAM only makes
+//  the toolpaths (waypoints + settings); everything G-code is written here:
+//    - the motion of each toolpath (`GCodeBuilder+Motion.swift`),
+//    - the tool changes, spindle, air and clearance moves between and around them,
+//    - the `;@MKR|…` header at the top (`MakeraGCodeHeaderWriter`) and the footer at the end.
 //
 //  Two steps, so the slow part can run off the main thread:
 //    1. `plan(toolpaths:generations:)` — cheap. Decides which toolpaths are ready to be
 //       posted and which are not (and why). Reads CAM state, so call it on the main actor.
-//    2. `generate(_:)` — the engine run. Touches no shared state; safe on any thread.
+//    2. `generate(_:)` — writes the program. Touches no shared state; safe on any thread.
+//
+//  Program layout (what Makera Studio writes):
+//
+//      ;@MKR|BEGIN … ;@MKR|END
+//      G90 G21
+//      ;@MKR|TOOLPATH_START|toolpath_number=1
+//      ; T1-3.175*2*8mm Flat End(Metal)
+//      T1 M6
+//      M7
+//      G0 X.. Y..            (first XY, spindle still off)
+//      S12000 M3
+//      G0 Z15
+//      G0 Z3
+//      …motion…
+//      G0 Z15
+//      M9
+//      …next toolpath: a tool change only if the tool differs, a spindle start only if the speed does…
+//      M5
+//      G28
+//      M2
 //
 
 import Foundation
@@ -120,39 +143,156 @@ enum GCodeBuilder {
         return plan
     }
 
-    // MARK: Step 2 — the engine run
+    // MARK: Step 2 — the program
 
-    /// One `SCGCodeEngine.generateGCode` call per toolpath, each with its own settings, joined
-    /// in order into a single program that starts with a Makera-style `;@MKR|…` header
-    /// (machine, stock, tools, time estimate, toolpath list).
+    /// Writes the whole program: header, then every section with its tool change and spindle
+    /// start, then the footer. A tool is only changed when it differs from the one before it, and
+    /// the spindle is only (re)started when its speed differs, so nothing is written twice.
+    ///
     /// - Parameter stock: the stock the setup is cut from (`CAMModel.stock(for:)`): it goes in the header.
     /// - Parameter toolSlots: the `T<n>` each tool has on the machine, by `Tool.id`. Tools that
     ///   aren't listed are numbered in order of first use, which only matches the machine by luck.
-    ///
-    /// Everything that isn't motion — clearance height, spindle, air, tool change, end of
-    /// program — is written by `MakeraGCodeHeaderWriter`. The engine is only asked for the moves.
+    /// - Parameter framing: clearance / approach heights, air assist, spindle warm-up.
+    /// - Returns: `""` when no section has any motion.
     static func generate(_ sections: [Section],
                          stock: StockMaterial? = nil,
                          setup: Setup? = nil,
-                         toolSlots: [UUID: Int] = [:]) -> String {
+                         toolSlots: [UUID: Int] = [:],
+                         framing: ProgramFraming = ProgramFraming()) -> String {
 
-        let engine = SCGCodeEngine()
+        /// A section with its motion written, ready to be placed in the program.
+        struct Piece {
+            let section: Section
+            let motion: String
+            /// The first XY the motion goes to, when it starts with a rapid.
+            let startPoint: String?
+            /// Each output carries its own settings; the spindle starts once per section, at the
+            /// first one's speed.
+            let spindleSpeed: Double
+        }
 
-        let programs = sections.compactMap { section -> MakeraGCodeHeaderWriter.Section? in
-            let gcode = engine.generateGCode(from: section.outputs, settings: section.settings)
-                .trimmingCharacters(in: .newlines)
-            guard !gcode.isEmpty else {
+        let pieces = sections.compactMap { section -> Piece? in
+            let text = motion(for: section.outputs)
+            guard !text.isEmpty else {
                 return nil
             }
-            // TODO: pass the toolpath's own spindle speed (`section.settings`) as `spindleSpeed:`.
-            // Until then it is read from the engine's `M03 S…` line.
-            return MakeraGCodeHeaderWriter.Section(name: section.name, tool: section.tool, gcode: gcode)
+            return Piece(section: section,
+                         motion: text,
+                         startPoint: startPoint(of: section.outputs),
+                         spindleSpeed: section.outputs.first?.settings.cutting.spindleSpeed
+                                       ?? section.settings.cutting.spindleSpeed)
         }
-
-        guard !programs.isEmpty else {
+        guard !pieces.isEmpty else {
             return ""
         }
-        return MakeraGCodeHeaderWriter.program(sections: programs,
-                                               job: MakeraGCodeHeaderWriter.JobInfo(stock: stock, setup: setup, toolSlots: toolSlots))
+
+        // Tools the program uses, in order of first use.
+        var toolsInOrder: [Tool] = []
+        var seenTools = Set<UUID>()
+        for piece in pieces where seenTools.insert(piece.section.tool.id).inserted {
+            toolsInOrder.append(piece.section.tool)
+        }
+        let (toolNumbers, slotWarnings) = assignToolNumbers(toolsInOrder, slots: toolSlots)
+
+        // Header.
+        var lines = MakeraGCodeHeaderWriter.header(
+            job: MakeraGCodeHeaderWriter.JobInfo(stock: stock),
+            tools: toolsInOrder.map { (tool: $0, number: toolNumbers[$0.id] ?? 0) },
+            toolpaths: pieces.map { (name: $0.section.name, toolNumber: toolNumbers[$0.section.tool.id] ?? 0) },
+            estimatedSeconds: pieces.reduce(0.0) { $0 + GCodeTimeEstimator.estimateSeconds(of: $1.motion) })
+
+        lines.append("G90 G21")
+        if let setup {
+            lines.append("; Setup: \(MakeraGCodeHeaderWriter.clean(setup.name)) (\(setup.orientationTitle), stock turned \(setup.angle.roundedInt) deg about \(setup.axis.title))")
+        }
+        for warning in slotWarnings {
+            lines.append("; WARNING: \(warning)")
+        }
+
+        // Body. What is in the spindle and how fast it turns, so that a toolpath only changes what
+        // is different from the one before it (Makera does the same).
+        var currentTool: Int?
+        var currentSpeed: Double?
+
+        for (index, piece) in pieces.enumerated() {
+            let toolNumber = toolNumbers[piece.section.tool.id] ?? 0
+
+            lines.append(";@MKR|TOOLPATH_START|toolpath_number=\(index + 1)")
+
+            if currentTool != toolNumber {
+                if currentTool != nil {
+                    lines.append("M5") // the previous toolpath left the spindle running
+                }
+                lines.append("; T\(toolNumber)-\(MakeraGCodeHeaderWriter.clean(piece.section.tool.name))")
+                lines.append("T\(toolNumber) M6")
+                currentSpeed = nil
+            }
+
+            if framing.airAssist {
+                lines.append("M7")
+            }
+            // Over the first cutting point with the spindle still off, then up to clearance
+            // and down to the approach height.
+            if let startPoint = piece.startPoint {
+                lines.append("G0 \(startPoint)")
+            }
+            if currentSpeed != piece.spindleSpeed {
+                lines.append("S\(MakeraGCodeHeaderWriter.format(piece.spindleSpeed)) M3")
+                if framing.spindleWarmUpSeconds > 0 {
+                    lines.append("G4 P\(MakeraGCodeHeaderWriter.format(framing.spindleWarmUpSeconds))")
+                }
+                currentSpeed = piece.spindleSpeed
+            }
+            lines.append("G0 Z\(MakeraGCodeHeaderWriter.format(framing.clearanceZ))")
+            lines.append("G0 Z\(MakeraGCodeHeaderWriter.format(framing.approachZ))")
+
+            lines.append(piece.motion)
+
+            lines.append("G0 Z\(MakeraGCodeHeaderWriter.format(framing.clearanceZ))")
+            if framing.airAssist {
+                lines.append("M9")
+            }
+            currentTool = toolNumber
+        }
+
+        // Footer: spindle off, park, stop.
+        lines.append("M5")
+        lines.append("G28")
+        lines.append("M2")
+
+        return lines.joined(separator: "\n") + "\n"
+    }
+
+    // MARK: Tool numbers
+
+    /// A tool with a slot in `slots` gets it; the others get the lowest number nobody has claimed,
+    /// in order of first use. Returns what to say about two tools claiming the same slot.
+    private static func assignToolNumbers(_ tools: [Tool], slots: [UUID: Int]) -> (numbers: [UUID: Int], warnings: [String]) {
+
+        var numbers: [UUID: Int] = [:]
+        var owner: [Int: Tool] = [:]
+        var warnings: [String] = []
+
+        for tool in tools {
+            guard let slot = slots[tool.id] else {
+                continue
+            }
+            if let other = owner[slot] {
+                warnings.append("tools \(MakeraGCodeHeaderWriter.clean(other.name)) and \(MakeraGCodeHeaderWriter.clean(tool.name)) both use T\(slot)")
+            } else {
+                owner[slot] = tool
+            }
+            numbers[tool.id] = slot
+        }
+
+        var next = 1
+        for tool in tools where numbers[tool.id] == nil {
+            while owner[next] != nil {
+                next += 1
+            }
+            numbers[tool.id] = next
+            owner[next] = tool
+        }
+        return (numbers, warnings)
     }
 }
