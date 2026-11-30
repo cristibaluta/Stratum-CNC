@@ -107,9 +107,9 @@ struct GCodeToolpathAnalyzer {
             if currentKind != kind {
                 finishCurrent()
                 currentKind = kind
-                currentOperation = kind == .drilling 
+                currentOperation = kind == .drilling
                     ? "Drilling (G\(motion))"
-                    : (kind == .rapid ? "Rapid" : "Cutting")
+                    : (kind == .rapid ? "Rapid" : "Pass")
             }
             if currentStart == nil {
                 currentStart = line.id
@@ -172,7 +172,7 @@ struct GCodeToolpathAnalyzer {
 
     private static func extractToolNumber(from text: String) -> Int? {
         let range = NSRange(text.startIndex..., in: text)
-        
+
         guard let match = toolRegex.firstMatch(in: text, range: range),
               let valueRange = Range(match.range(at: 1), in: text) else {
             return nil

@@ -170,7 +170,7 @@ struct GCodeViewer: View {
                     Image(systemName: "point.topleft.down.curvedto.point.bottomright.up")
                         .font(.title2)
                         .foregroundStyle(.secondary)
-                    Text("No cutting toolpaths detected")
+                    Text("No operations or passes detected")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
@@ -179,14 +179,24 @@ struct GCodeViewer: View {
                 .padding()
             } else {
                 List(selection: $model.selectedToolpathID) {
-                    ForEach(toolpaths) { toolpath in
-                        ToolpathRow(toolpath: toolpath)
-                            .tag(toolpath.id)
-                            .contentShape(Rectangle())
-                            .onTapGesture {
-                                model.selectedToolpathID = toolpath.id
-                                model.requestedLine = toolpath.startLine
+                    ForEach(GCodeOperation.group(toolpaths)) { operation in
+                        Section {
+                            ForEach(operation.passes) { toolpath in
+                                ToolpathRow(toolpath: toolpath)
+                                    .tag(toolpath.id)
+                                    .contentShape(Rectangle())
+                                    .onTapGesture {
+                                        model.selectedToolpathID = toolpath.id
+                                        model.requestedLine = toolpath.startLine
+                                    }
                             }
+                        } header: {
+                            OperationHeader(operation: operation)
+                                .contentShape(Rectangle())
+                                .onTapGesture {
+                                    model.requestedLine = operation.startLine
+                                }
+                        }
                     }
                 }
                 .scrollContentBackground(.hidden)
@@ -453,6 +463,26 @@ struct GCodeViewer: View {
         }
         .buttonStyle(QuietButtonStyle(tint: .secondary))
         .help("Change the bit and resume the job from where it stopped")
+    }
+}
+
+private struct OperationHeader: View {
+    let operation: GCodeOperation
+
+    var body: some View {
+        HStack(spacing: 5) {
+            Text("Operation \(operation.index)")
+                .font(.caption.weight(.semibold))
+            if let tool = operation.toolNumber {
+                Text("T\(tool)")
+                    .font(.caption2.monospaced())
+            }
+            Spacer(minLength: 0)
+            Text(operation.passes.count == 1 ? "1 pass" : "\(operation.passes.count) passes")
+                .font(.caption2)
+        }
+        .foregroundStyle(.secondary)
+        .help("Jump to lines \(operation.startLine)–\(operation.endLine)")
     }
 }
 

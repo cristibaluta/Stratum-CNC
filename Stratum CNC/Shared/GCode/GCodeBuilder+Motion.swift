@@ -18,16 +18,27 @@ import StratumCAM
 extension GCodeBuilder {
 
     /// The motion for one operation's outputs, in order. Each output carries its own settings and
-    /// already starts and ends at its `safeZ`; the retract between the passes of one output is
-    /// decided when the toolpath is generated (`MachineSettings.retractPolicy`).
+    /// starts at its `safeZ`, but doesn't retract at the end: that is written here between
+    /// outputs, and by `generate` after the last one. The retract between the passes of one
+    /// output is decided when the toolpath is generated (`MachineSettings.retractPolicy`).
     ///
     /// This is the text the program is built from, so anything that wants to agree with it (the
     /// time estimate shown in CAM) should use it.
     static func motion(for outputs: [SC.OutputToolpath]) -> String {
-        outputs
-            .map { motion(for: $0).trimmingCharacters(in: .newlines) }
-            .filter { !$0.isEmpty }
-            .joined(separator: "\n")
+        // The engine doesn't retract when an output is done: lift to the output's safe Z before
+        // the next one starts. The last one is followed by the retract `generate` writes.
+        let written = outputs.compactMap { output -> (text: String, safeZ: Double)? in
+            let text = motion(for: output).trimmingCharacters(in: .newlines)
+            return text.isEmpty ? nil : (text, output.settings.safeZ)
+        }
+        var lines: [String] = []
+        for (index, item) in written.enumerated() {
+            lines.append(item.text)
+            if index < written.count - 1 {
+                lines.append("G0 Z\(MakeraGCodeHeaderWriter.format(item.safeZ))")
+            }
+        }
+        return lines.joined(separator: "\n")
     }
 
     /// The motion for ONE output toolpath.
