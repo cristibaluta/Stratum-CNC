@@ -8,7 +8,7 @@ import SwiftUI
 ///
 /// The canvas fills all the space it is given, but the probe only fits what is left after
 /// `margin` is taken off every side. The margin stays free for effects that must reach
-/// outside the probe, such as a laser beam.
+/// outside the probe, such as a highlight.
 struct ProbeGlyphCanvas: View {
 
     let bounds: CGRect

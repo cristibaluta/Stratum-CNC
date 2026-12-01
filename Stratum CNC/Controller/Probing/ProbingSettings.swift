@@ -53,14 +53,6 @@ struct ProbingSettings: Codable, Equatable {
     var zOffset = 0.0
     /// Tool number of the probe in the tool changer (the Carvera's is T0).
     var probeTool = 0
-    /// Laser probe only: the height of the laser's focus above the surface it
-    /// is focused on (0 when the dot is sharp exactly on it). Written as Z.
-    /// Optional so settings saved before the laser existed still decode.
-    private var storedLaserZOffset: Double?
-    var laserZOffset: Double {
-        get { storedLaserZOffset ?? 0 }
-        set { storedLaserZOffset = newValue }
-    }
 
     // MARK: Cycle
 
@@ -78,8 +70,7 @@ struct ProbingSettings: Codable, Equatable {
 
     // MARK: Derived
 
-    /// The diameter of the probe in use: the rod's, or the ruby's (the laser has none, and for XY
-    /// falls back to the ruby, as `probe(for:)` does).
+    /// The diameter of the probe in use: the rod's, or the ruby's .
     var probeDiameter: Double {
         get { probe == .metal ? rodDiameter : ballDiameter }
         set {
@@ -100,13 +91,6 @@ struct ProbingSettings: Codable, Equatable {
         hardware ?? .ruby
     }
 
-    /// The tool that will really be used for `kind`: the laser is only for Z,
-    /// so for XY a laser choice falls back to the ruby.
-    func probe(for kind: ProbingKind) -> ProbeHardware {
-        let chosen = probe
-        return ProbeHardware.options(for: kind).contains(chosen) ? chosen : .ruby
-    }
-
     /// "G54" … "G59".
     var workCoordinateSystemName: String {
         "G\(53 + workCoordinateSystem)"
@@ -121,11 +105,6 @@ struct ProbingSettings: Codable, Equatable {
 
     /// Reasons the settings can't be used for a run. Empty when fine.
     var problems: [String] {
-        generalProblems + contactProblems
-    }
-
-    /// The problems that matter for every tool, the laser included.
-    var generalProblems: [String] {
         var result: [String] = []
         if !(1...6).contains(workCoordinateSystem) {
             result.append("The work coordinate system must be G54 to G59.")
@@ -133,12 +112,6 @@ struct ProbingSettings: Codable, Equatable {
         if safeZ <= 0 {
             result.append("The safe Z must be above 0.")
         }
-        return result
-    }
-
-    /// The problems that only matter when a probe touches the stock.
-    var contactProblems: [String] {
-        var result: [String] = []
         if probeDiameter <= 0 {
             result.append("The \(probe.diameterTitle.lowercased()) must be above 0.")
         }

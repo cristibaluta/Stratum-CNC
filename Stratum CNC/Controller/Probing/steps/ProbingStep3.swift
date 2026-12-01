@@ -4,11 +4,7 @@
 //
 //  Step 3, "Position": where to jog the probe before the cycle runs. The
 //  drawing on the left is where the corner is chosen; the column on the right
-//  has the live position, what to do, the laser switch (laser only), the
-//  settings summary and a jog pad.
-//
-//  The laser's on/off state outlives this step (the run step needs it), so it
-//  belongs to `ProbingSheet`; this view only shows it and asks for a toggle.
+//  has the live position, what to do, the settings summary and a jog pad.
 //
 
 import SwiftUI
@@ -20,12 +16,6 @@ struct ProbingStep3: View {
     /// Observed directly so the live position and the jog pad follow the machine.
     @ObservedObject var connection: SL.Connection
     @Binding var flow: ProbingFlow
-
-    let isLaser: Bool
-    let isLaserOn: Bool
-    /// Why the laser can't be switched on right now, or nil.
-    let laserBlocker: String?
-    let onToggleLaser: () -> Void
 
     @State private var isShowingSettings = false
 
@@ -40,7 +30,7 @@ struct ProbingStep3: View {
 
     private var diagram: some View {
         VStack(spacing: 8) {
-            ProbingStockDiagram(flow: $flow, isLaser: isLaser)
+            ProbingStockDiagram(flow: $flow)
                 .frame(minWidth: 360, maxWidth: .infinity, maxHeight: .infinity)
 
             HStack(spacing: 6) {
@@ -65,9 +55,6 @@ struct ProbingStep3: View {
             VStack(alignment: .leading, spacing: 12) {
                 livePosition
                 instructionList
-                if isLaser {
-                    laserControls
-                }
                 settingsRow
                 ProbingJogPad(model: model, connection: connection)
             }
@@ -107,26 +94,6 @@ struct ProbingStep3: View {
         }
     }
 
-    /// Turns the laser on (laser mode, then the low-power beam) and off again.
-    private var laserControls: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Button(action: onToggleLaser) {
-                Label(isLaserOn ? "Laser off" : "Laser on",
-                      systemImage: isLaserOn ? "light.max" : "light.min")
-                    .frame(maxWidth: .infinity)
-            }
-            .controlSize(.large)
-            .disabled(!isLaserOn && laserBlocker != nil)
-
-            Text(isLaserOn
-                 ? "The laser is on at low power. Keep eye protection on and nothing reflective under it."
-                 : (laserBlocker ?? "The machine drops its tool and calibrates first. This takes a moment."))
-                .font(.caption2)
-                .foregroundStyle(isLaserOn ? Color.orange : Color.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-    }
-
     /// The settings that matter for this tool, and a button for the rest.
     private var settingsRow: some View {
         let settings = model.probeSettings
@@ -150,9 +117,6 @@ struct ProbingStep3: View {
 
     private func settingsSummary(_ settings: ProbingSettings) -> String {
         let safeZ = "Safe Z \(ProbingFlow.mm(settings.safeZ))"
-        if isLaser {
-            return "\(safeZ) · laser Z offset \(ProbingFlow.mm(settings.laserZOffset)) mm"
-        }
         let feeds = "\(ProbingFlow.mm(settings.searchFeed))/\(ProbingFlow.mm(settings.measureFeed))"
         return "\(safeZ) · feed \(feeds) mm/min · \(settings.probe.tipName) Ø\(ProbingFlow.mm(settings.probeDiameter))"
     }

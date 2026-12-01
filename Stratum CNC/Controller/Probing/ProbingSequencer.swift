@@ -204,11 +204,58 @@ final class ProbingSequencer: ObservableObject {
         state = .failed(message)
         model.connection.appendLog("3D probe: \(message)")
 
-        // Best effort: get the probe away from the stock, and leave the machine
-        // in absolute mode. An alarm may refuse these; that is fine.
-        for line in step.recovery + ["G90"] {
+        await recover(with: step.recovery)
+    }
+
+    /// Gets the probe away from the stock and leaves the machine in absolute mode.
+    ///
+    /// A probe move that touches nothing leaves the machine in Alarm, and an alarm
+    /// refuses every move, so the raise would be ignored with the probe still down.
+    /// When there is something to raise, unlock first and wait for the alarm to clear.
+    /// (`stop()` never comes here: it sets `.stopped` first, and the person's Stop
+    /// should leave the machine alone.)
+    private func recover(with lines: [String]) async {
+        let connection = model.connection
+        guard connection.isConnected else {
+            return
+        }
+
+        if !lines.isEmpty, await isInAlarm() {
+            connection.appendLog("3D probe: unlocking the alarm to raise the probe.")
+            model.sendRawCommand(model.unlockCommand)
+            guard await waitForAlarmToClear() else {
+                connection.appendLog("3D probe: the alarm did not clear. Unlock the machine and raise the probe by hand.")
+                return
+            }
+        }
+
+        for line in lines + ["G90"] {
             model.sendRawCommand(line)
         }
+    }
+
+    private func isInAlarm() async -> Bool {
+        await machineState().hasPrefix("Alarm")
+    }
+
+    /// Polls the status for a few seconds until the machine leaves Alarm.
+    private func waitForAlarmToClear() async -> Bool {
+        for _ in 0..<8 {
+            guard !(await machineState()).hasPrefix("Alarm") else {
+                continue
+            }
+            return true
+        }
+        return false
+    }
+
+    /// The machine's state word ("Idle", "Alarm", …), after asking for a fresh status:
+    /// a report sent before the last event would show the wrong state.
+    private func machineState() async -> String {
+        let connection = model.connection
+        connection.requestStatus()
+        try? await Task.sleep(nanoseconds: 600_000_000)
+        return connection.status?.state ?? ""
     }
 
     // MARK: Talking to the machine

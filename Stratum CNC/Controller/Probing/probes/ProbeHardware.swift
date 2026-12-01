@@ -7,17 +7,22 @@
 
 import Foundation
 
-/// The probing tools. The 3D probe rod (`metal`) and the 3D wired probe (`ruby`) are touched the same way; the
-/// difference is what they can touch. The laser touches nothing: the person
-/// focuses it on the surface, and it only finds a height (Z).
+/// The probing tools. All of them find Z and XY by touching the stock; the difference is what they
+/// can touch. The laser on the laser probe is only an indicator that shows where the tip is over
+/// the workpiece: it does not measure anything.
 enum ProbeHardware: String, CaseIterable, Identifiable, Codable {
     /// Detects contact through the stock, so the stock has to be metal.
     case metal
     /// A ruby ball: works on any stock.
     case ruby
-    /// The laser module's beam, focused by eye on the surface. No contact, so
-    /// any stock works, but it can only set Z.
+    /// A wired probe with a laser indicator. It touches the stock like the ruby probe.
     case laser
+
+    /// A value saved by an older version that is not known any more becomes the ruby.
+    init(from decoder: Decoder) throws {
+        let raw = try decoder.singleValueContainer().decode(String.self)
+        self = ProbeHardware(rawValue: raw) ?? .ruby
+    }
 
     var id: String {
         rawValue
@@ -31,22 +36,12 @@ enum ProbeHardware: String, CaseIterable, Identifiable, Codable {
         }
     }
 
-    /// Touches the stock (and so has a ball and a trigger to check).
-    var isContact: Bool {
-        self != .laser
-    }
-
-    /// The tools that can be offered for `kind`. The laser only finds a height.
-    static func options(for kind: ProbingKind) -> [ProbeHardware] {
-        kind == .zSurface ? allCases : allCases.filter { $0 != .laser }
-    }
-
     /// What the diameter field is called for this probe.
     var diameterTitle: String {
         switch self {
             case .metal: "Rod diameter"
             case .ruby: "Ruby tip diameter"
-            case .laser: "Diameter"
+            case .laser: "Tip diameter"
         }
     }
 
@@ -55,7 +50,7 @@ enum ProbeHardware: String, CaseIterable, Identifiable, Codable {
         switch self {
             case .metal: "rod"
             case .ruby: "ruby tip"
-            case .laser: "laser"
+            case .laser: "probe tip"
         }
     }
 
@@ -63,7 +58,7 @@ enum ProbeHardware: String, CaseIterable, Identifiable, Codable {
         switch self {
             case .metal: "Conductive stock only"
             case .ruby: "Any stock"
-            case .laser: "Z only"
+            case .laser: "Any stock, laser indicator"
         }
     }
 
@@ -71,7 +66,7 @@ enum ProbeHardware: String, CaseIterable, Identifiable, Codable {
         switch self {
             case .metal: "The 3D probe rod only works on conductive metallic stock."
             case .ruby: "The 3D wired probe has a ruby ball tip and works on any stock: metal, wood, plastic and composites."
-            case .laser: "The laser probe can find only the Z, do a heightmap measurement, and show the work area."
+            case .laser: "The laser wired probe touches the stock like the 3D wired probe and works on any stock. Its laser is only an indicator: it shows where the tip is over the workpiece and does not measure anything."
         }
     }
 }

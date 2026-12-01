@@ -45,10 +45,6 @@ struct ProbingStep5: View {
 
     // MARK: State
 
-    private var isLaser: Bool {
-        flow.usesLaser(settings: model.probeSettings)
-    }
-
     private var probingResult: ProbingResult {
         let layout = model.scene.machineLayout
         return ProbingResult(flow: flow,
@@ -86,13 +82,11 @@ struct ProbingStep5: View {
                 }
             }
 
-            if !isLaser {
-                // The ball radius is part of every XY edge, so say which ball was assumed.
-                Text("\(model.probeSettings.probe.diameterTitle) \(ProbingFlow.mm(model.probeSettings.probeDiameter)) mm")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .padding(.top, 2)
-            }
+            // The tip radius is part of every XY edge, so say which diameter was assumed.
+            Text("\(model.probeSettings.probe.diameterTitle) \(ProbingFlow.mm(model.probeSettings.probeDiameter)) mm")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .padding(.top, 2)
         }
         .padding(10)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -124,7 +118,7 @@ struct ProbingStep5: View {
     /// Which surface Z0 was set on, in words.
     private var zSurfaceDescription: String {
         if flow.kind == .zSurface {
-            return isLaser ? "the surface under the laser focus" : "the surface under the tip"
+            return "the surface under the tip"
         }
         return flow.isInside ? "the floor of the pocket" : "the top of the boss"
     }

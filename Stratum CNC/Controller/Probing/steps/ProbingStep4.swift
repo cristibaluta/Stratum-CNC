@@ -12,14 +12,15 @@
 //
 
 import SwiftUI
+import StratumLink
 
 struct ProbingStep4: View {
 
     @ObservedObject var model: ControllerModel
+    /// Observed directly so the Unlock button appears when the machine goes into alarm.
+    @ObservedObject var connection: SL.Connection
     let flow: ProbingFlow
     @ObservedObject var sequencer: ProbingSequencer
-    /// The laser was switched on in the position step and the beam is still on.
-    let isLaserOn: Bool
 
     /// Indices of the ticked checklist items.
     @State private var checks = Set<Int>()
@@ -42,8 +43,8 @@ struct ProbingStep4: View {
 
     // MARK: State
 
-    private var isLaser: Bool {
-        flow.usesLaser(settings: model.probeSettings)
+    private var isInAlarm: Bool {
+        connection.status?.state.lowercased().hasPrefix("alarm") == true
     }
 
     private var isFailed: Bool {
@@ -77,30 +78,18 @@ struct ProbingStep4: View {
         "Nothing above the stock is in the probe's way.",
     ]
 
-    private static let laserChecklist = [
-        "The laser is on and its dot is sharp on the surface.",
-        "I am wearing laser eye protection.",
-        "Nothing reflective or flammable is under the beam.",
-    ]
-
     private var checklistItems: [String] {
-        isLaser ? Self.laserChecklist : Self.checklist
+        Self.checklist
     }
 
     private var allChecked: Bool {
-        if isLaser {
-            return checks.count == checklistItems.count
-        }
-        return checks.count == checklistItems.count && model.probeSettings.hasConfirmedBallDiameter
+        checks.count == checklistItems.count && model.probeSettings.hasConfirmedBallDiameter
     }
 
     /// Why Start is disabled, or nil.
     private var startBlocker: String? {
         if let first = problems.first {
             return first
-        }
-        if isLaser, !isLaserOn, !isDryRun {
-            return "Turn the laser on and focus it on the surface first."
         }
         if !allChecked {
             return "Tick every item first."
@@ -172,7 +161,7 @@ struct ProbingStep4: View {
                 }
             }
 
-            if !isLaser, !model.probeSettings.hasConfirmedBallDiameter {
+            if !model.probeSettings.hasConfirmedBallDiameter {
                 Toggle(isOn: $model.probeSettings.hasConfirmedBallDiameter) {
                     Text("The \(model.probeSettings.probe.tipName) is Ø\(ProbingFlow.mm(model.probeSettings.probeDiameter)) mm.")
                         .font(.caption)
@@ -204,6 +193,9 @@ struct ProbingStep4: View {
                         Text("Stopped. The machine may need unlocking before the next run.")
                             .font(.caption)
                             .foregroundStyle(.orange)
+                    }
+                    if isInAlarm {
+                        unlockButton
                     }
 
                 case .running:
@@ -237,18 +229,22 @@ struct ProbingStep4: View {
                         .font(.caption)
                         .fixedSize(horizontal: false, vertical: true)
                     HStack {
-                        Button("Unlock the machine") { model.sendRawCommand(model.unlockCommand) }
+                        unlockButton
                         startButton
                     }
             }
         }
     }
 
+    private var unlockButton: some View {
+        Button("Unlock the machine") { model.sendRawCommand(model.unlockCommand) }
+    }
+
     private var startButton: some View {
         Button {
             sequencer.start(plan: plan, dryRun: isDryRun)
         } label: {
-            Label(isDryRun ? "Dry run" : (isLaser ? "Set Z0" : "Start probing"), systemImage: "play.fill")
+            Label(isDryRun ? "Dry run" : "Start probing", systemImage: "play.fill")
                 .frame(maxWidth: .infinity)
         }
         .buttonStyle(.borderedProminent)

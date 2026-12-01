@@ -159,9 +159,6 @@ struct ProbingFeatureDrawing: View {
 /// The probe tip above a surface, moving down. Side view.
 struct ProbingZDrawing: View {
 
-    /// Draw the laser's beam and focus dot in place of the probe's ball.
-    var isLaser = false
-
     var body: some View {
         Canvas { context, size in
             let line = GraphicsContext.Shading.color(.secondary)
@@ -173,19 +170,6 @@ struct ProbingZDrawing: View {
             let blockPath = Path(roundedRect: block, cornerRadius: 3)
             context.fill(blockPath, with: .color(Color.secondary.opacity(0.22)))
             context.stroke(blockPath, with: line, lineWidth: 1.5)
-
-            if isLaser {
-                let red = Color(red: 0.9, green: 0.1, blue: 0.1)
-                let midX = size.width / 2
-                let module = CGRect(x: midX - 12, y: size.height * 0.06, width: 24, height: size.height * 0.24)
-                context.fill(Path(roundedRect: module, cornerRadius: 3), with: .color(Color.secondary.opacity(0.45)))
-                var beam = Path()
-                beam.move(to: CGPoint(x: midX, y: module.maxY))
-                beam.addLine(to: CGPoint(x: midX, y: block.minY))
-                context.stroke(beam, with: .color(red.opacity(0.75)), style: StrokeStyle(lineWidth: 2, dash: [5, 3]))
-                context.fill(Path(ellipseIn: CGRect(x: midX - 4, y: block.minY - 4, width: 8, height: 8)), with: .color(red))
-                return
-            }
 
             // The probe: a shank and a ball.
             let midX = size.width / 2
@@ -218,14 +202,12 @@ struct ProbingZDrawing: View {
 struct ProbingStockDiagram: View {
 
     @Binding var flow: ProbingFlow
-    /// The laser probe is the tool, so the Z drawing shows its beam.
-    var isLaser = false
 
     var body: some View {
         GeometryReader { proxy in
             ZStack {
                 if flow.kind == .zSurface {
-                    ProbingZDrawing(isLaser: isLaser)
+                    ProbingZDrawing()
                         .padding(40)
                 } else {
                     let layout = ProbingSchematic(feature: flow.feature, corner: flow.corner, in: proxy.size)

@@ -3,11 +3,11 @@
 //  Stratum CNC
 //
 //  The guided 3D probing dialog. This view only coordinates: it owns the state
-//  that outlives a single step, draws the header, the step indicator and the
-//  footer, and shows the view of the current step.
+//  that outlives a single step (the flow and the sequencer), draws the header,
+//  the step indicator and the footer, and shows the view of the current step.
 //
 //      ProbingStep1  What      Z, or an XY feature (boss / pocket, corner / center)
-//      ProbingStep2  Probe     which tool, and its ball diameter
+//      ProbingStep2  Probe     which probe, and the diameter of its tip
 //      ProbingStep3  Position  where to jog the probe
 //      ProbingStep4  Run       checklist, then the cycle itself
 //      ProbingStep5  Result    what was measured, apply the origin
@@ -29,9 +29,6 @@ struct ProbingSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var flow = ProbingFlow()
     @StateObject private var sequencer: ProbingSequencer
-    /// The laser was switched on from the position step and has not been
-    /// switched off yet (the cycle does that). Turned off if the dialog goes away first.
-    @State private var isLaserOn = false
 
     init(model: ControllerModel, geometry: StockGeometry, connection: SL.Connection) {
         self.model = model
@@ -63,15 +60,8 @@ struct ProbingSheet: View {
         }
         // One size for every step, so the dialog doesn't jump between them.
         .frame(width: Self.dialogSize.width, height: Self.dialogSize.height)
-        .onChange(of: sequencer.state) { _, state in
-            // The cycle turns the beam off and leaves laser mode itself.
-            if isLaser, !sequencer.wasDryRun, state == .finished {
-                isLaserOn = false
-            }
-        }
         .onDisappear {
             sequencer.stopIfRunning()
-            switchLaserOff()
         }
     }
 
@@ -81,17 +71,11 @@ struct ProbingSheet: View {
             case .what:
                 ProbingStep1(flow: $flow, onAdvance: goNext)
             case .tool:
-                ProbingStep2(model: model, flow: flow)
+                ProbingStep2(model: model)
             case .position:
-                ProbingStep3(model: model,
-                             connection: connection,
-                             flow: $flow,
-                             isLaser: isLaser,
-                             isLaserOn: isLaserOn,
-                             laserBlocker: sequencer.startBlocker,
-                             onToggleLaser: toggleLaser)
+                ProbingStep3(model: model, connection: connection, flow: $flow)
             case .probe:
-                ProbingStep4(model: model, flow: flow, sequencer: sequencer, isLaserOn: isLaserOn)
+                ProbingStep4(model: model, connection: connection, flow: flow, sequencer: sequencer)
             case .result:
                 ProbingStep5(model: model, flow: flow, sequencer: sequencer)
         }
@@ -158,8 +142,8 @@ struct ProbingSheet: View {
         guard canGoNext else {
             return
         }
-        if flow.step == .tool, !isLaser {
-            // The ball diameter was on screen: it counts as confirmed.
+        if flow.step == .tool {
+            // The tip diameter was on screen: it counts as confirmed.
             model.probeSettings.hasConfirmedBallDiameter = true
         }
         flow.advance()
@@ -167,46 +151,6 @@ struct ProbingSheet: View {
 
     private func goBack() {
         sequencer.reset()
-        // Back from the run step to refocus keeps the beam on; leaving
-        // the position step switches it off.
-        if flow.step == .position {
-            switchLaserOff()
-        }
         flow.goBack()
-    }
-
-    // MARK: Laser
-
-    /// The laser is the tool for this run.
-    private var isLaser: Bool {
-        flow.usesLaser(settings: model.probeSettings)
-    }
-
-    private func toggleLaser() {
-        if isLaserOn {
-            switchLaserOff()
-        } else {
-            switchLaserOn()
-        }
-    }
-
-    private func switchLaserOn() {
-        guard sequencer.startBlocker == nil else {
-            return
-        }
-        model.connection.appendLog("3D probe: laser on.")
-        ProbingCycleBuilder.laserOn.forEach { model.sendRawCommand($0) }
-        isLaserOn = true
-    }
-
-    /// Beam off and out of laser mode, if it was on. The cycle does this itself
-    /// when it runs, so this is for going back or closing the dialog.
-    private func switchLaserOff() {
-        guard isLaserOn else {
-            return
-        }
-        isLaserOn = false
-        model.connection.appendLog("3D probe: laser off.")
-        [ProbingCycleBuilder.laserTestOff, ProbingCycleBuilder.laserModeOff].forEach { model.sendRawCommand($0) }
     }
 }

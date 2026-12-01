@@ -14,10 +14,10 @@ After a step marked 📍 the app reads the machine position and stores it for la
 
 ---
 
-## 1. Z surface (contact probe)
+## 1. Z surface
 
 ```
-G21 / G92.1 / G54 / G91      prepare: mm, clear G92 offsets, select G54, relative mode   📍 start
+G21 / G92.1 / G54 / M5 / G91 prepare: mm, clear G92 offsets, select G54, spindle off, relative mode   📍 start
 G38.2 Z-20 F100              touch down
 G0 Z1.5
 G38.2 Z-2.5 F15                                                                           📍 top
@@ -28,32 +28,12 @@ G90                          finish
 
 Nothing else to do afterwards: Z0 was already written.
 
-## 2. Z surface (laser)
-
-Before the cycle, the person presses "Laser on" and focuses by eye:
-
-```
-M321                         enter laser mode (machine drops its tool, calibrates)
-M323                         low-power beam on
-```
-
-Then the cycle:
-
-```
-G21 / G92.1 / G54            prepare                                                      📍 start
-M324                         beam off
-<zero Z>                     set Z0 at the focus                                          📍 top
-G91 / G0 Z10 / G90           lift
-M322                         leave laser mode
-G90                          finish
-```
-
-## 3. Boss corner (example: bottom-left)
+## 2. Boss corner (example: bottom-left)
 
 Tip starts above the boss, 10 mm from both sides.
 
 ```
-G21 / G92.1 / G54 / G91      prepare                                                      📍 start
+G21 / G92.1 / G54 / M5 / G91 prepare                                                      📍 start
 TOUCH Z                      touch the top
 <zero Z>                     Z0 on the top
 G0 Z10
@@ -77,12 +57,12 @@ G90                          finish
 
 Afterwards: X0 = left contact + 1 (ball radius), Y0 = bottom contact + 1.
 
-## 4. Pocket corner (example: bottom-left)
+## 3. Pocket corner (example: bottom-left)
 
 Tip starts above the pocket, 10 mm from both walls, above the stock.
 
 ```
-G21 / G92.1 / G54 / G91      prepare                                                      📍 start
+G21 / G92.1 / G54 / M5 / G91 prepare                                                      📍 start
 TOUCH Z (search 30)          touch the pocket floor, only to learn the height
 G0 Z3                        rise 3 mm above the floor
 
@@ -97,12 +77,12 @@ G90                          finish
 
 Afterwards: X0 = left contact − 1, Y0 = bottom contact − 1. Z0 is not changed.
 
-## 5. Boss center
+## 4. Boss center
 
 Tip starts roughly in the middle of the boss (every side within 20 mm).
 
 ```
-G21 / G92.1 / G54 / G91      prepare                                                      📍 start
+G21 / G92.1 / G54 / M5 / G91 prepare                                                      📍 start
 TOUCH Z, <zero Z>, G0 Z10    touch the top, Z0, lift
 
 ── repeat for left (X+), right (X-), bottom (Y+), top (Y-) ──
@@ -122,12 +102,12 @@ G90                          finish
 
 Afterwards: X0 = (left + right) / 2, Y0 = (bottom + top) / 2.
 
-## 6. Pocket center
+## 5. Pocket center
 
 Tip starts roughly in the middle of the pocket, above the stock.
 
 ```
-G21 / G92.1 / G54 / G91      prepare                                                      📍 start
+G21 / G92.1 / G54 / M5 / G91 prepare                                                      📍 start
 TOUCH Z (search 30)          touch the floor
 G0 Z3
 
@@ -160,13 +140,15 @@ G10 L2 P1 X<origin X> Y<origin Y>      origin = this machine position (P1 = G54)
 
 ## If something goes wrong
 
-If a touch finds nothing (or a check fails), the app tries `G91 / G0 Z10 / G90` (raise the probe) and stops. The Stop button stops the machine but sends no raise.
+If a touch finds nothing (or a check fails), the cycle stops. A touch that finds nothing leaves the machine in Alarm, and an alarm refuses moves, so the app first sends the unlock command and waits for the alarm to clear, then raises the probe (`G91 / G0 Z10 / G90`). If the alarm does not clear, it says so in the log and leaves the probe where it is.
+
+The Stop button stops the machine (soft reset) but sends no raise. If the machine is then in alarm, the Run step shows an **Unlock the machine** button.
 
 ---
 
 ## Code layout
 
-`ProbingSheet` is only the container: it owns the state shared between steps (the flow, the sequencer, whether the laser is on) and shows one step view at a time.
+`ProbingSheet` is only the container: it owns the state shared between steps (the flow and the sequencer) and shows one step view at a time.
 
 | Step | View | File |
 | --- | --- | --- |
@@ -176,4 +158,4 @@ If a touch finds nothing (or a check fails), the app tries `G91 / G0 Z10 / G90` 
 | 4. Run | `ProbingStep4` | `steps/ProbingStep4.swift` |
 | 5. Result | `ProbingStep5` | `steps/ProbingStep5.swift` |
 
-The rules and state are in `ProbingFlow`; the cycle is built by `ProbingCycleBuilder` and run by `ProbingSequencer`. The `probes/` folder (hardware and glyph drawings) keeps the `Probe` prefix.
+The rules and state are in `ProbingFlow`; the cycle is built by `ProbingCycleBuilder` and run by `ProbingSequencer`. Every probe measures by touching the stock. On the laser probe the laser is only an indicator that shows where the tip is over the workpiece. The `probes/` folder (hardware and glyph drawings) keeps the `Probe` prefix.
