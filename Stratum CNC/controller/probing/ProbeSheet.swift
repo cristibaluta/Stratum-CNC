@@ -215,8 +215,8 @@ struct ProbeSheet: View {
             model.probeSettings.hardware = hardware
         } label: {
             VStack(spacing: 8) {
-                ProbeHardwareDrawing(hardware: hardware)
-                    .frame(height: 220)
+                ProbeGlyphContainer(hardware: hardware)
+                    .frame(height: 240)
                     .probeContainer(isSelected: isSelected)
                 VStack(spacing: 2) {
                     Text(hardware.title)
