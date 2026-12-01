@@ -1,5 +1,5 @@
 //
-//  ProbeCycleBuilder.swift
+//  ProbingCycleBuilder.swift
 //  Stratum CNC
 //
 //  Turns "what to probe" + the settings + the stock into the list of steps a
@@ -25,10 +25,10 @@
 
 import Foundation
 
-struct ProbeCycleBuilder {
+struct ProbingCycleBuilder {
 
-    let flow: ProbeFlow
-    let settings: ProbeSettings
+    let flow: ProbingFlow
+    let settings: ProbingSettings
     /// The command that makes the current Z read zero
     /// (`SL.Session.zeroCommand(z: true)`).
     let zeroZCommand: String
@@ -42,7 +42,7 @@ struct ProbeCycleBuilder {
     // MARK: Problems
 
     /// Reasons the cycle can't run with this choice and these settings.
-    static func problems(flow: ProbeFlow, settings: ProbeSettings) -> [String] {
+    static func problems(flow: ProbingFlow, settings: ProbingSettings) -> [String] {
         // The laser touches nothing, so ball, feeds and distances don't apply.
         var result = flow.usesLaser(settings: settings) ? settings.generalProblems : settings.problems
         guard flow.kind == .point else {
@@ -53,14 +53,14 @@ struct ProbeCycleBuilder {
             result.append("The side depth must be above 0.")
         }
         if flow.isInside, !flow.isCenter, settings.startInset <= settings.ballRadius + 0.5 {
-            result.append("The dot is too close to the walls for the probe ball. Raise the dot distance in Settings.")
+            result.append("The dot is too close to the walls for the probe tip. Raise the dot distance in Settings.")
         }
         return result
     }
 
     // MARK: Build
 
-    func build() -> [ProbeStepPlan] {
+    func build() -> [ProbingStepPlan] {
         if flow.usesLaser(settings: settings) {
             return laserSteps()
         }
@@ -106,18 +106,18 @@ struct ProbeCycleBuilder {
         flow.isCenter ? settings.searchDistance : settings.startInset
     }
 
-    private func sideName(_ side: ProbeEdge) -> String {
+    private func sideName(_ side: ProbingEdge) -> String {
         "\(side.rawValue) \(flow.isInside ? "wall" : "side")"
     }
 
     /// Where a pass of a center began: the tip's start, or the center the
     /// pass before found.
     private static func originKey(pass: Int) -> String {
-        pass == 0 ? ProbeKey.start : "center-\(pass)"
+        pass == 0 ? ProbingKey.start : "center-\(pass)"
     }
 
     /// Back to where a pass began, in machine coordinates (X and Y only).
-    private func returnToOrigin(_ key: String, _ contacts: ProbeContacts) -> [String] {
+    private func returnToOrigin(_ key: String, _ contacts: ProbingContacts) -> [String] {
         guard let origin = contacts[key] else {
             return ["; back to where the pass began"]
         }
@@ -126,18 +126,18 @@ struct ProbeCycleBuilder {
 
     // MARK: Start and end
 
-    private var prepare: ProbeStepPlan {
-        ProbeStepPlan("Prepare",
-                      measure: ProbeKey.start,
+    private var prepare: ProbingStepPlan {
+        ProbingStepPlan("Prepare",
+                      measure: ProbingKey.start,
                       fixed: ["G21", "G92.1", settings.workCoordinateSystemName, "G91"])
     }
 
-    private var finish: ProbeStepPlan {
+    private var finish: ProbingStepPlan {
         var lines = ["G90"]
         if settings.usesParkPosition {
             lines.append("G53 G0 X\(n(settings.parkX)) Y\(n(settings.parkY))")
         }
-        return ProbeStepPlan(settings.usesParkPosition ? "Finish and park" : "Finish", fixed: lines)
+        return ProbingStepPlan(settings.usesParkPosition ? "Finish and park" : "Finish", fixed: lines)
     }
 
     // MARK: Touching
@@ -157,15 +157,15 @@ struct ProbeCycleBuilder {
     // MARK: Z
 
     /// Touch down on whatever is under the tip.
-    private func topSteps(title: String) -> [ProbeStepPlan] {
+    private func topSteps(title: String) -> [ProbingStepPlan] {
         var lines = touchLines("Z", -1, distance: settings.searchDistance)
         if flow.setsZ(settings: settings) {
             lines.append(zeroLine)
         }
         lines.append("G0 Z\(n(settings.safeZ))")
 
-        return [ProbeStepPlan(title,
-                              measure: ProbeKey.zTop,
+        return [ProbingStepPlan(title,
+                              measure: ProbingKey.zTop,
                               recovery: raiseLines,
                               check: Self.movedBeforeTouching,
                               fixed: lines)]
@@ -179,8 +179,8 @@ struct ProbeCycleBuilder {
     }
 
     /// A probe that did not move before it "touched" is already triggered.
-    private static func movedBeforeTouching(_ contacts: ProbeContacts) -> String? {
-        guard let start = contacts[ProbeKey.start], let top = contacts[ProbeKey.zTop] else {
+    private static func movedBeforeTouching(_ contacts: ProbingContacts) -> String? {
+        guard let start = contacts[ProbingKey.start], let top = contacts[ProbingKey.zTop] else {
             return nil
         }
         if start.z - top.z < 0.05 {
@@ -197,24 +197,24 @@ struct ProbeCycleBuilder {
     /// off, writes Z0 where the focus is, lifts, and leaves laser mode.
     ///
     /// The only move is a lift, so the cycle ends in absolute mode like the others.
-    private func laserSteps() -> [ProbeStepPlan] {
+    private func laserSteps() -> [ProbingStepPlan] {
         let laserZeroLine = settings.laserZOffset == 0
             ? zeroZCommand
             : "G10 L20 P\(settings.workCoordinateSystem) Z\(n(settings.laserZOffset))"
 
         return [
-            ProbeStepPlan("Prepare",
-                          measure: ProbeKey.start,
+            ProbingStepPlan("Prepare",
+                          measure: ProbingKey.start,
                           fixed: ["G21", "G92.1", settings.workCoordinateSystemName]),
 
-            ProbeStepPlan("Turn the low-power beam off",
+            ProbingStepPlan("Turn the low-power beam off",
                           fixed: [Self.laserTestOff]),
 
-            ProbeStepPlan("Set Z0 at the laser focus",
-                          measure: ProbeKey.zTop,
+            ProbingStepPlan("Set Z0 at the laser focus",
+                          measure: ProbingKey.zTop,
                           fixed: [laserZeroLine]),
 
-            ProbeStepPlan("Raise and leave laser mode",
+            ProbingStepPlan("Raise and leave laser mode",
                           recovery: [Self.laserTestOff, Self.laserModeOff],
                           fixed: raiseLines + [Self.laserModeOff]),
 
@@ -223,12 +223,12 @@ struct ProbeCycleBuilder {
     }
 
     /// Ends in absolute mode, and parks if asked, like `finish`.
-    private var finishLaser: ProbeStepPlan {
+    private var finishLaser: ProbingStepPlan {
         var lines = ["G90"]
         if settings.usesParkPosition {
             lines.append("G53 G0 X\(n(settings.parkX)) Y\(n(settings.parkY))")
         }
-        return ProbeStepPlan(settings.usesParkPosition ? "Finish and park" : "Finish", fixed: lines)
+        return ProbingStepPlan(settings.usesParkPosition ? "Finish and park" : "Finish", fixed: lines)
     }
 
     /// `CNC.exitLaserTestMode` and `CNC.exitLaserMode` as G-code lines.
@@ -246,21 +246,21 @@ struct ProbeCycleBuilder {
 
     /// Touch the floor of a pocket, only to know the height the walls are
     /// touched at (the probe stays just above the floor).
-    private func floorSteps() -> [ProbeStepPlan] {
+    private func floorSteps() -> [ProbingStepPlan] {
         // The tip starts above the stock, so the floor is further than a plain touch.
         var lines = touchLines("Z", -1, distance: settings.searchDistance + settings.safeZ)
         lines.append("G0 Z\(n(wallHeight))")
-        return [ProbeStepPlan("Touch the floor of the pocket",
-                              measure: ProbeKey.zTop,
+        return [ProbingStepPlan("Touch the floor of the pocket",
+                              measure: ProbingKey.zTop,
                               recovery: raiseLines,
                               check: Self.movedBeforeTouching,
                               fixed: lines)]
     }
 
     /// Back up to the height the cycle started at, which is above the stock.
-    private var leavePocket: ProbeStepPlan {
-        ProbeStepPlan("Raise out of the pocket") { contacts in
-            guard let start = contacts[ProbeKey.start] else {
+    private var leavePocket: ProbingStepPlan {
+        ProbingStepPlan("Raise out of the pocket") { contacts in
+            guard let start = contacts[ProbingKey.start] else {
                 return ["; raise to the height the cycle started at"]
             }
             return ["G90", "G53 G0 Z\(n(start.z))", "G91"]
@@ -278,32 +278,32 @@ struct ProbeCycleBuilder {
     /// `distance` is how far the dot is from that side. A corner comes back
     /// by that distance; a center (`origin` set) comes back to where its pass
     /// began, because the distance is only a reach.
-    private func sideSteps(axis: ProbeAxis,
+    private func sideSteps(axis: ProbingAxis,
                            direction: Int,
                            distance: Double,
                            depth: Double,
                            pass: Int,
                            name: String,
-                           origin: String?) -> [ProbeStepPlan] {
+                           origin: String?) -> [ProbingStepPlan] {
         let letter = axis.letter
         let sign = Double(direction)
         let outside = -sign * (distance + settings.outsideClearance)
-        let loweredKey = ProbeKey.lowered(axis, direction, pass: pass)
+        let loweredKey = ProbingKey.lowered(axis, direction, pass: pass)
         let travel = max(settings.searchDistance, distance + settings.outsideClearance)
 
         return [
-            ProbeStepPlan("Move outside the \(name) and lower",
+            ProbingStepPlan("Move outside the \(name) and lower",
                           measure: loweredKey,
                           recovery: raiseLines,
                           check: loweredCheck(key: loweredKey, depth: depth),
                           fixed: ["G0 \(letter)\(n(outside))", lowerLine(depth: depth)]),
 
-            ProbeStepPlan("Touch the \(name)",
-                          measure: ProbeKey.side(axis, direction, pass: pass),
+            ProbingStepPlan("Touch the \(name)",
+                          measure: ProbingKey.side(axis, direction, pass: pass),
                           recovery: raiseLines,
                           fixed: touchLines(letter, direction, distance: travel)),
 
-            ProbeStepPlan("Back above the boss") { contacts in
+            ProbingStepPlan("Back above the boss") { contacts in
                 var lines = ["G0 Z\(n(depth + settings.safeZ))"]
                 if let origin {
                     lines += returnToOrigin(origin, contacts)
@@ -321,9 +321,9 @@ struct ProbeCycleBuilder {
         "\(Self.probeQuiet) Z\(n(-(settings.safeZ + depth))) F\(n(settings.searchFeed))"
     }
 
-    private func loweredCheck(key: String, depth: Double) -> (ProbeContacts) -> String? {
+    private func loweredCheck(key: String, depth: Double) -> (ProbingContacts) -> String? {
         { contacts in
-            guard let top = contacts[ProbeKey.zTop], let lowered = contacts[key] else {
+            guard let top = contacts[ProbingKey.zTop], let lowered = contacts[key] else {
                 return nil
             }
             // It should have gone all the way down. Stopping higher means it
@@ -336,8 +336,8 @@ struct ProbeCycleBuilder {
     }
 
     /// The chosen sides of the boss, one after another, each from outside.
-    private func stockSideSteps(pass: Int, origin: String?) -> [ProbeStepPlan] {
-        flow.sides.flatMap { side -> [ProbeStepPlan] in
+    private func stockSideSteps(pass: Int, origin: String?) -> [ProbingStepPlan] {
+        flow.sides.flatMap { side -> [ProbingStepPlan] in
             let (axis, direction) = flow.probeDirection(for: side)
             return sideSteps(axis: axis, direction: direction, distance: sideDistance,
                              depth: settings.edgeDepth, pass: pass,
@@ -347,17 +347,17 @@ struct ProbeCycleBuilder {
 
     /// The chosen walls of a pocket, one after another, each from inside: touch
     /// the wall, then come back to where the probe started.
-    private func pocketWallSteps(pass: Int, origin: String?) -> [ProbeStepPlan] {
+    private func pocketWallSteps(pass: Int, origin: String?) -> [ProbingStepPlan] {
         let travel = max(settings.searchDistance, sideDistance + settings.outsideClearance)
-        return flow.sides.flatMap { side -> [ProbeStepPlan] in
+        return flow.sides.flatMap { side -> [ProbingStepPlan] in
             let (axis, direction) = flow.probeDirection(for: side)
             let sign = Double(direction)
             return [
-                ProbeStepPlan("Touch the \(sideName(side))",
-                              measure: ProbeKey.side(axis, direction, pass: pass),
+                ProbingStepPlan("Touch the \(sideName(side))",
+                              measure: ProbingKey.side(axis, direction, pass: pass),
                               recovery: raiseLines,
                               fixed: touchLines(axis.letter, direction, distance: travel)),
-                ProbeStepPlan("Back to the start") { contacts in
+                ProbingStepPlan("Back to the start") { contacts in
                     if let origin {
                         return returnToOrigin(origin, contacts)
                     }
@@ -371,12 +371,12 @@ struct ProbeCycleBuilder {
 
     /// A move, in machine coordinates, to the middle of the contacts of `pass`.
     /// With `key`, the position it ends at is kept as the start of a next pass.
-    private func moveToCenterStep(pass: Int, title: String, key: String? = nil) -> ProbeStepPlan {
-        ProbeStepPlan(title, measure: key) { contacts in
-            guard let left = contacts[ProbeKey.side(.x, 1, pass: pass)],
-                  let right = contacts[ProbeKey.side(.x, -1, pass: pass)],
-                  let bottom = contacts[ProbeKey.side(.y, 1, pass: pass)],
-                  let top = contacts[ProbeKey.side(.y, -1, pass: pass)]
+    private func moveToCenterStep(pass: Int, title: String, key: String? = nil) -> ProbingStepPlan {
+        ProbingStepPlan(title, measure: key) { contacts in
+            guard let left = contacts[ProbingKey.side(.x, 1, pass: pass)],
+                  let right = contacts[ProbingKey.side(.x, -1, pass: pass)],
+                  let bottom = contacts[ProbingKey.side(.y, 1, pass: pass)],
+                  let top = contacts[ProbingKey.side(.y, -1, pass: pass)]
             else {
                 return ["; move to the middle of the four touches"]
             }
@@ -390,9 +390,9 @@ struct ProbeCycleBuilder {
     /// center whatever the shape, so this finds a round boss as well as a
     /// square one. A second pass starts from the center found, which makes a
     /// round feature's size accurate too.
-    private func centerSteps() -> [ProbeStepPlan] {
+    private func centerSteps() -> [ProbingStepPlan] {
         let passes = settings.refinesCircle ? 2 : 1
-        var steps: [ProbeStepPlan] = []
+        var steps: [ProbingStepPlan] = []
 
         for pass in 0..<passes {
             if pass > 0 {

@@ -1,14 +1,14 @@
 //
-//  ProbeStockDiagram.swift
+//  ProbingStockDiagram.swift
 //  Stratum CNC
 //
 //  The 2D drawings of the probing dialog. They are schematics, not to scale:
 //  the probe is never told a size.
 //
-//    ProbeFeatureDrawing  a boss or a pocket seen from above, with the dot and
+//    ProbingFeatureDrawing  a boss or a pocket seen from above, with the dot and
 //                         the touches, used for the tiles on the first step
-//    ProbeZDrawing        the probe tip over a surface, for the Z mode
-//    ProbeStockDiagram    the larger drawing of the position step, where the
+//    ProbingZDrawing        the probe tip over a surface, for the Z mode
+//    ProbingStockDiagram    the larger drawing of the position step, where the
 //                         corner is chosen and the dot pulses
 //
 //  Drawn in the work frame: X to the right, Y up. On the machine home is at
@@ -22,7 +22,7 @@ import SwiftUI
 
 /// The positions of a drawing, computed once so the static drawing and the
 /// interactive diagram agree.
-struct ProbeSchematic {
+struct ProbingSchematic {
 
     let plate: CGRect
     /// The boss or the pocket.
@@ -33,9 +33,9 @@ struct ProbeSchematic {
     /// Where the probe will touch the outline.
     let touches: [CGPoint]
     /// The four corners of `shape`, for the corner features.
-    let corners: [ProbePoint: CGPoint]
+    let corners: [ProbingPoint: CGPoint]
 
-    init(feature: ProbeFeature, corner: ProbePoint, in size: CGSize) {
+    init(feature: ProbingFeature, corner: ProbingPoint, in size: CGSize) {
         // The plate is the tile itself: it fills it edge to edge, so the container's one
         // border is the only outline. The shapes keep clear of the edge by their own size.
         plate = CGRect(origin: .zero, size: size)
@@ -55,7 +55,7 @@ struct ProbeSchematic {
             let height = plate.height * 0.55
             shape = CGRect(x: plate.midX - width / 2, y: plate.midY - height / 2, width: width, height: height)
 
-            var points: [ProbePoint: CGPoint] = [:]
+            var points: [ProbingPoint: CGPoint] = [:]
             points[.bottomLeft] = CGPoint(x: shape.minX, y: shape.maxY)
             points[.bottomRight] = CGPoint(x: shape.maxX, y: shape.maxY)
             points[.topLeft] = CGPoint(x: shape.minX, y: shape.minY)
@@ -74,16 +74,16 @@ struct ProbeSchematic {
 
 // MARK: - Boss or pocket from above
 
-struct ProbeFeatureDrawing: View {
+struct ProbingFeatureDrawing: View {
 
-    let feature: ProbeFeature
-    var corner: ProbePoint = .bottomLeft
+    let feature: ProbingFeature
+    var corner: ProbingPoint = .bottomLeft
     /// The tiles draw the dot themselves; the position step lets it pulse.
     var showsDot = true
 
     var body: some View {
         Canvas { context, size in
-            let layout = ProbeSchematic(feature: feature, corner: corner, in: size)
+            let layout = ProbingSchematic(feature: feature, corner: corner, in: size)
             let line = GraphicsContext.Shading.color(.secondary)
             let accent = GraphicsContext.Shading.color(.accentColor)
 
@@ -157,7 +157,7 @@ struct ProbeFeatureDrawing: View {
 // MARK: - Z
 
 /// The probe tip above a surface, moving down. Side view.
-struct ProbeZDrawing: View {
+struct ProbingZDrawing: View {
 
     /// Draw the laser's beam and focus dot in place of the probe's ball.
     var isLaser = false
@@ -215,9 +215,9 @@ struct ProbeZDrawing: View {
 
 // MARK: - Position step
 
-struct ProbeStockDiagram: View {
+struct ProbingStockDiagram: View {
 
-    @Binding var flow: ProbeFlow
+    @Binding var flow: ProbingFlow
     /// The laser probe is the tool, so the Z drawing shows its beam.
     var isLaser = false
 
@@ -225,12 +225,12 @@ struct ProbeStockDiagram: View {
         GeometryReader { proxy in
             ZStack {
                 if flow.kind == .zSurface {
-                    ProbeZDrawing(isLaser: isLaser)
+                    ProbingZDrawing(isLaser: isLaser)
                         .padding(40)
                 } else {
-                    let layout = ProbeSchematic(feature: flow.feature, corner: flow.corner, in: proxy.size)
+                    let layout = ProbingSchematic(feature: flow.feature, corner: flow.corner, in: proxy.size)
 
-                    ProbeFeatureDrawing(feature: flow.feature, corner: flow.corner, showsDot: false)
+                    ProbingFeatureDrawing(feature: flow.feature, corner: flow.corner, showsDot: false)
                     handles(layout)
 
                     PulsingDot()
@@ -242,7 +242,7 @@ struct ProbeStockDiagram: View {
                 }
             }
         }
-        .probeContainer()
+        .probingContainer()
     }
 
     // MARK: Choosing a corner
@@ -250,9 +250,9 @@ struct ProbeStockDiagram: View {
     /// The four corners of the boss or pocket, for the corner features. A
     /// center has nothing to choose.
     @ViewBuilder
-    private func handles(_ layout: ProbeSchematic) -> some View {
+    private func handles(_ layout: ProbingSchematic) -> some View {
         if flow.choosesCorner {
-            ForEach([ProbePoint.topLeft, .topRight, .bottomLeft, .bottomRight]) { point in
+            ForEach([ProbingPoint.topLeft, .topRight, .bottomLeft, .bottomRight]) { point in
                 if let position = layout.corners[point] {
                     handle(isSelected: point == flow.corner,
                            help: point.title(inside: flow.isInside)) {
@@ -341,7 +341,7 @@ extension View {
     /// (accent and thicker while selected), clipped to a rounded rectangle. Drawings that
     /// paint their own plate (boss and pocket) fill it edge to edge, so there is only one
     /// border and no lighter frame around them.
-    func probeContainer(isSelected: Bool = false, cornerRadius: CGFloat = 10) -> some View {
+    func probingContainer(isSelected: Bool = false, cornerRadius: CGFloat = 10) -> some View {
         let shape = RoundedRectangle(cornerRadius: cornerRadius)
         return self
             .background(shape.fill(Color.primary.opacity(0.05)))

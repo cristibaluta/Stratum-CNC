@@ -1,5 +1,5 @@
 //
-//  ProbeStepPlan.swift
+//  ProbingStepPlan.swift
 //  Stratum CNC
 //
 //  What a probing cycle is made of. A cycle is a list of steps. Each step
@@ -13,7 +13,7 @@
 
 import Foundation
 
-enum ProbeAxis: String, Equatable {
+enum ProbingAxis: String, Equatable {
     case x
     case y
 
@@ -23,7 +23,7 @@ enum ProbeAxis: String, Equatable {
 }
 
 /// Names of the positions a cycle reads.
-enum ProbeKey {
+enum ProbingKey {
     /// Where the tip was when the cycle began.
     static let start = "start"
     /// Where the probe touched the top of the stock.
@@ -31,18 +31,18 @@ enum ProbeKey {
 
     /// Where the probe stopped when it touched a side. `direction` is the way
     /// the probe was moving: +1 toward +X or +Y, −1 toward −X or −Y.
-    static func side(_ axis: ProbeAxis, _ direction: Int, pass: Int = 0) -> String {
+    static func side(_ axis: ProbingAxis, _ direction: Int, pass: Int = 0) -> String {
         "side-\(axis.rawValue)\(direction > 0 ? "+" : "-")-\(pass)"
     }
 
     /// Where the probe stopped after being lowered beside the stock.
-    static func lowered(_ axis: ProbeAxis, _ direction: Int, pass: Int = 0) -> String {
+    static func lowered(_ axis: ProbingAxis, _ direction: Int, pass: Int = 0) -> String {
         "lowered-\(axis.rawValue)\(direction > 0 ? "+" : "-")-\(pass)"
     }
 }
 
 /// The machine positions read so far in a cycle.
-struct ProbeContacts: Equatable, Sendable {
+struct ProbingContacts: Equatable, Sendable {
     var points: [String: SIMD3<Double>] = [:]
 
     subscript(key: String) -> SIMD3<Double>? {
@@ -59,7 +59,7 @@ struct ProbeContacts: Equatable, Sendable {
     }
 }
 
-struct ProbeStepPlan {
+struct ProbingStepPlan {
 
     /// Shown in the progress list.
     let title: String
@@ -67,7 +67,7 @@ struct ProbeStepPlan {
     /// The lines to send. Built when the step runs, so it can use contacts
     /// from earlier steps. With no contacts yet (a preview) it returns
     /// comment lines in place of anything it can't compute.
-    let lines: (ProbeContacts) -> [String]
+    let lines: (ProbingContacts) -> [String]
 
     /// If set, the machine's position is read after the lines finish and
     /// stored under this key.
@@ -75,7 +75,7 @@ struct ProbeStepPlan {
 
     /// Looks at the contacts after this step. A returned message stops the
     /// cycle and is shown to the person.
-    var check: ((ProbeContacts) -> String?)?
+    var check: ((ProbingContacts) -> String?)?
 
     /// Lines to try if this step fails or its check fails (raise the probe).
     var recovery: [String] = []
@@ -83,8 +83,8 @@ struct ProbeStepPlan {
     init(_ title: String,
          measure: String? = nil,
          recovery: [String] = [],
-         check: ((ProbeContacts) -> String?)? = nil,
-         lines: @escaping (ProbeContacts) -> [String]) {
+         check: ((ProbingContacts) -> String?)? = nil,
+         lines: @escaping (ProbingContacts) -> [String]) {
         self.title = title
         self.measure = measure
         self.recovery = recovery
@@ -96,7 +96,7 @@ struct ProbeStepPlan {
     init(_ title: String,
          measure: String? = nil,
          recovery: [String] = [],
-         check: ((ProbeContacts) -> String?)? = nil,
+         check: ((ProbingContacts) -> String?)? = nil,
          fixed: [String]) {
         self.init(title, measure: measure, recovery: recovery, check: check) { _ in fixed }
     }

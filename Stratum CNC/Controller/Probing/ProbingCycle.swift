@@ -1,5 +1,5 @@
 //
-//  ProbeCycle.swift
+//  ProbingCycle.swift
 //  Stratum CNC
 //
 //  The vocabulary of the 3D probing dialog: Z or XY, which of the four XY
@@ -9,11 +9,11 @@
 import Foundation
 
 /// What the probe is looking for.
-enum ProbeKind: String, CaseIterable, Identifiable, Codable {
+enum ProbingKind: String, CaseIterable, Identifiable, Codable {
     /// A height: whatever surface is under the tip (the top of the stock, or
     /// the floor of a pocket). No options.
     case zSurface
-    /// A position in X and Y: one of the four `ProbeFeature`s.
+    /// A position in X and Y: one of the four `ProbingFeature`s.
     case point
 
     var id: String {
@@ -30,7 +30,7 @@ enum ProbeKind: String, CaseIterable, Identifiable, Codable {
 
 /// The four things the XY probe can find. The probe is never told a size:
 /// it jogs out from where the tip was left until it touches.
-enum ProbeFeature: String, CaseIterable, Identifiable, Codable {
+enum ProbingFeature: String, CaseIterable, Identifiable, Codable {
     case bossCorner
     case pocketCorner
     case bossCenter
@@ -66,7 +66,7 @@ enum ProbeFeature: String, CaseIterable, Identifiable, Codable {
 /// The nine points of a rectangle that can be chosen on the drawing: four
 /// corners, four side midpoints and the center. Seen from above, X to the
 /// right, Y up.
-enum ProbePoint: String, CaseIterable, Identifiable, Codable {
+enum ProbingPoint: String, CaseIterable, Identifiable, Codable {
     case bottomLeft
     case bottom
     case bottomRight
@@ -107,7 +107,7 @@ enum ProbePoint: String, CaseIterable, Identifiable, Codable {
     }
 
     /// The point at `column`, `row` (each −1, 0 or +1).
-    static func at(column: Int, row: Int) -> ProbePoint {
+    static func at(column: Int, row: Int) -> ProbingPoint {
         allCases.first { $0.column == column && $0.row == row } ?? .center
     }
 
@@ -128,7 +128,7 @@ enum ProbePoint: String, CaseIterable, Identifiable, Codable {
 }
 
 /// Sides as seen from above: X to the right, Y up.
-enum ProbeEdge: String, CaseIterable, Identifiable, Codable {
+enum ProbingEdge: String, CaseIterable, Identifiable, Codable {
     case left
     case right
     case bottom
@@ -142,7 +142,7 @@ enum ProbeEdge: String, CaseIterable, Identifiable, Codable {
         rawValue.capitalized
     }
 
-    var axis: ProbeAxis {
+    var axis: ProbingAxis {
         switch self {
             case .left, .right: .x
             case .bottom, .top: .y

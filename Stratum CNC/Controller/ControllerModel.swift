@@ -135,11 +135,11 @@ class ControllerModel: ObservableObject {
     /// Drives `BitChangeSheet`: change the bit and carry on from where the job stopped.
     @Published var isShowingBitChange = false
 
-    /// Drives `ProbeSheet`, the guided 3D probing dialog.
+    /// Drives `ProbingSheet`, the guided 3D probing dialog.
     @Published var isShowingProbe = false
 
     /// Heights, feeds and the probe's ball for 3D probing. Persisted.
-    @Published var probeSettings = ProbeSettings.load() {
+    @Published var probeSettings = ProbingSettings.load() {
         didSet {
             probeSettings.save()
         }

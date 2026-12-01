@@ -1,5 +1,5 @@
 //
-//  ProbeSettings.swift
+//  ProbingSettings.swift
 //  Stratum CNC
 //
 //  What the person tunes once and rarely touches again: heights, feeds,
@@ -9,7 +9,7 @@
 
 import Foundation
 
-struct ProbeSettings: Codable, Equatable {
+struct ProbingSettings: Codable, Equatable {
 
     // MARK: Travel
 
@@ -38,7 +38,14 @@ struct ProbeSettings: Codable, Equatable {
     /// Which of the two probes is used. Nil until chosen (the ruby is
     /// assumed, as it works on everything).
     var hardware: ProbeHardware?
+    /// Diameter of the ruby tip. (Named `ballDiameter` for the settings saved before the rod had its own.)
     var ballDiameter = 2.0
+    /// Diameter of the rod probe. Optional so settings saved before it existed still decode.
+    private var storedRodDiameter: Double?
+    var rodDiameter: Double {
+        get { storedRodDiameter ?? 2.0 }
+        set { storedRodDiameter = newValue }
+    }
     /// Set once the person has confirmed the ball diameter, so the dialog
     /// asks the first time instead of trusting the default.
     var hasConfirmedBallDiameter = false
@@ -71,8 +78,21 @@ struct ProbeSettings: Codable, Equatable {
 
     // MARK: Derived
 
+    /// The diameter of the probe in use: the rod's, or the ruby's (the laser has none, and for XY
+    /// falls back to the ruby, as `probe(for:)` does).
+    var probeDiameter: Double {
+        get { probe == .metal ? rodDiameter : ballDiameter }
+        set {
+            if probe == .metal {
+                rodDiameter = newValue
+            } else {
+                ballDiameter = newValue
+            }
+        }
+    }
+
     var ballRadius: Double {
-        ballDiameter / 2
+        probeDiameter / 2
     }
 
     /// The probe in use.
@@ -82,7 +102,7 @@ struct ProbeSettings: Codable, Equatable {
 
     /// The tool that will really be used for `kind`: the laser is only for Z,
     /// so for XY a laser choice falls back to the ruby.
-    func probe(for kind: ProbeKind) -> ProbeHardware {
+    func probe(for kind: ProbingKind) -> ProbeHardware {
         let chosen = probe
         return ProbeHardware.options(for: kind).contains(chosen) ? chosen : .ruby
     }
@@ -119,8 +139,8 @@ struct ProbeSettings: Codable, Equatable {
     /// The problems that only matter when a probe touches the stock.
     var contactProblems: [String] {
         var result: [String] = []
-        if ballDiameter <= 0 {
-            result.append("The probe ball diameter must be above 0.")
+        if probeDiameter <= 0 {
+            result.append("The \(probe.diameterTitle.lowercased()) must be above 0.")
         }
         if searchFeed <= 0 || measureFeed <= 0 {
             result.append("The feeds must be above 0.")
@@ -138,11 +158,11 @@ struct ProbeSettings: Codable, Equatable {
 
     static let defaultsKey = "probeSettings"
 
-    static func load(from defaults: UserDefaults = .standard) -> ProbeSettings {
+    static func load(from defaults: UserDefaults = .standard) -> ProbingSettings {
         guard let data = defaults.data(forKey: defaultsKey),
-              let settings = try? JSONDecoder().decode(ProbeSettings.self, from: data)
+              let settings = try? JSONDecoder().decode(ProbingSettings.self, from: data)
         else {
-            return ProbeSettings()
+            return ProbingSettings()
         }
         return settings
     }

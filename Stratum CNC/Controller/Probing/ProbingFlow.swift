@@ -1,10 +1,10 @@
 //
-//  ProbeFlow.swift
+//  ProbingFlow.swift
 //  Stratum CNC
 //
 //  The state and rules of the 3D probing dialog: which step it is on, what is
 //  being probed, and where the probe should be jogged to. Pure state;
-//  `ProbeSheet` presents it. Same split as `BitChangeFlow` / `BitChangeSheet`.
+//  `ProbingSheet` and its `ProbingStep1…5` views present it. Same split as `BitChangeFlow` / `BitChangeSheet`.
 //
 //  Nothing here knows a size. The person jogs the tip to a spot (the dot) and
 //  the cycle reaches out from there until it touches, using only the probing
@@ -15,7 +15,7 @@
 
 import Foundation
 
-struct ProbeFlow: Equatable {
+struct ProbingFlow: Equatable {
 
     enum Step: Int, CaseIterable, Equatable {
         case what
@@ -38,11 +38,11 @@ struct ProbeFlow: Equatable {
     private(set) var step: Step = .what
 
     /// Z or XY.
-    var kind: ProbeKind = .point
+    var kind: ProbingKind = .point
     /// Which XY feature. Only used when `kind == .point`.
-    var feature: ProbeFeature = .bossCorner
+    var feature: ProbingFeature = .bossCorner
     /// Which corner, for the two corner features.
-    var corner: ProbePoint = .bottomLeft
+    var corner: ProbingPoint = .bottomLeft
 
     // MARK: What is being probed
 
@@ -62,15 +62,33 @@ struct ProbeFlow: Equatable {
     }
 
     /// The point actually probed.
-    var effectivePoint: ProbePoint {
+    var effectivePoint: ProbingPoint {
         feature.isCenter ? .center : corner
     }
 
     // MARK: Choosing
 
+    /// Picks Z (the first step's Z tile).
+    mutating func chooseZSurface() {
+        kind = .zSurface
+    }
+
+    /// Picks one of the XY features (the first step's other tiles).
+    mutating func choose(_ feature: ProbingFeature) {
+        kind = .point
+        self.feature = feature
+    }
+
+    /// Whether `feature` is the XY feature currently picked.
+    func isChosen(_ feature: ProbingFeature) -> Bool {
+        kind == .point && self.feature == feature
+    }
+
+    // MARK: Sides
+
     /// The sides the chosen point needs touched, in the order they are
     /// probed. A corner is two sides, the center four.
-    var sides: [ProbeEdge] {
+    var sides: [ProbingEdge] {
         guard kind == .point else {
             return []
         }
@@ -78,7 +96,7 @@ struct ProbeFlow: Equatable {
         if chosen.isCenter {
             return [.left, .right, .bottom, .top]
         }
-        var result: [ProbeEdge] = []
+        var result: [ProbingEdge] = []
         if chosen.column < 0 {
             result.append(.left)
         }
@@ -97,7 +115,7 @@ struct ProbeFlow: Equatable {
     /// The way the probe moves to touch `side`, and the axis it moves on.
     /// From outside the probe moves toward the boss (+ to reach the left or
     /// bottom side); from inside it moves out toward the wall (the opposite).
-    func probeDirection(for side: ProbeEdge) -> (axis: ProbeAxis, direction: Int) {
+    func probeDirection(for side: ProbingEdge) -> (axis: ProbingAxis, direction: Int) {
         let towardPositive = side == .left || side == .bottom
         return (side.axis, (!isInside) == towardPositive ? 1 : -1)
     }
@@ -110,7 +128,7 @@ struct ProbeFlow: Equatable {
 
     /// Whether Z0 is written during the cycle. The Z mode always sets it. In
     /// XY it is set on the top that was touched, but not on a pocket floor.
-    func setsZ(settings: ProbeSettings) -> Bool {
+    func setsZ(settings: ProbingSettings) -> Bool {
         if kind == .zSurface {
             return true
         }
@@ -118,7 +136,7 @@ struct ProbeFlow: Equatable {
     }
 
     /// Whether the laser is the tool for this choice (it only does Z).
-    func usesLaser(settings: ProbeSettings) -> Bool {
+    func usesLaser(settings: ProbingSettings) -> Bool {
         settings.probe(for: kind) == .laser
     }
 
@@ -148,7 +166,7 @@ struct ProbeFlow: Equatable {
     // MARK: Where to jog
 
     /// What the person has to do on the position step.
-    func instructions(settings: ProbeSettings) -> [String] {
+    func instructions(settings: ProbingSettings) -> [String] {
         if usesLaser(settings: settings) {
             return laserInstructions(settings: settings)
         }
@@ -193,7 +211,7 @@ struct ProbeFlow: Equatable {
     }
 
     /// The laser needs no tool in the spindle: the machine swaps it in itself.
-    private func laserInstructions(settings: ProbeSettings) -> [String] {
+    private func laserInstructions(settings: ProbingSettings) -> [String] {
         var steps = [
             "Press “Laser on”. The machine drops the current tool, calibrates and turns the laser on at low power.",
             "Jog the laser over the surface you want as Z0: the top of the stock, or the floor of a pocket.",
@@ -208,7 +226,7 @@ struct ProbeFlow: Equatable {
     }
 
     /// How far above the pocket's floor its walls are touched.
-    func wallHeight(settings: ProbeSettings) -> Double {
+    func wallHeight(settings: ProbingSettings) -> Double {
         settings.edgeDepth
     }
 

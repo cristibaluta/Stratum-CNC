@@ -1,5 +1,5 @@
 //
-//  ProbeResult.swift
+//  ProbingResult.swift
 //  Stratum CNC
 //
 //  Turns the machine positions a probing cycle read into what the person
@@ -21,7 +21,7 @@
 
 import Foundation
 
-struct ProbeResult: Equatable {
+struct ProbingResult: Equatable {
 
     struct Row: Equatable, Identifiable {
         let label: String
@@ -49,15 +49,15 @@ struct ProbeResult: Equatable {
 
     // MARK: Compute
 
-    init(flow: ProbeFlow,
-         settings: ProbeSettings,
-         contacts: ProbeContacts,
+    init(flow: ProbingFlow,
+         settings: ProbingSettings,
+         contacts: ProbingContacts,
          bedMin: SIMD2<Double>? = nil,
          bedMax: SIMD2<Double>? = nil) {
 
         let radius = settings.ballRadius
 
-        if let top = contacts[ProbeKey.zTop] {
+        if let top = contacts[ProbingKey.zTop] {
             surfaceZ = top.z
             let label = flow.kind == .zSurface
                 ? "Surface (machine Z)"
@@ -90,7 +90,7 @@ struct ProbeResult: Equatable {
         }
     }
 
-    private mutating func assign(_ axis: ProbeAxis, _ value: Double) {
+    private mutating func assign(_ axis: ProbingAxis, _ value: Double) {
         switch axis {
             case .x: originX = value
             case .y: originY = value
@@ -100,7 +100,7 @@ struct ProbeResult: Equatable {
     /// The middle of two opposite touches is the center of a rectangle and of
     /// a circle alike (the perpendicular bisector of any chord passes through
     /// the center), so one routine serves both.
-    private mutating func center(flow: ProbeFlow, contacts: ProbeContacts, radius: Double) {
+    private mutating func center(flow: ProbingFlow, contacts: ProbingContacts, radius: Double) {
         // The refined pass, if it ran, otherwise the first.
         for pass in [1, 0] {
             guard let left = Self.surface(flow, .left, contacts, pass: pass, radius: radius),
@@ -136,9 +136,9 @@ struct ProbeResult: Equatable {
     // MARK: Edges
 
     /// The surface of `side` of the feature, from the touch that found it.
-    static func surface(_ flow: ProbeFlow,
-                        _ side: ProbeEdge,
-                        _ contacts: ProbeContacts,
+    static func surface(_ flow: ProbingFlow,
+                        _ side: ProbingEdge,
+                        _ contacts: ProbingContacts,
                         pass: Int,
                         radius: Double) -> Double? {
         let (axis, direction) = flow.probeDirection(for: side)
@@ -146,12 +146,12 @@ struct ProbeResult: Equatable {
     }
 
     /// The surface found by a touch: contact + direction · radius.
-    static func edge(_ contacts: ProbeContacts,
-                     _ axis: ProbeAxis,
+    static func edge(_ contacts: ProbingContacts,
+                     _ axis: ProbingAxis,
                      _ direction: Int,
                      pass: Int,
                      radius: Double) -> Double? {
-        guard let contact = contacts[ProbeKey.side(axis, direction, pass: pass)] else {
+        guard let contact = contacts[ProbingKey.side(axis, direction, pass: pass)] else {
             return nil
         }
         let value = axis == .x ? contact.x : contact.y
@@ -169,10 +169,10 @@ struct ProbeResult: Equatable {
         }
         var command = "G10 L2 P\(workCoordinateSystem)"
         if let originX {
-            command += " X\(ProbeCycleBuilder.number(originX))"
+            command += " X\(ProbingCycleBuilder.number(originX))"
         }
         if let originY {
-            command += " Y\(ProbeCycleBuilder.number(originY))"
+            command += " Y\(ProbingCycleBuilder.number(originY))"
         }
         return command
     }
@@ -219,7 +219,7 @@ struct ProbeResult: Equatable {
 }
 
 /// What Apply changed, so it can be undone.
-struct ProbeAppliedOrigin: Equatable {
+struct ProbingAppliedOrigin: Equatable {
     var workCoordinateSystem: Int
     var changedX: Bool
     var changedY: Bool
@@ -236,10 +236,10 @@ struct ProbeAppliedOrigin: Equatable {
         }
         var command = "G10 L2 P\(workCoordinateSystem)"
         if changedX {
-            command += " X\(ProbeCycleBuilder.number(previous.x))"
+            command += " X\(ProbingCycleBuilder.number(previous.x))"
         }
         if changedY {
-            command += " Y\(ProbeCycleBuilder.number(previous.y))"
+            command += " Y\(ProbingCycleBuilder.number(previous.y))"
         }
         return command
     }

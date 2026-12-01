@@ -161,3 +161,19 @@ G10 L2 P1 X<origin X> Y<origin Y>      origin = this machine position (P1 = G54)
 ## If something goes wrong
 
 If a touch finds nothing (or a check fails), the app tries `G91 / G0 Z10 / G90` (raise the probe) and stops. The Stop button stops the machine but sends no raise.
+
+---
+
+## Code layout
+
+`ProbingSheet` is only the container: it owns the state shared between steps (the flow, the sequencer, whether the laser is on) and shows one step view at a time.
+
+| Step | View | File |
+| --- | --- | --- |
+| 1. What | `ProbingStep1` | `steps/ProbingStep1.swift` |
+| 2. Probe | `ProbingStep2` | `steps/ProbingStep2.swift` |
+| 3. Position | `ProbingStep3` | `steps/ProbingStep3.swift` |
+| 4. Run | `ProbingStep4` | `steps/ProbingStep4.swift` |
+| 5. Result | `ProbingStep5` | `steps/ProbingStep5.swift` |
+
+The rules and state are in `ProbingFlow`; the cycle is built by `ProbingCycleBuilder` and run by `ProbingSequencer`. The `probes/` folder (hardware and glyph drawings) keeps the `Probe` prefix.

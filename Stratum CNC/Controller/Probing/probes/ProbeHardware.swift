@@ -37,8 +37,26 @@ enum ProbeHardware: String, CaseIterable, Identifiable, Codable {
     }
 
     /// The tools that can be offered for `kind`. The laser only finds a height.
-    static func options(for kind: ProbeKind) -> [ProbeHardware] {
+    static func options(for kind: ProbingKind) -> [ProbeHardware] {
         kind == .zSurface ? allCases : allCases.filter { $0 != .laser }
+    }
+
+    /// What the diameter field is called for this probe.
+    var diameterTitle: String {
+        switch self {
+            case .metal: "Rod diameter"
+            case .ruby: "Ruby tip diameter"
+            case .laser: "Diameter"
+        }
+    }
+
+    /// The part that touches the stock, for sentences ("The ruby tip is Ø2 mm").
+    var tipName: String {
+        switch self {
+            case .metal: "rod"
+            case .ruby: "ruby tip"
+            case .laser: "laser"
+        }
     }
 
     var detail: String {

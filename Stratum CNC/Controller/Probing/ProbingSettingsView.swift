@@ -1,16 +1,16 @@
 //
-//  ProbeSettingsView.swift
+//  ProbingSettingsView.swift
 //  Stratum CNC
 //
 //  The probing settings as a form. Shown in a popover from the dialog's
-//  position step. `ProbeSettings` persists itself through `ControllerModel`.
+//  position step. `ProbingSettings` persists itself through `ControllerModel`.
 //
 
 import SwiftUI
 
-struct ProbeSettingsView: View {
+struct ProbingSettingsView: View {
 
-    @Binding var settings: ProbeSettings
+    @Binding var settings: ProbingSettings
 
     var body: some View {
         Form {
@@ -38,7 +38,8 @@ struct ProbeSettingsView: View {
             }
 
             Section("Probe") {
-                MeasurementField(title: "Ball diameter", value: $settings.ballDiameter, unit: "mm")
+                MeasurementField(title: ProbeHardware.metal.diameterTitle, value: $settings.rodDiameter, unit: "mm")
+                MeasurementField(title: ProbeHardware.ruby.diameterTitle, value: $settings.ballDiameter, unit: "mm")
                 MeasurementField(title: "Z offset", value: $settings.zOffset, unit: "mm")
                 LabeledContent("Tool number") {
                     HStack(spacing: 6) {
@@ -70,12 +71,15 @@ struct ProbeSettingsView: View {
             }
 
             Button("Reset to Defaults") {
-                settings = ProbeSettings()
+                settings = ProbingSettings()
             }
         }
         .formStyle(.grouped)
         .onChange(of: settings.ballDiameter) { _, _ in
-            // A different ball has to be confirmed again before the next run.
+            // A different diameter has to be confirmed again before the next run.
+            settings.hasConfirmedBallDiameter = false
+        }
+        .onChange(of: settings.rodDiameter) { _, _ in
             settings.hasConfirmedBallDiameter = false
         }
         .frame(width: 380, height: 520)

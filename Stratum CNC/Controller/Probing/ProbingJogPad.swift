@@ -1,5 +1,5 @@
 //
-//  ProbeJogPad.swift
+//  ProbingJogPad.swift
 //  Stratum CNC
 //
 //  A small step-jog pad for the probing dialog. The dialog is modal, so the
@@ -12,7 +12,7 @@
 import SwiftUI
 import StratumLink
 
-struct ProbeJogPad: View {
+struct ProbingJogPad: View {
 
     @ObservedObject var model: ControllerModel
     @ObservedObject var connection: SL.Connection
@@ -56,7 +56,7 @@ struct ProbeJogPad: View {
 
                 Picker("Step", selection: $step) {
                     ForEach(steps, id: \.self) { value in
-                        Text("\(ProbeFlow.mm(value)) mm").tag(value)
+                        Text("\(ProbingFlow.mm(value)) mm").tag(value)
                     }
                 }
                 .pickerStyle(.segmented)

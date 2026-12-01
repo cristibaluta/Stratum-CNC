@@ -1,8 +1,8 @@
 //
-//  ProbeSequencer.swift
+//  ProbingSequencer.swift
 //  Stratum CNC
 //
-//  Runs a probing cycle (`ProbeStepPlan`s) on the machine, one step at a time.
+//  Runs a probing cycle (`ProbingStepPlan`s) on the machine, one step at a time.
 //
 //  Each step goes through `jobRunner`, which sends a line only after the
 //  previous one was acknowledged. That matters for probing: the machine's `ok`
@@ -22,7 +22,7 @@ import Foundation
 import StratumLink
 
 @MainActor
-final class ProbeSequencer: ObservableObject {
+final class ProbingSequencer: ObservableObject {
 
     enum State: Equatable {
         case idle
@@ -48,7 +48,7 @@ final class ProbeSequencer: ObservableObject {
     @Published private(set) var state: State = .idle
     @Published private(set) var rows: [Row] = []
     /// Machine positions read so far, for the result step.
-    @Published private(set) var contacts = ProbeContacts()
+    @Published private(set) var contacts = ProbingContacts()
     /// True when the last run only logged its lines.
     @Published private(set) var wasDryRun = false
     /// The work origin (X, Y) on the machine just before the cycle began:
@@ -88,7 +88,7 @@ final class ProbeSequencer: ObservableObject {
         return nil
     }
 
-    func start(plan: [ProbeStepPlan], dryRun: Bool) {
+    func start(plan: [ProbingStepPlan], dryRun: Bool) {
         guard !isRunning else {
             return
         }
@@ -99,7 +99,7 @@ final class ProbeSequencer: ObservableObject {
         }
 
         rows = plan.enumerated().map { Row(id: $0.offset, title: $0.element.title) }
-        contacts = ProbeContacts()
+        contacts = ProbingContacts()
         wasDryRun = dryRun
         originBeforeRun = nil
         if !dryRun, let status = model.connection.status {
@@ -138,13 +138,13 @@ final class ProbeSequencer: ObservableObject {
             return
         }
         rows = []
-        contacts = ProbeContacts()
+        contacts = ProbingContacts()
         state = .idle
     }
 
     // MARK: Running
 
-    private func run(plan: [ProbeStepPlan], dryRun: Bool) async {
+    private func run(plan: [ProbingStepPlan], dryRun: Bool) async {
         let log = model.connection
 
         for (index, step) in plan.enumerated() {
@@ -196,7 +196,7 @@ final class ProbeSequencer: ObservableObject {
         log.appendLog("3D probe: finished.")
     }
 
-    private func fail(_ index: Int, _ step: ProbeStepPlan, _ message: String) async {
+    private func fail(_ index: Int, _ step: ProbingStepPlan, _ message: String) async {
         guard state == .running else {
             return
         }
