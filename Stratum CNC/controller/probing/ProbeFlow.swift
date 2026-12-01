@@ -152,7 +152,7 @@ struct ProbeFlow: Equatable {
         if usesLaser(settings: settings) {
             return laserInstructions(settings: settings)
         }
-        var steps = ["Put the \(settings.probe.title.lowercased()) (T\(settings.probeTool)) in the spindle and check that it triggers when you touch the tip."]
+        var steps = ["Put the \(settings.probe.title) (T\(settings.probeTool)) in the spindle and check that it triggers when you touch the tip."]
         let inset = Self.mm(settings.startInset)
         let reach = Self.mm(settings.searchDistance)
 

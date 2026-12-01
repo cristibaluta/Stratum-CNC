@@ -9,57 +9,6 @@
 
 import Foundation
 
-/// The probing tools. The metal and ruby probes are touched the same way; the
-/// difference is what they can touch. The laser touches nothing: the person
-/// focuses it on the surface, and it only finds a height (Z).
-enum ProbeHardware: String, CaseIterable, Identifiable, Codable {
-    /// Detects contact through the stock, so the stock has to be metal.
-    case metal
-    /// A ruby ball: works on any stock.
-    case ruby
-    /// The laser module's beam, focused by eye on the surface. No contact, so
-    /// any stock works, but it can only set Z.
-    case laser
-
-    var id: String {
-        rawValue
-    }
-
-    var title: String {
-        switch self {
-            case .metal: "Metal Probe"
-            case .ruby: "Ruby Probe"
-            case .laser: "Laser Probe"
-        }
-    }
-
-    /// Touches the stock (and so has a ball and a trigger to check).
-    var isContact: Bool {
-        self != .laser
-    }
-
-    /// The tools that can be offered for `kind`. The laser only finds a height.
-    static func options(for kind: ProbeKind) -> [ProbeHardware] {
-        kind == .zSurface ? allCases : allCases.filter { $0 != .laser }
-    }
-
-    var detail: String {
-        switch self {
-            case .metal: "Metallic stock only"
-            case .ruby: "Any stock"
-            case .laser: "Z only, no contact"
-        }
-    }
-
-    var explanation: String {
-        switch self {
-            case .metal: "The metal probe only works on metallic stock. For wood, plastic or other materials use the ruby probe."
-            case .ruby: "The ruby probe works on any stock: metal, wood, plastic and composites."
-            case .laser: "The laser probe does not touch the stock, so it works on anything. You turn the laser on at low power, jog until the dot is sharp on the surface, and Z0 is set there. It only finds Z."
-        }
-    }
-}
-
 struct ProbeSettings: Codable, Equatable {
 
     // MARK: Travel
