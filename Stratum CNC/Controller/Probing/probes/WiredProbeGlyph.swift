@@ -10,14 +10,21 @@ import SwiftUI
 /// The 3D wired probe, seen from the side and drawn after the real one: a shank and neck, a
 /// two-part steel housing with a dark ring between the halves, two side holes and the cable
 /// port, the lettering, then the stylus holder with its eyelet, the stylus and the ruby ball.
+///
+/// Highlighted, the dark ring between the two housing halves turns light blue.
 struct WiredProbeGlyph: View {
+
+    var isHighlighted = false
+
+    /// Free space around the probe inside the view (see `ProbeGlyphCanvas`).
+    var margin: CGFloat = 0
 
     /// The drawing's own proportions, in design units: x = 0 is the probe's axis, y = 0 its top.
     private static let bounds = CGRect(x: -190, y: 0, width: 380, height: 977)
 
     var body: some View {
-        ProbeGlyphCanvas(bounds: Self.bounds) { p in
-            Self.drawHousing(p)
+        ProbeGlyphCanvas(bounds: Self.bounds, margin: margin) { p in
+            Self.drawHousing(p, isHighlighted: isHighlighted)
             Self.drawLettering(p)
             Self.drawStylus(p)
             Self.drawBall(p)
@@ -26,16 +33,19 @@ struct WiredProbeGlyph: View {
 
     // MARK: Parts
 
-    /// Shank, neck, the two housing halves with the dark ring between them, the two side
-    /// holes and the cable port.
-    private static func drawHousing(_ p: ProbePainter) {
+    /// Shank, neck, the two housing halves with the ring between them (dark, or light blue
+    /// when highlighted), the two side holes and the cable port.
+    private static func drawHousing(_ p: ProbePainter, isHighlighted: Bool) {
         let context = p.context
 
         p.steelPart(-33, 0, 66, 205, top: 12)
         p.steelPart(-24, 190, 48, 45, darker: 0.1)
 
         p.steelPart(-190, 225, 380, 200, top: 16)
-        p.steelPart(-190, 425, 380, 50, darker: 0.3)
+
+        let ring = p.rect(-190, 425, 380, 50)
+        p.part(ring, corners: p.radii(), shading: isHighlighted ? p.lightBlue(ring) : p.steel(ring, darker: 0.3))
+
         p.steelPart(-190, 475, 380, 220, bottom: 24)
 
         // The left hole is seen edge-on; the cable port is on the right.

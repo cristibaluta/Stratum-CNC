@@ -32,6 +32,8 @@ struct ProbeSheet: View {
     /// The laser was switched on from the position step and has not been
     /// switched off yet (the cycle does that). Turned off if the dialog goes away first.
     @State private var isLaserOn = false
+    /// The probe tile the pointer is over; it lights up like the selected one.
+    @State private var hoveredHardware: ProbeHardware?
 
     init(model: ControllerModel, geometry: StockGeometry, connection: SL.Connection) {
         self.model = model
@@ -215,7 +217,7 @@ struct ProbeSheet: View {
             model.probeSettings.hardware = hardware
         } label: {
             VStack(spacing: 8) {
-                ProbeGlyphContainer(hardware: hardware)
+                ProbeGlyphContainer(hardware: hardware, isHighlighted: isSelected || hoveredHardware == hardware)
                     .frame(height: 240)
                     .probeContainer(isSelected: isSelected)
                 VStack(spacing: 2) {
@@ -231,6 +233,13 @@ struct ProbeSheet: View {
         }
         .buttonStyle(.plain)
         .frame(maxWidth: .infinity)
+        .onHover { isHovering in
+            if isHovering {
+                hoveredHardware = hardware
+            } else if hoveredHardware == hardware {
+                hoveredHardware = nil
+            }
+        }
     }
 
     /// Least height of the drawing in a "what" tile; they grow beyond it to fill the step.

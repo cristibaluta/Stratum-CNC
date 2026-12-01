@@ -5,14 +5,19 @@ import SwiftUI
 /// The canvas every probe glyph is drawn on. A glyph is laid out in its own "design units"
 /// (`bounds`: the probe's proportions, x = 0 on its axis, y = 0 at its top); the canvas scales
 /// that to fit the space it is given, centered, so every part keeps its proportions at any size.
+///
+/// The canvas fills all the space it is given, but the probe only fits what is left after
+/// `margin` is taken off every side. The margin stays free for effects that must reach
+/// outside the probe, such as a laser beam.
 struct ProbeGlyphCanvas: View {
 
     let bounds: CGRect
+    var margin: CGFloat = 0
     let draw: (ProbePainter) -> Void
 
     var body: some View {
         Canvas { context, size in
-            draw(ProbePainter(context, size: size, bounds: bounds))
+            draw(ProbePainter(context, size: size, bounds: bounds, margin: margin))
         }
     }
 }
@@ -28,13 +33,18 @@ struct ProbePainter {
     /// Points per design unit.
     let scale: CGFloat
 
+    /// The free space, in points, between the probe and the edge of the canvas on every side.
+    let margin: CGFloat
+
     private let originX: CGFloat
     private let originY: CGFloat
 
-    /// Scales `bounds` (in design units) to fit `size`, centered.
-    init(_ context: GraphicsContext, size: CGSize, bounds: CGRect) {
-        let fitted = min(size.width / bounds.width, size.height / bounds.height)
+    /// Scales `bounds` (in design units) to fit `size` minus `margin` on every side, centered.
+    init(_ context: GraphicsContext, size: CGSize, bounds: CGRect, margin: CGFloat = 0) {
+        let room = CGSize(width: max(size.width - 2 * margin, 1), height: max(size.height - 2 * margin, 1))
+        let fitted = min(room.width / bounds.width, room.height / bounds.height)
         self.context = context
+        self.margin = margin
         self.scale = fitted
         self.originX = (size.width - (bounds.minX + bounds.maxX) * fitted) / 2
         self.originY = (size.height - (bounds.minY + bounds.maxY) * fitted) / 2
@@ -71,13 +81,18 @@ struct ProbePainter {
 
     // MARK: Shading
 
-    /// Light in the middle, darker toward both edges, like a turned cylinder. Each stop is
-    /// (position across the part, brightness). `vertical` is for parts that lie sideways.
-    private func across(_ frame: CGRect, _ stops: [(CGFloat, Double)], vertical: Bool = false) -> GraphicsContext.Shading {
-        let gradient = Gradient(stops: stops.map { Gradient.Stop(color: Color(white: $0.1), location: $0.0) })
+    /// A gradient across the part (or along it, for `vertical`). Each stop is (position, color).
+    private func gradient(_ frame: CGRect, _ stops: [(CGFloat, Color)], vertical: Bool = false) -> GraphicsContext.Shading {
+        let gradient = Gradient(stops: stops.map { Gradient.Stop(color: $0.1, location: $0.0) })
         let start = vertical ? CGPoint(x: frame.midX, y: frame.minY) : CGPoint(x: frame.minX, y: frame.midY)
         let end = vertical ? CGPoint(x: frame.midX, y: frame.maxY) : CGPoint(x: frame.maxX, y: frame.midY)
         return .linearGradient(gradient, startPoint: start, endPoint: end)
+    }
+
+    /// Light in the middle, darker toward both edges, like a turned cylinder. Each stop is
+    /// (position across the part, brightness). `vertical` is for parts that lie sideways.
+    private func across(_ frame: CGRect, _ stops: [(CGFloat, Double)], vertical: Bool = false) -> GraphicsContext.Shading {
+        gradient(frame, stops.map { ($0.0, Color(white: $0.1)) }, vertical: vertical)
     }
 
     /// Brushed steel. `darker` shades the whole part (rings, necks).
@@ -90,6 +105,13 @@ struct ProbePainter {
     func matte(_ frame: CGRect, darker: Double = 0, vertical: Bool = false) -> GraphicsContext.Shading {
         across(frame, [(0, max(0.13 - darker, 0.03)), (0.25, max(0.42 - darker, 0.05)), (0.40, max(0.34 - darker, 0.04)),
                        (0.75, max(0.20 - darker, 0.03)), (1, max(0.12 - darker, 0.03))], vertical: vertical)
+    }
+
+    /// A light blue band, for a part that lights up.
+    func lightBlue(_ frame: CGRect) -> GraphicsContext.Shading {
+        gradient(frame, [(0, Color(red: 0.30, green: 0.62, blue: 0.90)), (0.28, Color(red: 0.66, green: 0.88, blue: 1.00)),
+                         (0.42, Color(red: 0.84, green: 0.96, blue: 1.00)), (0.75, Color(red: 0.50, green: 0.78, blue: 0.97)),
+                         (1, Color(red: 0.30, green: 0.62, blue: 0.90))])
     }
 
     // MARK: Parts

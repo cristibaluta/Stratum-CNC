@@ -12,12 +12,15 @@ import SwiftUI
 /// thin dark steel probe rod below. The cable itself is left out. No lettering.
 struct ProbeRodGlyph: View {
 
+    /// Free space around the probe inside the view (see `ProbeGlyphCanvas`).
+    var margin: CGFloat = 0
+
     /// The drawing's own proportions, in design units: x = 0 is the axis of the shank and
     /// the rod, y = 0 the top of the shank.
     private static let bounds = CGRect(x: -255, y: 0, width: 345, height: 1110)
 
     var body: some View {
-        ProbeGlyphCanvas(bounds: Self.bounds) { p in
+        ProbeGlyphCanvas(bounds: Self.bounds, margin: margin) { p in
             // Back to front: the body overlaps the top of the rod and the bottom of the shank.
             Self.drawRod(p)
             Self.drawCableStart(p)
