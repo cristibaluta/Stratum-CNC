@@ -4,8 +4,9 @@
 //
 //  The progress row of the probing dialog: the five steps, the current one
 //  highlighted. A step that is done shows a checkmark, except the three steps
-//  where something was chosen: those show what was chosen, as a small icon,
-//  with the full name as a tooltip:
+//  where something was chosen: those show what was chosen, as a small icon and
+//  a short label in place of the step's title ("Boss corner", "Wired probe",
+//  "Top left"), with the full name as a tooltip:
 //
 //      What      the probing type          ProbingMiniIcon
 //      Probe     the probe                 ProbeMiniGlyph
@@ -29,7 +30,7 @@ struct ProbingStepIndicator: View {
                 let isDone = step.rawValue < flow.step.rawValue
                 HStack(spacing: 6) {
                     marker(for: step, isCurrent: isCurrent, isDone: isDone)
-                    Text(step.title)
+                    Text(isDone ? (choice(for: step)?.label ?? step.title) : step.title)
                         .font(.caption)
                         .foregroundStyle(isCurrent ? .primary : .secondary)
                 }
@@ -58,6 +59,9 @@ struct ProbingStepIndicator: View {
     // MARK: What was chosen
 
     private struct Choice {
+        /// Short, replaces the step's title once the step is done ("Boss corner").
+        let label: String
+        /// Full, for the tooltip.
         let name: String
         let icon: AnyView
     }
@@ -68,7 +72,7 @@ struct ProbingStepIndicator: View {
             case .what:
                 return whatChoice
             case .tool:
-                return Choice(name: hardware.title, icon: AnyView(probeIcon))
+                return Choice(label: hardware.shortTitle, name: hardware.title, icon: AnyView(probeIcon))
             case .position:
                 return positionChoice
             case .probe, .result:
@@ -79,11 +83,12 @@ struct ProbingStepIndicator: View {
     private var positionChoice: Choice {
         switch flow.kind {
             case .zSurface:
-                return Choice(name: "Top of the surface",
+                return Choice(label: "Top", name: "Top of the surface",
                               icon: AnyView(ProbingMiniPointIcon(kind: .zSurface)))
             case .point:
                 let point = flow.effectivePoint
-                return Choice(name: "\(flow.feature.thing.capitalized) · \(point.title)",
+                return Choice(label: point.title,
+                              name: "\(flow.feature.thing.capitalized) · \(point.title)",
                               icon: AnyView(ProbingMiniPointIcon(kind: .point, feature: flow.feature, point: point)))
         }
     }
@@ -91,9 +96,10 @@ struct ProbingStepIndicator: View {
     private var whatChoice: Choice {
         switch flow.kind {
             case .zSurface:
-                return Choice(name: "Z surface", icon: AnyView(ProbingMiniIcon(kind: .zSurface)))
+                return Choice(label: "Z", name: "Z surface", icon: AnyView(ProbingMiniIcon(kind: .zSurface)))
             case .point:
-                return Choice(name: flow.feature.title,
+                return Choice(label: flow.feature.shortTitle,
+                              name: flow.feature.title,
                               icon: AnyView(ProbingMiniIcon(kind: .point, feature: flow.feature)))
         }
     }

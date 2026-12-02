@@ -36,6 +36,15 @@ enum ProbeHardware: String, CaseIterable, Identifiable, Codable {
         }
     }
 
+    /// A short name for the progress row.
+    var shortTitle: String {
+        switch self {
+            case .metal: "Probe rod"
+            case .ruby: "Wired probe"
+            case .laser: "Laser probe"
+        }
+    }
+
     /// The tip diameter of a probe whose tip is fixed, or nil when the person enters it.
     /// PLACEHOLDER for the laser probe: set it to the real tip diameter.
     var fixedTipDiameter: Double? {

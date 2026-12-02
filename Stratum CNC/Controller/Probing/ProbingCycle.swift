@@ -49,6 +49,16 @@ enum ProbingFeature: String, CaseIterable, Identifiable, Codable {
         }
     }
 
+    /// The title without the verb, for the progress row ("Boss corner").
+    var shortTitle: String {
+        switch self {
+            case .bossCorner: "Boss corner"
+            case .pocketCorner: "Pocket corner"
+            case .bossCenter: "Boss center"
+            case .pocketCenter: "Pocket center"
+        }
+    }
+
     /// Touched from inside, moving out (a pocket or hole), as opposed to from
     /// outside, moving in (a boss, or the stock itself).
     var isInside: Bool {
