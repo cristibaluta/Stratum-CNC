@@ -36,6 +36,20 @@ enum ProbeHardware: String, CaseIterable, Identifiable, Codable {
         }
     }
 
+    /// The tip diameter of a probe whose tip is fixed, or nil when the person enters it.
+    /// PLACEHOLDER for the laser probe: set it to the real tip diameter.
+    var fixedTipDiameter: Double? {
+        switch self {
+            case .metal, .ruby: nil
+            case .laser: 2.0
+        }
+    }
+
+    /// Whether the person enters the tip diameter for this probe.
+    var hasEditableDiameter: Bool {
+        fixedTipDiameter == nil
+    }
+
     /// What the diameter field is called for this probe.
     var diameterTitle: String {
         switch self {

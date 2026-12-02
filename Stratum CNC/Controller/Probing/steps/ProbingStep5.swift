@@ -82,11 +82,13 @@ struct ProbingStep5: View {
                 }
             }
 
-            // The tip radius is part of every XY edge, so say which diameter was assumed.
-            Text("\(model.probeSettings.probe.diameterTitle) \(ProbingFlow.mm(model.probeSettings.probeDiameter)) mm")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .padding(.top, 2)
+            if model.probeSettings.probe.hasEditableDiameter {
+                // The tip radius is part of every XY edge, so say which diameter was assumed.
+                Text("\(model.probeSettings.probe.diameterTitle) \(ProbingFlow.mm(model.probeSettings.probeDiameter)) mm")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .padding(.top, 2)
+            }
         }
         .padding(10)
         .frame(maxWidth: .infinity, alignment: .leading)

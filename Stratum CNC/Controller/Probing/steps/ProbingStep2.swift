@@ -4,9 +4,10 @@
 //
 //  Step 2, "Probe": which probe does the probing, and the diameter of its tip.
 //
-//  The diameter is shown for Z as well as for XY. The next step counts it as
-//  confirmed (see `ProbingSheet.goNext`), so it has to be on screen whenever
-//  it counts.
+//  The diameter is shown for Z as well as for XY, for the probes whose tip the
+//  person enters (not the laser probe, whose tip is fixed). The next step counts
+//  it as confirmed (see `ProbingSheet.goNext`), so it has to be on screen
+//  whenever it counts.
 //
 
 import SwiftUI
@@ -30,7 +31,9 @@ struct ProbingStep2: View {
                 }
             }
 
-            MeasurementField(title: selectedHardware.diameterTitle, value: $model.probeSettings.probeDiameter, unit: "mm")
+            if selectedHardware.hasEditableDiameter {
+                MeasurementField(title: selectedHardware.diameterTitle, value: $model.probeSettings.probeDiameter, unit: "mm")
+            }
 
             ProbingInfoNote(selectedHardware.explanation)
         }

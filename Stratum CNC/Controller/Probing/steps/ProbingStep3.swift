@@ -118,6 +118,10 @@ struct ProbingStep3: View {
     private func settingsSummary(_ settings: ProbingSettings) -> String {
         let safeZ = "Safe Z \(ProbingFlow.mm(settings.safeZ))"
         let feeds = "\(ProbingFlow.mm(settings.searchFeed))/\(ProbingFlow.mm(settings.measureFeed))"
-        return "\(safeZ) · feed \(feeds) mm/min · \(settings.probe.tipName) Ø\(ProbingFlow.mm(settings.probeDiameter))"
+        let summary = "\(safeZ) · feed \(feeds) mm/min"
+        guard settings.probe.hasEditableDiameter else {
+            return summary
+        }
+        return "\(summary) · \(settings.probe.tipName) Ø\(ProbingFlow.mm(settings.probeDiameter))"
     }
 }

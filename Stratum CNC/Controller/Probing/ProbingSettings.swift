@@ -70,10 +70,14 @@ struct ProbingSettings: Codable, Equatable {
 
     // MARK: Derived
 
-    /// The diameter of the probe in use: the rod's, or the ruby's .
+    /// The diameter of the probe in use: its fixed tip (the laser probe), or the rod's or the
+    /// ruby's that the person entered.
     var probeDiameter: Double {
-        get { probe == .metal ? rodDiameter : ballDiameter }
+        get { probe.fixedTipDiameter ?? (probe == .metal ? rodDiameter : ballDiameter) }
         set {
+            if !probe.hasEditableDiameter {
+                return
+            }
             if probe == .metal {
                 rodDiameter = newValue
             } else {
@@ -112,7 +116,7 @@ struct ProbingSettings: Codable, Equatable {
         if safeZ <= 0 {
             result.append("The safe Z must be above 0.")
         }
-        if probeDiameter <= 0 {
+        if probe.hasEditableDiameter, probeDiameter <= 0 {
             result.append("The \(probe.diameterTitle.lowercased()) must be above 0.")
         }
         if searchFeed <= 0 || measureFeed <= 0 {

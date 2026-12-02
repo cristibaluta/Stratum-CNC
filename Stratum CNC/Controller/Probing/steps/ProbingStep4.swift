@@ -82,8 +82,13 @@ struct ProbingStep4: View {
         Self.checklist
     }
 
+    /// The tip diameter has to be confirmed once, unless the probe's tip is fixed.
+    private var needsDiameterConfirmation: Bool {
+        model.probeSettings.probe.hasEditableDiameter && !model.probeSettings.hasConfirmedBallDiameter
+    }
+
     private var allChecked: Bool {
-        checks.count == checklistItems.count && model.probeSettings.hasConfirmedBallDiameter
+        checks.count == checklistItems.count && !needsDiameterConfirmation
     }
 
     /// Why Start is disabled, or nil.
@@ -161,7 +166,7 @@ struct ProbingStep4: View {
                 }
             }
 
-            if !model.probeSettings.hasConfirmedBallDiameter {
+            if needsDiameterConfirmation {
                 Toggle(isOn: $model.probeSettings.hasConfirmedBallDiameter) {
                     Text("The \(model.probeSettings.probe.tipName) is Ø\(ProbingFlow.mm(model.probeSettings.probeDiameter)) mm.")
                         .font(.caption)
