@@ -64,6 +64,10 @@ struct ProbingStepPlan {
     /// Shown in the progress list.
     let title: String
 
+    /// One or two sentences under the title: what the step does and by how much
+    /// ("Move 15 mm out from the left side, then lower to 3 mm below the top").
+    let detail: String?
+
     /// The lines to send. Built when the step runs, so it can use contacts
     /// from earlier steps. With no contacts yet (a preview) it returns
     /// comment lines in place of anything it can't compute.
@@ -81,11 +85,13 @@ struct ProbingStepPlan {
     var recovery: [String] = []
 
     init(_ title: String,
+         detail: String? = nil,
          measure: String? = nil,
          recovery: [String] = [],
          check: ((ProbingContacts) -> String?)? = nil,
          lines: @escaping (ProbingContacts) -> [String]) {
         self.title = title
+        self.detail = detail
         self.measure = measure
         self.recovery = recovery
         self.check = check
@@ -94,10 +100,11 @@ struct ProbingStepPlan {
 
     /// A step whose lines don't depend on earlier contacts.
     init(_ title: String,
+         detail: String? = nil,
          measure: String? = nil,
          recovery: [String] = [],
          check: ((ProbingContacts) -> String?)? = nil,
          fixed: [String]) {
-        self.init(title, measure: measure, recovery: recovery, check: check) { _ in fixed }
+        self.init(title, detail: detail, measure: measure, recovery: recovery, check: check) { _ in fixed }
     }
 }

@@ -81,6 +81,43 @@ struct ProbingCycleBuilder {
         return steps
     }
 
+    // MARK: How the result is set
+
+    struct ResultNote: Identifiable, Equatable {
+        let text: String
+        /// The G-code involved, if any.
+        var code: String?
+        var id: String {
+            text
+        }
+    }
+
+    /// How the touches become the result, in words, for the run step: what the cycle writes
+    /// itself, and what the result step writes when Apply is pressed.
+    var resultNotes: [ResultNote] {
+        var notes: [ResultNote] = []
+
+        if flow.setsZ(settings: settings) {
+            notes.append(ResultNote(text: "Z0 is written during the cycle, at the touch on \(flow.kind == .zSurface ? "the surface" : "the top of the boss"):",
+                                    code: zeroLine))
+        } else if flow.kind == .zSurface {
+            notes.append(ResultNote(text: "Z is only measured here; Z0 is not changed."))
+        }
+
+        guard flow.kind == .point else {
+            return notes
+        }
+
+        if flow.isCenter {
+            notes.append(ResultNote(text: "The center is the midpoint of opposite touches. The tip radius is in both, so it cancels out."))
+        } else {
+            notes.append(ResultNote(text: "Each edge is its touch moved by the tip radius (\(n(radius)) mm) toward the surface: surface = contact + direction × radius."))
+        }
+        notes.append(ResultNote(text: "X and Y are not written during the cycle. The result step shows them, and Apply writes them (machine coordinates) with:",
+                                code: "G10 L2 P\(settings.workCoordinateSystem) X… Y…"))
+        return notes
+    }
+
     // MARK: Numbers
 
     private var radius: Double {
@@ -124,6 +161,7 @@ struct ProbingCycleBuilder {
 
     private var prepare: ProbingStepPlan {
         ProbingStepPlan("Prepare",
+                      detail: "Millimeters, clear any G92 shift, select \(settings.workCoordinateSystemName), spindle off, relative moves. The position now is kept as the start.",
                       measure: ProbingKey.start,
                       fixed: ["G21", "G92.1", settings.workCoordinateSystemName, "M5", "G91"])
     }
@@ -133,7 +171,11 @@ struct ProbingCycleBuilder {
         if settings.usesParkPosition {
             lines.append("G53 G0 X\(n(settings.parkX)) Y\(n(settings.parkY))")
         }
-        return ProbingStepPlan(settings.usesParkPosition ? "Finish and park" : "Finish", fixed: lines)
+        return ProbingStepPlan(settings.usesParkPosition ? "Finish and park" : "Finish",
+                             detail: settings.usesParkPosition
+                                 ? "Back to absolute moves, then park at X\(n(settings.parkX)) Y\(n(settings.parkY)) (machine)."
+                                 : "Back to absolute moves.",
+                             fixed: lines)
     }
 
     // MARK: Touching
@@ -150,6 +192,15 @@ struct ProbingCycleBuilder {
         return lines
     }
 
+    /// How a touch is made, in words: "Fast touch at F100 (up to 10 mm), back off 1.5 mm, slow touch at F15."
+    private func touchDescription(distance: Double) -> String {
+        let reach = "up to \(n(distance)) mm"
+        guard settings.usesTwoPass else {
+            return "One touch at F\(n(settings.searchFeed)) (\(reach))."
+        }
+        return "Fast touch at F\(n(settings.searchFeed)) (\(reach)), back off \(n(settings.retractDistance)) mm, slow touch at F\(n(settings.measureFeed))."
+    }
+
     // MARK: Z
 
     /// Touch down on whatever is under the tip.
@@ -160,7 +211,11 @@ struct ProbingCycleBuilder {
         }
         lines.append("G0 Z\(n(settings.safeZ))")
 
+        let zeroing = flow.setsZ(settings: settings)
+            ? " Z0 is set where it touched\(settings.zOffset == 0 ? "" : ", \(n(settings.zOffset)) mm offset")."
+            : " Z0 is not changed."
         return [ProbingStepPlan(title,
+                              detail: "Probe down. \(touchDescription(distance: settings.searchDistance))\(zeroing) Then raise to Z\(n(settings.safeZ)).",
                               measure: ProbingKey.zTop,
                               recovery: raiseLines,
                               check: Self.movedBeforeTouching,
@@ -199,6 +254,7 @@ struct ProbingCycleBuilder {
         var lines = touchLines("Z", -1, distance: settings.searchDistance + settings.safeZ)
         lines.append("G0 Z\(n(wallHeight))")
         return [ProbingStepPlan("Touch the floor of the pocket",
+                              detail: "Probe down from above the stock. \(touchDescription(distance: settings.searchDistance + settings.safeZ)) Then up to \(n(wallHeight)) mm above the floor, where the walls are touched.",
                               measure: ProbingKey.zTop,
                               recovery: raiseLines,
                               check: Self.movedBeforeTouching,
@@ -207,7 +263,8 @@ struct ProbingCycleBuilder {
 
     /// Back up to the height the cycle started at, which is above the stock.
     private var leavePocket: ProbingStepPlan {
-        ProbingStepPlan("Raise out of the pocket") { contacts in
+        ProbingStepPlan("Raise out of the pocket",
+                      detail: "Up to the Z the cycle started at, above the stock (machine coordinates).") { contacts in
             guard let start = contacts[ProbingKey.start] else {
                 return ["; raise to the height the cycle started at"]
             }
@@ -241,17 +298,22 @@ struct ProbingCycleBuilder {
 
         return [
             ProbingStepPlan("Move outside the \(name) and lower",
+                          detail: "Move \(n(distance + settings.outsideClearance)) mm \(axis.letter)\(sign < 0 ? "+" : "−") away from the \(name) (\(n(distance)) mm to the \(flow.isCenter ? "reach" : "dot") plus \(n(settings.outsideClearance)) mm clearance). Then lower \(n(settings.safeZ + depth)) mm, to \(n(depth)) mm below the top, stopping if something is touched.",
                           measure: loweredKey,
                           recovery: raiseLines,
                           check: loweredCheck(key: loweredKey, depth: depth),
                           fixed: ["G0 \(letter)\(n(outside))", lowerLine(depth: depth)]),
 
             ProbingStepPlan("Touch the \(name)",
+                          detail: "Move \(letter)\(sign > 0 ? "+" : "−") toward the boss. \(touchDescription(distance: travel))",
                           measure: ProbingKey.side(axis, direction, pass: pass),
                           recovery: raiseLines,
                           fixed: touchLines(letter, direction, distance: travel)),
 
-            ProbingStepPlan("Back above the boss") { contacts in
+            ProbingStepPlan("Back above the boss",
+                          detail: "Raise \(n(depth + settings.safeZ)) mm, then " + (origin == nil
+                              ? "move back \(n(distance + radius)) mm toward the dot (the distance plus the tip radius)."
+                              : "go back to where this pass began.")) { contacts in
                 var lines = ["G0 Z\(n(depth + settings.safeZ))"]
                 if let origin {
                     lines += returnToOrigin(origin, contacts)
@@ -302,10 +364,14 @@ struct ProbingCycleBuilder {
             let sign = Double(direction)
             return [
                 ProbingStepPlan("Touch the \(sideName(side))",
+                              detail: "Move \(axis.letter)\(sign > 0 ? "+" : "−") toward the wall. \(touchDescription(distance: travel))",
                               measure: ProbingKey.side(axis, direction, pass: pass),
                               recovery: raiseLines,
                               fixed: touchLines(axis.letter, direction, distance: travel)),
-                ProbingStepPlan("Back to the start") { contacts in
+                ProbingStepPlan("Back to the start",
+                              detail: origin == nil
+                                  ? "Move back \(n(sideDistance - radius)) mm toward the dot (the distance minus the tip radius)."
+                                  : "Go back to where this pass began.") { contacts in
                     if let origin {
                         return returnToOrigin(origin, contacts)
                     }
@@ -320,7 +386,9 @@ struct ProbingCycleBuilder {
     /// A move, in machine coordinates, to the middle of the contacts of `pass`.
     /// With `key`, the position it ends at is kept as the start of a next pass.
     private func moveToCenterStep(pass: Int, title: String, key: String? = nil) -> ProbingStepPlan {
-        ProbingStepPlan(title, measure: key) { contacts in
+        ProbingStepPlan(title,
+                      detail: "Absolute move, in machine coordinates, to the midpoint of the four touches: X halfway between the left and right, Y halfway between the bottom and top.",
+                      measure: key) { contacts in
             guard let left = contacts[ProbingKey.side(.x, 1, pass: pass)],
                   let right = contacts[ProbingKey.side(.x, -1, pass: pass)],
                   let bottom = contacts[ProbingKey.side(.y, 1, pass: pass)],

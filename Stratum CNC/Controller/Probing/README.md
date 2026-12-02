@@ -160,4 +160,6 @@ The Stop button stops the machine (soft reset) but sends no raise. If the machin
 
 The progress row at the top is `ProbingStepIndicator`: finished steps show a checkmark, except "What", "Probe" and "Position", which show the probing type, the probe and the point that were chosen.
 
+The Run step's list shows, for every step of the cycle: what it does and by how much (`ProbingStepPlan.detail`), the G-code it sends, and the machine's response (the contact position read, `ok`, or the error). Under the list, "How the result is set" (`ProbingCycleBuilder.resultNotes`) says what the cycle writes itself (Z0) and what Apply writes later (`G10 L2`).
+
 The rules and state are in `ProbingFlow`; the cycle is built by `ProbingCycleBuilder` and run by `ProbingSequencer`. Every probe measures by touching the stock. On the laser probe the laser is only an indicator that shows where the tip is over the workpiece. The `probes/` folder (hardware and glyph drawings) keeps the `Probe` prefix.

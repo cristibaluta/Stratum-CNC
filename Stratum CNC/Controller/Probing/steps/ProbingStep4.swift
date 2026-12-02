@@ -108,26 +108,17 @@ struct ProbingStep4: View {
     // MARK: Left: what will happen
 
     private var planList: some View {
-        let rows = sequencer.rows.isEmpty
-            ? plan.enumerated().map { ProbingSequencer.Row(id: $0.offset, title: $0.element.title) }
-            : sequencer.rows
+        let rows = sequencer.rows.isEmpty ? ProbingSequencer.previewRows(of: plan) : sequencer.rows
 
         return VStack(alignment: .leading, spacing: 6) {
             ProbingSectionTitle("WHAT WILL HAPPEN")
 
             ScrollView {
-                VStack(alignment: .leading, spacing: 6) {
+                VStack(alignment: .leading, spacing: 12) {
                     ForEach(rows) { row in
-                        HStack(alignment: .top, spacing: 8) {
-                            rowIcon(row.status)
-                                .frame(width: 16, height: 16)
-                            Text(row.title)
-                                .font(.callout)
-                                .foregroundStyle(row.status == .pending ? .secondary : .primary)
-                                .fixedSize(horizontal: false, vertical: true)
-                            Spacer(minLength: 0)
-                        }
+                        planRow(row)
                     }
+                    resultSection
                 }
                 .padding(10)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -135,6 +126,78 @@ struct ProbingStep4: View {
             .frame(maxHeight: .infinity)
             .probingContainer()
         }
+    }
+
+    /// One step: its title, what it does and by how much, the G-code, and what came back.
+    private func planRow(_ row: ProbingSequencer.Row) -> some View {
+        HStack(alignment: .top, spacing: 8) {
+            rowIcon(row.status)
+                .frame(width: 16, height: 16)
+
+            VStack(alignment: .leading, spacing: 3) {
+                Text(row.title)
+                    .font(.callout.weight(row.status == .running ? .semibold : .regular))
+                    .foregroundStyle(row.status == .pending ? .secondary : .primary)
+                    .fixedSize(horizontal: false, vertical: true)
+
+                if let detail = row.detail {
+                    Text(detail)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+
+                if !row.lines.isEmpty {
+                    VStack(alignment: .leading, spacing: 1) {
+                        ForEach(Array(row.lines.enumerated()), id: \.offset) { _, line in
+                            codeLine(line)
+                        }
+                    }
+                }
+
+                if let response = row.response {
+                    Label(response, systemImage: "arrow.turn.down.right")
+                        .font(.caption)
+                        .foregroundStyle(row.status == .failed ? Color.red : Color.green)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            Spacer(minLength: 0)
+        }
+    }
+
+    /// A line of G-code in monospace; a comment line is dimmer.
+    private func codeLine(_ line: String) -> some View {
+        Text(line)
+            .font(.system(size: 11, design: .monospaced))
+            .foregroundStyle(line.hasPrefix(";") ? .tertiary : .secondary)
+            .textSelection(.enabled)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    /// How the touches become the result, at the end of the list.
+    private var resultSection: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Divider()
+            ProbingSectionTitle("HOW THE RESULT IS SET")
+            ForEach(resultNotes) { note in
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(note.text)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if let code = note.code {
+                        codeLine(code)
+                    }
+                }
+            }
+        }
+    }
+
+    private var resultNotes: [ProbingCycleBuilder.ResultNote] {
+        ProbingCycleBuilder(flow: flow,
+                            settings: model.probeSettings,
+                            zeroZCommand: model.zeroCommand(z: true)).resultNotes
     }
 
     @ViewBuilder

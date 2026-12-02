@@ -42,7 +42,21 @@ final class ProbingSequencer: ObservableObject {
     struct Row: Identifiable, Equatable {
         let id: Int
         let title: String
+        /// What the step does and by how much.
+        var detail: String?
+        /// The G-code of the step. Before the run, a preview (a line that needs a position
+        /// from an earlier step is a comment); once the step starts, the lines really sent.
+        var lines: [String] = []
+        /// What came back: the contact that was read, "ok", or why it failed.
+        var response: String?
         var status: RowStatus = .pending
+    }
+
+    /// The rows of `plan` before anything ran, with a preview of each step's lines.
+    static func previewRows(of plan: [ProbingStepPlan]) -> [Row] {
+        plan.enumerated().map { index, step in
+            Row(id: index, title: step.title, detail: step.detail, lines: step.lines(ProbingContacts()))
+        }
     }
 
     @Published private(set) var state: State = .idle
@@ -98,7 +112,7 @@ final class ProbingSequencer: ObservableObject {
             return
         }
 
-        rows = plan.enumerated().map { Row(id: $0.offset, title: $0.element.title) }
+        rows = Self.previewRows(of: plan)
         contacts = ProbingContacts()
         wasDryRun = dryRun
         originBeforeRun = nil
@@ -154,10 +168,12 @@ final class ProbingSequencer: ObservableObject {
             rows[index].status = .running
 
             let lines = step.lines(contacts)
+            rows[index].lines = lines
 
             if dryRun {
                 log.appendLog("3D probe (dry run): \(step.title)")
                 lines.forEach { log.appendLog("    \($0)") }
+                rows[index].response = "Dry run: not sent."
                 rows[index].status = .done
                 continue
             }
@@ -167,6 +183,7 @@ final class ProbingSequencer: ObservableObject {
             if !toSend.isEmpty {
                 log.appendLog("3D probe: \(step.title)")
                 guard await send(toSend) else {
+                    rows[index].response = "Error from the machine."
                     await fail(index, step, "The machine reported an error during “\(step.title)”. If a probe move found nothing, the probe did not touch within the search distance. Unlock the machine, then check the probe and try again.")
                     return
                 }
@@ -174,18 +191,24 @@ final class ProbingSequencer: ObservableObject {
 
             if let key = step.measure {
                 guard let position = await readPosition() else {
+                    rows[index].response = "Could not read the position."
                     await fail(index, step, "Could not read the machine's position after “\(step.title)”.")
                     return
                 }
                 contacts[key] = position
+                rows[index].response = String(format: "Stopped at X %.3f  Y %.3f  Z %.3f (machine)", position.x, position.y, position.z)
                 log.appendLog(String(format: "    %@: X %.3f  Y %.3f  Z %.3f (machine)", key, position.x, position.y, position.z))
             }
 
             if let message = step.check?(contacts) {
+                rows[index].response = "Check failed."
                 await fail(index, step, message)
                 return
             }
 
+            if rows[index].response == nil, !toSend.isEmpty {
+                rows[index].response = "ok"
+            }
             rows[index].status = .done
         }
 
