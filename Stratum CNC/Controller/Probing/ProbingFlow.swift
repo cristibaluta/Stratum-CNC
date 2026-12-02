@@ -183,13 +183,13 @@ struct ProbingFlow: Equatable {
                     case .pocketCorner:
                         steps.append("Jog the tip above the pocket, over its \(title), \(inset) mm from both walls. Keep it above the stock so it can drop in.")
                     case .bossCenter:
-                        steps.append("Jog the tip above the boss, roughly in the middle. Keep it above the boss.")
+                        steps.append("Jog the tip above the boss, as close to the middle as you can by eye. Keep it above the boss.")
                     case .pocketCenter:
-                        steps.append("Jog the tip above the pocket, roughly in the middle. Keep it above the stock so it can drop in.")
+                        steps.append("Jog the tip above the pocket, as close to the middle as you can by eye. Keep it above the stock so it can drop in.")
                 }
 
                 if feature.isCenter {
-                    steps.append("Every side must be within \(reach) mm of the dot. For something bigger, raise the search distance in Settings.")
+                    steps.append("Being off-center is fine: the cycle finds the middle. It reaches up to \(reach) mm from the dot on each side, so it handles features up to about Ø\(Self.mm(settings.searchDistance * 2)) mm. For something bigger, raise the search distance in Settings.")
                 } else {
                     steps.append("Stay within about 2 mm of the dot in X and Y. The height does not need to be exact.")
                 }

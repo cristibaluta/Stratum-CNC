@@ -6,8 +6,8 @@
 //  first, and the start / stop controls. The progress of each row comes from
 //  the sequencer while it runs.
 //
-//  The checklist and the dry-run switch live here, so they start fresh every
-//  time the step is entered. `ProbingSheet` only needs to know when the run has
+//  The checklist lives here, so it starts fresh every time the step is
+//  entered. `ProbingSheet` only needs to know when the run has
 //  finished (to enable Next).
 //
 
@@ -24,7 +24,6 @@ struct ProbingStep4: View {
 
     /// Indices of the ticked checklist items.
     @State private var checks = Set<Int>()
-    @State private var isDryRun = false
 
     var body: some View {
         HStack(alignment: .top, spacing: 16) {
@@ -71,11 +70,10 @@ struct ProbingStep4: View {
 
     // MARK: Checklist rules
 
+    // The probe check and the spindle (the cycle sends M5) are not repeated here:
+    // the position step already had the person jog with the probe.
     private static let checklist = [
-        "The probe is in the spindle and triggers when I touch the tip.",
-        "The spindle is off.",
-        "The tip is above the dot and above the stock.",
-        "Nothing above the stock is in the probe's way.",
+        "The tip is above the dot and nothing is in its way.",
     ]
 
     private var checklistItems: [String] {
@@ -99,7 +97,7 @@ struct ProbingStep4: View {
         if !allChecked {
             return "Tick every item first."
         }
-        if !isDryRun, let blocker = sequencer.startBlocker {
+        if let blocker = sequencer.startBlocker {
             return blocker
         }
         return nil
@@ -251,8 +249,6 @@ struct ProbingStep4: View {
         VStack(alignment: .leading, spacing: 10) {
             switch sequencer.state {
                 case .idle, .stopped:
-                    Toggle("Dry run: write the G-code to the log, don't move", isOn: $isDryRun)
-                        .font(.caption)
                     startButton
                     if let blocker = startBlocker {
                         Text(blocker).font(.caption).foregroundStyle(.secondary)
@@ -279,16 +275,11 @@ struct ProbingStep4: View {
                         .foregroundStyle(.secondary)
 
                 case .finished:
-                    Label(sequencer.wasDryRun ? "Dry run done. See the log." : "Probing finished.",
-                          systemImage: "checkmark.circle.fill")
+                    Label("Probing finished.", systemImage: "checkmark.circle.fill")
                         .foregroundStyle(.green)
-                    if sequencer.wasDryRun {
-                        Button("Run it for real") { sequencer.reset() }
-                    } else {
-                        Text("Press Next to see what was measured.")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
+                    Text("Press Next to see what was measured.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
 
                 case let .failed(message):
                     Label("Probing stopped", systemImage: "exclamationmark.octagon.fill")
@@ -310,9 +301,9 @@ struct ProbingStep4: View {
 
     private var startButton: some View {
         Button {
-            sequencer.start(plan: plan, dryRun: isDryRun)
+            sequencer.start(plan: plan)
         } label: {
-            Label(isDryRun ? "Dry run" : "Start probing", systemImage: "play.fill")
+            Label("Start probing", systemImage: "play.fill")
                 .frame(maxWidth: .infinity)
         }
         .buttonStyle(.borderedProminent)

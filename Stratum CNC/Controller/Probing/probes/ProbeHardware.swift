@@ -32,16 +32,16 @@ enum ProbeHardware: String, CaseIterable, Identifiable, Codable {
         switch self {
             case .metal: "3D Probe Rod"
             case .ruby: "3D Wired Probe"
-            case .laser: "Laser Wired Probe"
+            case .laser: "Wired Probe"
         }
     }
 
     /// A short name for the progress row.
     var shortTitle: String {
         switch self {
-            case .metal: "Probe rod"
-            case .ruby: "Wired probe"
-            case .laser: "Laser probe"
+            case .metal: "Rod Probe"
+            case .ruby: "3D Probe"
+            case .laser: "Probe"
         }
     }
 
@@ -64,7 +64,7 @@ enum ProbeHardware: String, CaseIterable, Identifiable, Codable {
         switch self {
             case .metal: "Rod diameter"
             case .ruby: "Ruby tip diameter"
-            case .laser: "Tip diameter"
+            case .laser: ""
         }
     }
 
@@ -81,7 +81,7 @@ enum ProbeHardware: String, CaseIterable, Identifiable, Codable {
         switch self {
             case .metal: "Conductive stock only"
             case .ruby: "Any stock"
-            case .laser: "Any stock, laser indicator"
+            case .laser: "Any stock"
         }
     }
 
@@ -89,7 +89,7 @@ enum ProbeHardware: String, CaseIterable, Identifiable, Codable {
         switch self {
             case .metal: "The 3D probe rod only works on conductive metallic stock."
             case .ruby: "The 3D wired probe has a ruby ball tip and works on any stock: metal, wood, plastic and composites."
-            case .laser: "The laser wired probe touches the stock like the 3D wired probe and works on any stock. Its laser is only an indicator: it shows where the tip is over the workpiece and does not measure anything."
+            case .laser: "The wired probe works on any stock. Its laser only indicates where the tip is over the workpiece, and work area."
         }
     }
 }

@@ -30,7 +30,7 @@ struct ProbingStep3: View {
 
     private var diagram: some View {
         VStack(spacing: 8) {
-            ProbingStockDiagram(flow: $flow)
+            ProbingStockDiagram(flow: $flow, settings: model.probeSettings)
                 .frame(minWidth: 360, maxWidth: .infinity, maxHeight: .infinity)
 
             HStack(spacing: 6) {

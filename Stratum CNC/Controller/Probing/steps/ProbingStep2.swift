@@ -35,6 +35,8 @@ struct ProbingStep2: View {
                 MeasurementField(title: selectedHardware.diameterTitle, value: $model.probeSettings.probeDiameter, unit: "mm")
             }
 
+            Spacer()
+            
             ProbingInfoNote(selectedHardware.explanation)
         }
     }

@@ -79,7 +79,7 @@ Afterwards: X0 = left contact − 1, Y0 = bottom contact − 1. Z0 is not change
 
 ## 4. Boss center
 
-Tip starts roughly in the middle of the boss (every side within 20 mm).
+Tip starts as close to the middle of the boss as the person can jog by eye. Being off-center is fine; every side only has to be within the reach of the dot (about Ø40 mm with the default search distance).
 
 ```
 G21 / G92.1 / G54 / M5 / G91 prepare                                                      📍 start

@@ -202,6 +202,8 @@ struct ProbingZDrawing: View {
 struct ProbingStockDiagram: View {
 
     @Binding var flow: ProbingFlow
+    /// For the recommended distances drawn on the X and Y lines from the dot.
+    let settings: ProbingSettings
 
     var body: some View {
         GeometryReader { proxy in
@@ -218,6 +220,10 @@ struct ProbingStockDiagram: View {
                     PulsingDot()
                         .position(layout.dot)
                         .animation(.easeInOut(duration: 0.25), value: layout.dot)
+
+                    if !flow.isCenter {
+                        distanceLabels(layout)
+                    }
 
                     axes(in: proxy.size)
                     frontLabel(in: proxy.size)
@@ -258,6 +264,36 @@ struct ProbingStockDiagram: View {
         }
         .buttonStyle(.plain)
         .help(help)
+    }
+
+    // MARK: Distances
+
+    /// The distance to keep along X and Y, written on the dashed line from the dot to each
+    /// touch. Only for a corner: the dot is `startInset` from both sides, and the cycle moves
+    /// by that distance. A center has no distance to keep: the dot only has to be roughly in the middle.
+    private func distanceLabels(_ layout: ProbingSchematic) -> some View {
+        let value = settings.startInset
+
+        return ZStack {
+            ForEach(Array(layout.touches.enumerated()), id: \.offset) { _, touch in
+                let isHorizontal = abs(touch.y - layout.dot.y) < 0.5
+                let middle = CGPoint(x: (touch.x + layout.dot.x) / 2, y: (touch.y + layout.dot.y) / 2)
+                distanceChip("\(isHorizontal ? "X" : "Y") \(ProbingFlow.mm(value)) mm")
+                    .position(middle)
+            }
+        }
+        .animation(.easeInOut(duration: 0.25), value: layout.dot)
+        .allowsHitTesting(false)
+    }
+
+    private func distanceChip(_ text: String) -> some View {
+        Text(text)
+            .font(.caption2.weight(.medium).monospacedDigit())
+            .foregroundStyle(Color.accentColor)
+            .padding(.horizontal, 5)
+            .padding(.vertical, 1.5)
+            .background(.background, in: Capsule())
+            .overlay(Capsule().strokeBorder(Color.accentColor.opacity(0.5), lineWidth: 0.8))
     }
 
     // MARK: Orientation

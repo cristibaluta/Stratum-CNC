@@ -110,9 +110,9 @@ struct ProbingSheet: View {
         guard flow.canAdvance else {
             return false
         }
-        // The run step is left only after a real run, not a dry run.
+        // The run step is left only after the cycle has finished.
         if flow.step == .probe {
-            return sequencer.state == .finished && !sequencer.wasDryRun
+            return sequencer.state == .finished
         }
         return true
     }

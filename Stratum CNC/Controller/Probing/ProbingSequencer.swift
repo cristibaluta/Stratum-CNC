@@ -63,8 +63,6 @@ final class ProbingSequencer: ObservableObject {
     @Published private(set) var rows: [Row] = []
     /// Machine positions read so far, for the result step.
     @Published private(set) var contacts = ProbingContacts()
-    /// True when the last run only logged its lines.
-    @Published private(set) var wasDryRun = false
     /// The work origin (X, Y) on the machine just before the cycle began:
     /// machine position minus work position. Kept so Apply can be undone.
     /// A stale G92 shift would show up in it too.
@@ -102,27 +100,26 @@ final class ProbingSequencer: ObservableObject {
         return nil
     }
 
-    func start(plan: [ProbingStepPlan], dryRun: Bool) {
+    func start(plan: [ProbingStepPlan]) {
         guard !isRunning else {
             return
         }
 
-        if !dryRun, let blocker = startBlocker {
+        if let blocker = startBlocker {
             state = .failed(blocker)
             return
         }
 
         rows = Self.previewRows(of: plan)
         contacts = ProbingContacts()
-        wasDryRun = dryRun
         originBeforeRun = nil
-        if !dryRun, let status = model.connection.status {
+        if let status = model.connection.status {
             originBeforeRun = SIMD2(Double(status.machinePosition.x) - Double(status.workPosition.x),
                                     Double(status.machinePosition.y) - Double(status.workPosition.y))
         }
         state = .running
 
-        task = Task { await run(plan: plan, dryRun: dryRun) }
+        task = Task { await run(plan: plan) }
     }
 
     /// Stops the machine and the sequence. Safe to call at any time.
@@ -158,7 +155,7 @@ final class ProbingSequencer: ObservableObject {
 
     // MARK: Running
 
-    private func run(plan: [ProbingStepPlan], dryRun: Bool) async {
+    private func run(plan: [ProbingStepPlan]) async {
         let log = model.connection
 
         for (index, step) in plan.enumerated() {
@@ -169,14 +166,6 @@ final class ProbingSequencer: ObservableObject {
 
             let lines = step.lines(contacts)
             rows[index].lines = lines
-
-            if dryRun {
-                log.appendLog("3D probe (dry run): \(step.title)")
-                lines.forEach { log.appendLog("    \($0)") }
-                rows[index].response = "Dry run: not sent."
-                rows[index].status = .done
-                continue
-            }
 
             // Comments only means there was nothing to send.
             let toSend = lines.filter { !$0.hasPrefix(";") }
