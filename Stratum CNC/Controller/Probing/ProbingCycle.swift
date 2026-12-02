@@ -99,6 +99,20 @@ enum ProbingPoint: String, CaseIterable, Identifiable, Codable {
         }
     }
 
+    var title: String {
+        switch self {
+            case .bottomLeft: "Bottom left"
+            case .bottom: "Bottom"
+            case .bottomRight: "Bottom right"
+            case .left: "Left"
+            case .center: "Center"
+            case .right: "Right"
+            case .topLeft: "Top left"
+            case .top: "Top"
+            case .topRight: "Top right"
+        }
+    }
+
     var isCorner: Bool {
         column != 0 && row != 0
     }

@@ -45,9 +45,6 @@ struct ProbingSheet: View {
         VStack(spacing: 0) {
             header
             Divider()
-            stepIndicator
-                .padding(.horizontal, 16)
-                .padding(.top, 12)
 
             // Each step is its own view, so whatever a step keeps in @State
             // (the checklist, what was applied) starts fresh when it is entered.
@@ -83,32 +80,14 @@ struct ProbingSheet: View {
 
     // MARK: Header / step indicator / footer
 
+    /// The title with the step progress to its right, on one row.
     private var header: some View {
-        HStack {
-            Text("3D Probe")
+        HStack(spacing: 24) {
+            Text("Probing")
                 .font(.headline)
-            Spacer()
+            ProbingStepIndicator(flow: flow, hardware: model.probeSettings.probe)
         }
         .padding(16)
-    }
-
-    private var stepIndicator: some View {
-        HStack(spacing: 8) {
-            ForEach(ProbingFlow.Step.allCases, id: \.rawValue) { step in
-                let isCurrent = step == flow.step
-                let isDone = step.rawValue < flow.step.rawValue
-                HStack(spacing: 6) {
-                    Image(systemName: isDone ? "checkmark.circle.fill" : "\(step.rawValue + 1).circle\(isCurrent ? ".fill" : "")")
-                        .foregroundStyle(isDone ? Color.green : (isCurrent ? Color.accentColor : Color.secondary))
-                    Text(step.title)
-                        .font(.caption)
-                        .foregroundStyle(isCurrent ? .primary : .secondary)
-                }
-                if step != ProbingFlow.Step.allCases.last {
-                    Rectangle().fill(.quaternary).frame(height: 1)
-                }
-            }
-        }
     }
 
     private var footer: some View {

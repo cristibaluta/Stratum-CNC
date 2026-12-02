@@ -158,4 +158,6 @@ The Stop button stops the machine (soft reset) but sends no raise. If the machin
 | 4. Run | `ProbingStep4` | `steps/ProbingStep4.swift` |
 | 5. Result | `ProbingStep5` | `steps/ProbingStep5.swift` |
 
+The progress row at the top is `ProbingStepIndicator`: finished steps show a checkmark, except "What", "Probe" and "Position", which show the probing type, the probe and the point that were chosen.
+
 The rules and state are in `ProbingFlow`; the cycle is built by `ProbingCycleBuilder` and run by `ProbingSequencer`. Every probe measures by touching the stock. On the laser probe the laser is only an indicator that shows where the tip is over the workpiece. The `probes/` folder (hardware and glyph drawings) keeps the `Probe` prefix.
