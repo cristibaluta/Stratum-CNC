@@ -369,6 +369,13 @@ struct ControllerView: View {
                     gCodeModel.selectedToolpathID = nil
                     gCodeModel.requestedLine = nil
                     gCodeModel.analyzedLineCount = -1
+                    // It came from the machine, so it's already there to run.
+                    model.markLoadedFromMachine(
+                        path: file.path,
+                        fileName: file.name,
+                        downloaded: text,
+                        programText: gCodeModel.document.lines.map { $0.text }.joined(separator: "\n")
+                    )
                 case .failure(let error):
                     gCodeModel.document.lastError = error.localizedDescription
             }

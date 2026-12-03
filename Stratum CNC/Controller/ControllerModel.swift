@@ -112,6 +112,13 @@ class ControllerModel: ObservableObject {
     /// app itself last commanded — the machine doesn't report it back.
     @Published var autoVacuumEnabled: Bool = false
 
+    /// Same idea for the other assist modes MakerStudio's run setup toggles:
+    /// M331.1/M332.1 auto blow, M331.2/M332.2 auto bed clean, M951/M952
+    /// time-lapse. Only what the app last commanded, never read back.
+    @Published var autoBlowEnabled: Bool = false
+    @Published var autoBedCleanEnabled: Bool = false
+    @Published var timeLapseEnabled: Bool = false
+
     /// Presented when Play/"Send to Machine" is tapped with nothing
     /// connected, so the person can pick a machine first.
     @Published var isShowingMachinePicker = false
@@ -406,11 +413,31 @@ class ControllerModel: ObservableObject {
         job.upload(fileName: fileName, contents: contents)
     }
 
+    /// A program that was just downloaded from the machine's SD card is
+    /// already there, so it counts as sent. `programText` is the loaded
+    /// document's text as the run sheet will read it, so the fingerprints
+    /// match; any later edit changes it and the file reads as unsent again.
+    func markLoadedFromMachine(path: String, fileName: String, downloaded: String, programText: String) {
+        job.adoptMachineFile(remotePath: path, fileName: fileName, contents: downloaded)
+        pendingSentFingerprint = nil
+        sentJobFingerprint = Self.fingerprint(fileName: fileName, contents: programText)
+    }
+
     /// Runs the pre-run steps and plays the file `sendJob` last uploaded.
     /// Origin and pre-run options are captured now, at start, so what the
     /// review sheet shows is what runs.
     func startSentJob() {
         job.runUploaded(options: currentRunOptions)
+    }
+
+    /// Traces the program's cutting bounds with the probe laser (MakerStudio's
+    /// "Scan machining area"). Uses the same job offset a run would.
+    func scanMachiningArea(contents: String) {
+        job.scanMachiningArea(contents: contents, offset: scene.xyOffset)
+    }
+
+    func canScanMachiningArea(contents: String) -> Bool {
+        job.canScanMachiningArea(contents: contents)
     }
 
     /// Promotes the pending fingerprint to "sent" only once the uploader
@@ -505,6 +532,24 @@ class ControllerModel: ObservableObject {
     func setAutoVacuum(_ enabled: Bool) {
         sendCommand(enabled ? CNC.automaticVacuumOn : CNC.automaticVacuumOff)
         autoVacuumEnabled = enabled
+    }
+
+    /// M331.1 / M332.1 — blow the chips off automatically.
+    func setAutoBlow(_ enabled: Bool) {
+        sendRawCommand(enabled ? "M331.1" : "M332.1")
+        autoBlowEnabled = enabled
+    }
+
+    /// M331.2 / M332.2 — clean the bed automatically.
+    func setAutoBedClean(_ enabled: Bool) {
+        sendRawCommand(enabled ? "M331.2" : "M332.2")
+        autoBedCleanEnabled = enabled
+    }
+
+    /// M951 / M952 — start / stop time-lapse recording.
+    func setTimeLapse(_ enabled: Bool) {
+        sendRawCommand(enabled ? "M951" : "M952")
+        timeLapseEnabled = enabled
     }
 
     func sendMDI() {

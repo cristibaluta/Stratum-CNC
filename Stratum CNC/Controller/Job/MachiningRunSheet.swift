@@ -138,17 +138,30 @@ struct MachiningRunSheet: View {
             }
             return .init(id: "sent", state: .blocked, title: title)
         }
+        // Status only: sending is the footer button's job.
         if isSent {
-            return .init(id: "sent", state: .ok, title: "G-code sent to machine")
+            return .init(id: "sent", state: .ok, title: "G-code on machine")
         }
         if case let .failed(message) = model.uploader.state {
-            return .init(id: "sent", state: .blocked, title: "Send failed: \(message)",
-                         actionTitle: "Retry", action: sendNow, actionDisabled: !canSend)
+            return .init(id: "sent", state: .blocked, title: "Send failed: \(message)")
         }
         let wasEdited = model.sentJobFingerprint != nil
         return .init(id: "sent", state: .blocked,
-                     title: wasEdited ? "G-code changed since it was sent" : "G-code not sent to machine yet",
-                     actionTitle: "Send to Machine", action: sendNow, actionDisabled: !canSend)
+                     title: wasEdited ? "G-code changed since it was sent" : "G-code not sent to machine yet")
+    }
+
+    /// Everything that must pass before the file can be sent (the "sent" row
+    /// itself can't gate its own button).
+    private var canSendNow: Bool {
+        !readinessChecks.contains { $0.state == .blocked && $0.id != "sent" }
+            && !model.uploader.isActive
+    }
+
+    private var sendProgressTitle: String {
+        if case let .transferring(sent, total) = model.uploader.state, total > 0 {
+            return "Sending… \(Int(Double(sent) / Double(total) * 100))%"
+        }
+        return "Sending…"
     }
 
     /// What gets sent: where the G-code's own 0,0 goes. Derived from the job
@@ -219,12 +232,25 @@ struct MachiningRunSheet: View {
             FooterButton("Cancel") { dismiss() }
                 .keyboardShortcut(.cancelAction)
         } primary: {
-            FooterButton("Start Job", systemImage: "play.fill") {
-                model.startSentJob()
-                dismiss()
+            if model.uploader.isActive {
+                FooterButton(sendProgressTitle, systemImage: "arrow.up.circle") {}
+                    .disabled(true)
+            } else if isSent {
+                // Deliberately no Return-key shortcut: this starts the machine,
+                // so it can't be reached by a stray keypress that was meant
+                // for "Send to Machine" a moment ago.
+                FooterButton("Start Job", systemImage: "play.fill") {
+                    model.startSentJob()
+                    dismiss()
+                }
+                .disabled(!canStartJob)
+            } else {
+                FooterButton("Send to Machine", systemImage: "arrow.up.circle") {
+                    sendNow()
+                }
+                .keyboardShortcut(.defaultAction)
+                .disabled(!canSendNow)
             }
-            .keyboardShortcut(.defaultAction)
-            .disabled(!canStartJob)
         }
     }
 
@@ -305,8 +331,25 @@ struct MachiningRunSheet: View {
 
     // MARK: - Auto Probe
 
+    private var programContents: String {
+        gCodeModel.document.lines.map { $0.text }.joined(separator: "\n")
+    }
+
     private var autoProbeSection: some View {
         section("AUTO PROBE", systemImage: "arrow.down.to.line") {
+            Button {
+                model.scanMachiningArea(contents: programContents)
+            } label: {
+                Label("Scan Machining Area", systemImage: "viewfinder")
+            }
+            .disabled(!model.canScanMachiningArea(contents: programContents))
+            .help("Trace the program's cutting area with the probe laser, to check where the job will land on the stock")
+            Text("Moves the probe laser around the outline of the cutting area. Doesn't change work zero.")
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+
+            Divider()
+
             Toggle("Auto Z Height Probing", isOn: $model.autoZBeforeRun)
                 .help("Probe Z and set the work Z zero at the trigger point before the job starts")
             if model.autoZBeforeRun {
@@ -353,16 +396,29 @@ struct MachiningRunSheet: View {
             ))
             .help("Ties the vacuum to the spindle: on while the spindle runs, off when it stops (M331/M332)")
 
-            // MakerStudio also offers Auto Blow, Auto Bed Clean, Anti-Static
-            // and Auto Time-Lapse. None of those have a modeled command in
-            // this app yet (see Roadmap) — shown disabled rather than
-            // silently dropped, so the gap is visible instead of hidden.
-            unsupportedToggle("Auto Blow")
-            unsupportedToggle("Auto Bed Clean")
-            unsupportedToggle("Anti-Static")
-            unsupportedToggle("Auto Time-Lapse")
+            Toggle("Auto Blow", isOn: Binding(
+                get: { model.autoBlowEnabled },
+                set: { model.setAutoBlow($0) }
+            ))
+            .help("Blow chips away automatically (M331.1 / M332.1)")
 
-            Text("Blow / Bed Clean / Anti-Static / Time-Lapse aren't wired to a machine command yet.")
+            Toggle("Auto Bed Clean", isOn: Binding(
+                get: { model.autoBedCleanEnabled },
+                set: { model.setAutoBedClean($0) }
+            ))
+            .help("Clean the bed automatically (M331.2 / M332.2)")
+
+            // Its command isn't known yet (MakerStudio only sends it while the
+            // option is active) — shown disabled rather than silently dropped.
+            unsupportedToggle("Anti-Static")
+
+            Toggle("Auto Time-Lapse", isOn: Binding(
+                get: { model.timeLapseEnabled },
+                set: { model.setTimeLapse($0) }
+            ))
+            .help("Record a time-lapse (M951 start / M952 stop)")
+
+            Text("Toggles are sent to the machine right away, as in MakerStudio. Anti-Static isn't wired to a command yet.")
                 .font(.caption2)
                 .foregroundStyle(.secondary)
         }

@@ -313,6 +313,15 @@ final class JobCoordinator: ObservableObject {
         return file
     }
 
+    /// Treats a program that was downloaded from the machine's SD card as the
+    /// file "last uploaded", so it can be started without sending it again.
+    func adoptMachineFile(remotePath: String, fileName: String, contents: String) {
+        lastUploadedRemotePath = remotePath
+        lastUploadedContents = contents
+        lastUploadedFileName = fileName
+        lastUploadedLineOffset = nil
+    }
+
     /// Runs the file `upload` last put on the machine.
     func runUploaded(options: JobRunOptions) {
         guard connection.isConnected, !uploader.isActive, pendingPlayPath == nil,
@@ -639,5 +648,54 @@ final class JobCoordinator: ObservableObject {
             CNC.probe.with(z: -10, feed: 50).command,
             SL.Session.zeroCommand(z: true)
         ])
+    }
+
+    // MARK: - Scan machining area
+
+    /// The lines MakerStudio sends for "Scan machining area", for a rectangle
+    /// given in work coordinates (mm): declare the area to the firmware
+    /// (`M495`), mark the ATC as being in its "margin" step (`M497.4`), switch
+    /// the probe laser on (`M494.0`), lift Z to the machine-coordinate safe
+    /// height, then trace the rectangle's outline at 1000 mm/min so the laser
+    /// dot shows where the job will cut. Lines go through `jobRunner`, which
+    /// sends each only after the previous one is acknowledged.
+    static func scanAreaLines(minX: Double, minY: Double, maxX: Double, maxY: Double,
+                              feed: Double = 1000, safeZ: Double = -3) -> [String] {
+        func n(_ value: Double) -> String { String(format: "%.3f", value) }
+        func m(_ value: Double) -> String { String(format: "%.2f", value) }
+        return [
+            "M495 X\(m(minX))Y\(m(minY))C\(m(maxX))D\(m(maxY))",
+            "M497.4",
+            "M494.0",
+            "G53 G0 Z\(n(safeZ))",
+            "G90 G0 X\(n(minX)) Y\(n(minY))",
+            "G90 G1 X\(n(minX)) Y\(n(maxY)) F\(n(feed))",
+            "G90 G1 X\(n(maxX)) Y\(n(maxY)) F\(n(feed))",
+            "G90 G1 X\(n(maxX)) Y\(n(minY)) F\(n(feed))",
+            "G90 G1 X\(n(minX)) Y\(n(minY)) F\(n(feed))"
+        ]
+    }
+
+    /// Whether `scanMachiningArea` could start right now.
+    func canScanMachiningArea(contents: String) -> Bool {
+        connection.isConnected && !jobRunner.isActive && !uploader.isActive
+            && connection.status?.isBusy != true
+            && SL.Bounds.cutting(in: contents) != nil
+    }
+
+    /// Sets the G54 origin to the job offset first (so the program's own
+    /// coordinates, which the bounds come from, are the ones traced), then
+    /// traces the program's cutting bounds with the probe laser.
+    func scanMachiningArea(contents: String, offset: SIMD2<Float>) {
+        guard canScanMachiningArea(contents: contents),
+              let area = SL.Bounds.cutting(in: contents) else {
+            return
+        }
+        let lines = SL.Session.jobOriginCommands(for: offset) + Self.scanAreaLines(
+            minX: Double(area.minX), minY: Double(area.minY),
+            maxX: Double(area.minX + area.width), maxY: Double(area.minY + area.height)
+        )
+        connection.appendLog("Scanning machining area: X\(area.minX)…\(area.minX + area.width) Y\(area.minY)…\(area.minY + area.height).")
+        jobRunner.start(lines: lines)
     }
 }
