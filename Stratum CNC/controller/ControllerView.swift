@@ -642,10 +642,6 @@ struct ControllerView: View {
         HStack(spacing: 3) {
             Text(status.state)
                 .font(.caption.bold())
-
-            Text(String(format: "X %.3f  Y %.3f  Z %.3f", status.workPosition.x, status.workPosition.y, status.workPosition.z))
-                .font(.caption2.monospaced())
-                .foregroundStyle(.secondary)
         }
     }
 }
