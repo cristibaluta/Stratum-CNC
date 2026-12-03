@@ -406,10 +406,12 @@ struct ProbingCycleBuilder {
 
     /// Four sides, then the middle. The middle of two opposite touches is the
     /// center whatever the shape, so this finds a round boss as well as a
-    /// square one. A second pass starts from the center found, which makes a
-    /// round feature's size accurate too.
+    /// rectangular one. A rectangle needs one pass: its opposite walls are
+    /// parallel, so its center and size are right wherever the dot was. A round
+    /// feature gets a second pass from the center found, which makes its size
+    /// accurate too.
     private func centerSteps() -> [ProbingStepPlan] {
-        let passes = settings.refinesCircle ? 2 : 1
+        let passes = settings.refinesCircle && flow.type.isRound ? 2 : 1
         var steps: [ProbingStepPlan] = []
 
         for pass in 0..<passes {

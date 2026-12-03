@@ -77,7 +77,7 @@ G90                          finish
 
 Afterwards: X0 = left contact − 1, Y0 = bottom contact − 1. Z0 is not changed.
 
-## 4. Boss center
+## 4. Boss center (a round boss, or a rectangular one with its center chosen)
 
 Tip starts as close to the middle of the boss as the person can jog by eye. Being off-center is fine; every side only has to be within the reach of the dot (about Ø40 mm with the default search distance).
 
@@ -92,7 +92,7 @@ TOUCH <axis>                 touch the side                                     
 G0 Z13                       back up
 G90 / G53 G0 X<start X> Y<start Y> / G91     return to the start point
 
-── second pass (more accurate for round bosses) ──
+── second pass (only for round features, to make their size accurate; a rectangle needs one pass) ──
 G90 / G53 G0 X<middle> Y<middle> / G91       go to the center found so far                📍
 (repeat the four sides, returning to this new point each time)
 
@@ -102,7 +102,7 @@ G90                          finish
 
 Afterwards: X0 = (left + right) / 2, Y0 = (bottom + top) / 2.
 
-## 5. Pocket center
+## 5. Pocket center (a round pocket, or a rectangular one with its center chosen)
 
 Tip starts roughly in the middle of the pocket, above the stock.
 
@@ -162,4 +162,4 @@ The progress row at the top is `ProbingStepIndicator`: finished steps show a che
 
 The Run step's list shows, for every step of the cycle: what it does and by how much (`ProbingStepPlan.detail`), the G-code it sends, and the machine's response (the contact position read, `ok`, or the error). Under the list, "How the result is set" (`ProbingCycleBuilder.resultNotes`) says what the cycle writes itself (Z0) and what Apply writes later (`G10 L2`).
 
-What is probed is one value, `ProbingType` (`.z`, `.rectBoss(corner:)`, `.roundBoss`, `.rectPocket(corner:)`, `.roundPocket`): a rectangle is found by one corner, chosen on the Position step, and a round feature by its center. `ProbingType.supports(_:)` says which probes can do it (the wired probe only finds Z); the Probe step shows the others disabled. The rules and state are in `ProbingFlow`; the cycle is built by `ProbingCycleBuilder` and run by `ProbingSequencer`. Every probe measures by touching the stock. On the laser probe the laser is only an indicator that shows where the tip is over the workpiece. The `probes/` folder (hardware and glyph drawings) keeps the `Probe` prefix.
+What is probed is one value, `ProbingType` (`.z`, `.rectBoss(point:)`, `.roundBoss`, `.rectPocket(point:)`, `.roundPocket`): a rectangle is found by one corner or by its center, chosen on the Position step, and a round feature by its center. `ProbingType.supports(_:)` says which probes can do it (the wired probe only finds Z); the Probe step shows the others disabled. The rules and state are in `ProbingFlow`; the cycle is built by `ProbingCycleBuilder` and run by `ProbingSequencer`. Every probe measures by touching the stock. On the laser probe the laser is only an indicator that shows where the tip is over the workpiece. The `probes/` folder (hardware and glyph drawings) keeps the `Probe` prefix.

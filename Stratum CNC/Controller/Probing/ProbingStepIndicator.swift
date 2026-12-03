@@ -5,7 +5,7 @@
 //  The progress row of the probing dialog: the five steps, the current one
 //  highlighted. A step that is done shows a checkmark, except the three steps
 //  where something was chosen: those show what was chosen, as a small icon and
-//  a short label in place of the step's title ("Boss corner", "Wired probe",
+//  a short label in place of the step's title ("Round boss", "Wired probe",
 //  "Top left"), with the full name as a tooltip:
 //
 //      What      the probing type          ProbingMiniIcon
@@ -21,7 +21,7 @@ struct ProbingStepIndicator: View {
     let hardware: ProbeHardware
 
     /// Side of the square an icon is drawn in.
-    private static let iconSize: CGFloat = 24
+    private static let iconSize: CGFloat = 28
 
     var body: some View {
         HStack(spacing: 8) {
@@ -51,6 +51,7 @@ struct ProbingStepIndicator: View {
                 .frame(width: Self.iconSize, height: Self.iconSize)
         } else {
             Image(systemName: isDone ? "checkmark.circle.fill" : "\(step.rawValue + 1).circle\(isCurrent ? ".fill" : "")")
+                .font(.system(size: 24, weight: .regular))
                 .foregroundStyle(isDone ? Color.green : (isCurrent ? Color.accentColor : Color.secondary))
                 .frame(width: Self.iconSize, height: Self.iconSize)
         }

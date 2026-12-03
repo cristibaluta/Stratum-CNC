@@ -110,8 +110,9 @@ struct ProbingResult: Equatable {
             originX = (left + right) / 2
             originY = (bottom + top) / 2
 
-            // For a round feature these are the diameter only when the touches
-            // passed through the center, which the second pass makes true.
+            // A rectangle's sizes are right wherever the dot was. For a round feature
+            // they are the diameter only when the touches passed through the center,
+            // which the second pass makes true.
             rows.append(Row(label: "Size in X", value: Self.format(abs(right - left), unit: "mm")))
             rows.append(Row(label: "Size in Y", value: Self.format(abs(top - bottom), unit: "mm")))
             rows.append(Row(label: "Center (machine)", value: "X \(Self.format(originX ?? 0))   Y \(Self.format(originY ?? 0))"))

@@ -38,7 +38,7 @@ struct ProbingFlow: Equatable {
     private(set) var step: Step = .what
 
     /// What is probed: Z, or a boss or pocket with its corner.
-    private(set) var type: ProbingType = .rectBoss(corner: .bottomLeft)
+    private(set) var type: ProbingType = .rectBoss(point: .bottomLeft)
 
     // MARK: What is being probed
 
@@ -47,22 +47,23 @@ struct ProbingFlow: Equatable {
         type.isInside
     }
 
-    /// True when XY finds the middle of the feature.
+    /// True when XY finds the middle of the feature: a round one, or a rectangle with its
+    /// center chosen. The middle of two opposite touches is the center whatever the shape.
     var isCenter: Bool {
-        type.isRound
+        type.point == .center
     }
 
-    /// Whether the drawing offers the four corners to choose from.
-    var choosesCorner: Bool {
-        type.corner != nil
+    /// Whether the drawing offers the corners and the center to choose from.
+    var choosesPoint: Bool {
+        type.isRect
     }
 
     // MARK: Choosing
 
-    /// Picks a tile of the first step. A corner already chosen is kept when the new type has one.
+    /// Picks a tile of the first step. A point already chosen is kept when the new type has one.
     mutating func choose(_ newType: ProbingType) {
-        if let corner = type.corner {
-            type = newType.with(corner: corner)
+        if let point = type.rectPoint {
+            type = newType.with(point: point)
         } else {
             type = newType
         }
@@ -73,9 +74,9 @@ struct ProbingFlow: Equatable {
         type.tileID == tile.tileID
     }
 
-    /// Picks another corner, on the position step. Ignored by the types without one.
-    mutating func select(corner: ProbingPoint) {
-        type = type.with(corner: corner)
+    /// Picks another corner, or the center, on the position step. Ignored by the types without one.
+    mutating func select(point: ProbingPoint) {
+        type = type.with(point: point)
     }
 
     // MARK: Sides
@@ -170,19 +171,23 @@ struct ProbingFlow: Equatable {
                 steps.append("The probe moves straight down until it touches, up to \(reach) mm. Z0 is set there.")
                 return steps
 
-            case .rectBoss:
-                steps.append("Jog the tip above the boss, over its \(title), \(inset) mm from both sides. Keep it above the boss.")
-            case .rectPocket:
-                steps.append("Jog the tip above the pocket, over its \(title), \(inset) mm from both walls. Keep it above the stock so it can drop in.")
-            case .roundBoss:
-                steps.append("Jog the tip above the boss, as close to the middle as you can by eye. Keep it above the boss.")
-            case .roundPocket:
-                steps.append("Jog the tip above the pocket, as close to the middle as you can by eye. Keep it above the stock so it can drop in.")
+            case .rectBoss, .roundBoss:
+                if isCenter {
+                    steps.append("Jog the tip above the boss, as close to the middle as you can by eye. Keep it above the boss.")
+                } else {
+                    steps.append("Jog the tip above the boss, over its \(title), \(inset) mm from both sides. Keep it above the boss.")
+                }
+            case .rectPocket, .roundPocket:
+                if isCenter {
+                    steps.append("Jog the tip above the pocket, as close to the middle as you can by eye. Keep it above the stock so it can drop in.")
+                } else {
+                    steps.append("Jog the tip above the pocket, over its \(title), \(inset) mm from both walls. Keep it above the stock so it can drop in.")
+                }
         }
 
         // Everything below is for the XY types.
         if isCenter {
-            steps.append("Being off-center is fine: the cycle finds the middle. It reaches up to \(reach) mm from the dot on each side, so it handles features up to about Ø\(Self.mm(settings.searchDistance * 2)) mm. For something bigger, raise the search distance in Settings.")
+            steps.append("Being off-center is fine: the cycle finds the middle. It reaches up to \(reach) mm from the dot on each side, so it handles features up to about \(type.isRound ? "Ø" : "")\(Self.mm(settings.searchDistance * 2)) mm\(type.isRound ? "" : " across"). For something bigger, raise the search distance in Settings.")
         } else {
             steps.append("Stay within about 2 mm of the dot in X and Y. The height does not need to be exact.")
         }
@@ -219,7 +224,7 @@ struct ProbingFlow: Equatable {
         if isCenter {
             return "Sets X0 Y0 at the center of the \(thing)\(zText)."
         }
-        return "Sets X0 Y0 at the \(point.title(inside: isInside).lowercased()) of the \(thing)\(zText)."
+        return "Sets X0 Y0 at the corner of the \(thing)\(zText)."
     }
 
     /// One or two sentences on what will happen, shown on the first step.

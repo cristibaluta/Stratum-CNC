@@ -9,7 +9,7 @@
 //                         the touches, used for the tiles on the first step
 //    ProbingZDrawing        the probe tip over a surface, for the Z mode
 //    ProbingStockDiagram    the larger drawing of the position step, where the
-//                         corner is chosen and the dot pulses
+//                         corner or the center is chosen and the dot pulses
 //
 //  Drawn in the work frame: X to the right, Y up. On the machine home is at
 //  the back (see `MachineLayout`), so the front, where the person stands, is
@@ -32,11 +32,11 @@ struct ProbingSchematic {
     let dot: CGPoint
     /// Where the probe will touch the outline.
     let touches: [CGPoint]
-    /// The four corners of `shape`, for the corner features.
-    let corners: [ProbingPoint: CGPoint]
+    /// The four corners and the center of `shape`, for a rectangle: the points to choose from.
+    let points: [ProbingPoint: CGPoint]
 
     init(type: ProbingType, in size: CGSize) {
-        let corner = type.corner ?? .bottomLeft
+        let chosen = type.rectPoint ?? .bottomLeft
         // The plate is the tile itself: it fills it edge to edge, so the container's one
         // border is the only outline. The shapes keep clear of the edge by their own size.
         plate = CGRect(origin: .zero, size: size)
@@ -50,25 +50,37 @@ struct ProbingSchematic {
                        CGPoint(x: shape.maxX, y: shape.midY),
                        CGPoint(x: shape.midX, y: shape.minY),
                        CGPoint(x: shape.midX, y: shape.maxY)]
-            corners = [:]
+            points = [:]
         } else {
             let width = plate.width * 0.5
             let height = plate.height * 0.55
             shape = CGRect(x: plate.midX - width / 2, y: plate.midY - height / 2, width: width, height: height)
 
-            var points: [ProbingPoint: CGPoint] = [:]
-            points[.bottomLeft] = CGPoint(x: shape.minX, y: shape.maxY)
-            points[.bottomRight] = CGPoint(x: shape.maxX, y: shape.maxY)
-            points[.topLeft] = CGPoint(x: shape.minX, y: shape.minY)
-            points[.topRight] = CGPoint(x: shape.maxX, y: shape.minY)
-            corners = points
+            var all: [ProbingPoint: CGPoint] = [:]
+            all[.bottomLeft] = CGPoint(x: shape.minX, y: shape.maxY)
+            all[.bottomRight] = CGPoint(x: shape.maxX, y: shape.maxY)
+            all[.topLeft] = CGPoint(x: shape.minX, y: shape.minY)
+            all[.topRight] = CGPoint(x: shape.maxX, y: shape.minY)
+            all[.center] = CGPoint(x: shape.midX, y: shape.midY)
+            points = all
 
-            let anchor = points[corner] ?? points[.bottomLeft] ?? .zero
-            let inset = min(shape.width, shape.height) * 0.4
-            dot = CGPoint(x: anchor.x + (corner.column < 0 ? inset : -inset),
-                          y: anchor.y + (corner.row < 0 ? -inset : inset))
-            touches = [CGPoint(x: anchor.x, y: dot.y),
-                       CGPoint(x: dot.x, y: anchor.y)]
+            if chosen.isCenter {
+                // The middle: the dot is in the middle and the four sides are touched.
+                dot = CGPoint(x: shape.midX, y: shape.midY)
+                touches = [CGPoint(x: shape.minX, y: shape.midY),
+                           CGPoint(x: shape.maxX, y: shape.midY),
+                           CGPoint(x: shape.midX, y: shape.minY),
+                           CGPoint(x: shape.midX, y: shape.maxY)]
+            } else {
+                // A corner: the dot is inset from both of its sides. Kept clear of the
+                // center handle, which is on the same diagonal.
+                let anchor = all[chosen] ?? all[.bottomLeft] ?? .zero
+                let inset = min(shape.width, shape.height) * 0.32
+                dot = CGPoint(x: anchor.x + (chosen.column < 0 ? inset : -inset),
+                              y: anchor.y + (chosen.row < 0 ? -inset : inset))
+                touches = [CGPoint(x: anchor.x, y: dot.y),
+                           CGPoint(x: dot.x, y: anchor.y)]
+            }
         }
     }
 }
@@ -233,18 +245,18 @@ struct ProbingStockDiagram: View {
         .probingContainer()
     }
 
-    // MARK: Choosing a corner
+    // MARK: Choosing a point
 
-    /// The four corners of the boss or pocket, for the corner features. A
-    /// center has nothing to choose.
+    /// The four corners and the center of a rectangle. A round feature has
+    /// only its center, so nothing to choose.
     @ViewBuilder
     private func handles(_ layout: ProbingSchematic) -> some View {
-        if flow.choosesCorner {
-            ForEach([ProbingPoint.topLeft, .topRight, .bottomLeft, .bottomRight]) { point in
-                if let position = layout.corners[point] {
-                    handle(isSelected: point == flow.type.corner,
+        if flow.choosesPoint {
+            ForEach([ProbingPoint.topLeft, .topRight, .bottomLeft, .bottomRight, .center]) { point in
+                if let position = layout.points[point] {
+                    handle(isSelected: point == flow.type.rectPoint,
                            help: point.title(inside: flow.isInside)) {
-                        flow.select(corner: point)
+                        flow.select(point: point)
                     }
                     .position(position)
                 }
@@ -278,7 +290,10 @@ struct ProbingStockDiagram: View {
             ForEach(Array(layout.touches.enumerated()), id: \.offset) { _, touch in
                 let isHorizontal = abs(touch.y - layout.dot.y) < 0.5
                 let middle = CGPoint(x: (touch.x + layout.dot.x) / 2, y: (touch.y + layout.dot.y) / 2)
+                // The X chip lies on a short horizontal line, next to the dot: turned upright, it
+                // takes less of that line and stays clear of the dot.
                 distanceChip("\(isHorizontal ? "X" : "Y") \(ProbingFlow.mm(value)) mm")
+                    .rotationEffect(.degrees(isHorizontal ? -90 : 0))
                     .position(middle)
             }
         }

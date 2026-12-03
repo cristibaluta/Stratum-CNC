@@ -54,7 +54,7 @@ struct ProbingMiniPointIcon: View {
                     }
 
                     // The chosen point: the middle, or the corner (column -1 left, +1 right; row +1 top).
-                    let dot = type.isRound
+                    let dot = point.isCenter
                         ? makePoint(12, 12)
                         : makePoint(point.column < 0 ? 4 : 20, point.row < 0 ? 20 : 4)
                     context.fill(Path(ellipseIn: CGRect(x: dot.x - 3.6 * scale, y: dot.y - 3.6 * scale,

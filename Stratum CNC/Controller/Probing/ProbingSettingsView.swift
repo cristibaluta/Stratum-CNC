@@ -57,7 +57,7 @@ struct ProbingSettingsView: View {
                     }
                 }
                 Toggle("Set Z as well", isOn: $settings.setsZ)
-                Toggle("Touch centers twice (more accurate)", isOn: $settings.refinesCircle)
+                Toggle("Touch round features twice (more accurate)", isOn: $settings.refinesCircle)
             }
 
             ForEach(settings.problems, id: \.self) { problem in

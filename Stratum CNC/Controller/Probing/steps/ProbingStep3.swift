@@ -45,7 +45,7 @@ struct ProbingStep3: View {
     }
 
     private var selectionHint: String {
-        flow.choosesCorner ? "Click a corner to choose it." : ""
+        flow.choosesPoint ? "Click a corner or the center to choose it." : ""
     }
 
     // MARK: Right: position, instructions, jog

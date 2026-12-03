@@ -12,21 +12,22 @@ import Foundation
 /// What the probe is looking for: Z, or a position in X and Y. The probe is never told a
 /// size: it jogs out from where the tip was left until it touches.
 ///
-/// A rectangle is found by one of its corners (the payload, changed on the position step); a
-/// round feature is found by its center, so it has no payload.
+/// A rectangle is found by one of its corners or by its center (the payload, changed on the
+/// position step); a round feature is always found by its center, so it has no payload.
 enum ProbingType: Hashable {
     /// A height: whatever surface is under the tip (the top of the stock, or the floor of a
     /// pocket). No options.
     case z
-    case rectBoss(corner: ProbingPoint)
+    /// `point` is one of the four corners, or `.center`.
+    case rectBoss(point: ProbingPoint)
     case roundBoss
-    case rectPocket(corner: ProbingPoint)
+    case rectPocket(point: ProbingPoint)
     case roundPocket
 
     /// The XY tiles of the first step, in the order they are drawn, each with its default corner.
     static let xyTiles: [ProbingType] = [
-        .rectBoss(corner: .bottomLeft),
-        .rectPocket(corner: .bottomLeft),
+        .rectBoss(point: .bottomLeft),
+        .rectPocket(point: .bottomLeft),
         .roundBoss,
         .roundPocket,
     ]
@@ -45,22 +46,22 @@ enum ProbingType: Hashable {
 
     var title: String {
         switch self {
-            case .z: "Find Z Surface"
-            case .rectBoss: "Find Boss Corner"
-            case .rectPocket: "Find Pocket Corner"
-            case .roundBoss: "Find Boss Center"
-            case .roundPocket: "Find Pocket Center"
+            case .z: "Find Z0"
+            case .rectBoss: "Find rectangular boss corner"
+            case .rectPocket: "Find rectangular pocket corner"
+            case .roundBoss: "Find round boss center"
+            case .roundPocket: "Find round pocket center"
         }
     }
 
-    /// The title without the verb, for the progress row ("Boss corner").
+    /// The title without the verb, for the progress row ("Round boss").
     var shortTitle: String {
         switch self {
             case .z: "Z"
-            case .rectBoss: "Boss corner"
-            case .rectPocket: "Pocket corner"
-            case .roundBoss: "Boss center"
-            case .roundPocket: "Pocket center"
+            case .rectBoss: "Rect boss"
+            case .rectPocket: "Rect pocket"
+            case .roundBoss: "Round boss"
+            case .roundPocket: "Round pocket"
         }
     }
 
@@ -73,7 +74,8 @@ enum ProbingType: Hashable {
         }
     }
 
-    /// Found by its center (touching four sides) instead of by a corner.
+    /// A circle, always found by its center. Unlike a rectangle, its size is only right once the
+    /// touches pass through the center, which is what the second pass is for.
     var isRound: Bool {
         switch self {
             case .roundBoss, .roundPocket: true
@@ -85,10 +87,15 @@ enum ProbingType: Hashable {
         isInside ? "pocket" : "boss"
     }
 
-    /// The chosen corner, for the rectangular types.
-    var corner: ProbingPoint? {
+    /// A rectangle: the one with a point to choose.
+    var isRect: Bool {
+        rectPoint != nil
+    }
+
+    /// The point chosen on a rectangle (a corner or the center). Nil for the other types.
+    var rectPoint: ProbingPoint? {
         switch self {
-            case .rectBoss(let corner), .rectPocket(let corner): corner
+            case .rectBoss(let point), .rectPocket(let point): point
             case .z, .roundBoss, .roundPocket: nil
         }
     }
@@ -98,18 +105,19 @@ enum ProbingType: Hashable {
         switch self {
             case .z: nil
             case .roundBoss, .roundPocket: .center
-            case .rectBoss(let corner), .rectPocket(let corner): corner
+            case .rectBoss(let point), .rectPocket(let point): point
         }
     }
 
-    /// The same type with another corner. Types without a corner return themselves.
-    func with(corner: ProbingPoint) -> ProbingType {
-        guard corner.isCorner else {
+    /// The same type with another point. Only a corner or the center is accepted, and only by
+    /// the rectangles: anything else returns `self`.
+    func with(point: ProbingPoint) -> ProbingType {
+        guard point.isCorner || point.isCenter else {
             return self
         }
         switch self {
-            case .rectBoss: return .rectBoss(corner: corner)
-            case .rectPocket: return .rectPocket(corner: corner)
+            case .rectBoss: return .rectBoss(point: point)
+            case .rectPocket: return .rectPocket(point: point)
             case .z, .roundBoss, .roundPocket: return self
         }
     }
