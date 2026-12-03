@@ -59,7 +59,7 @@ struct ProbingResult: Equatable {
 
         if let top = contacts[ProbingKey.zTop] {
             surfaceZ = top.z
-            let label = flow.kind == .zSurface
+            let label = flow.type == .z
                 ? "Surface (machine Z)"
                 : (flow.isInside ? "Floor of the pocket (machine Z)" : "Top of the boss (machine Z)")
             rows.append(Row(label: label, value: Self.format(top.z)))
@@ -67,22 +67,18 @@ struct ProbingResult: Equatable {
 
         let sideWord = flow.isInside ? "wall" : "side"
 
-        switch flow.kind {
-            case .zSurface:
-                break
-
-            case .point:
-                if flow.isCenter {
-                    center(flow: flow, contacts: contacts, radius: radius)
-                } else {
-                    for side in flow.sides {
-                        if let value = Self.surface(flow, side, contacts, pass: 0, radius: radius) {
-                            assign(side.axis, value)
-                            rows.append(Row(label: "\(side.title) \(sideWord) (machine \(side.axis.letter))",
-                                            value: Self.format(value)))
-                        }
+        if flow.type != .z {
+            if flow.isCenter {
+                center(flow: flow, contacts: contacts, radius: radius)
+            } else {
+                for side in flow.sides {
+                    if let value = Self.surface(flow, side, contacts, pass: 0, radius: radius) {
+                        assign(side.axis, value)
+                        rows.append(Row(label: "\(side.title) \(sideWord) (machine \(side.axis.letter))",
+                                        value: Self.format(value)))
                     }
                 }
+            }
         }
 
         if let bedMin, let bedMax {

@@ -37,51 +37,45 @@ struct ProbingFlow: Equatable {
 
     private(set) var step: Step = .what
 
-    /// Z or XY.
-    var kind: ProbingKind = .point
-    /// Which XY feature. Only used when `kind == .point`.
-    var feature: ProbingFeature = .bossCorner
-    /// Which corner, for the two corner features.
-    var corner: ProbingPoint = .bottomLeft
+    /// What is probed: Z, or a boss or pocket with its corner.
+    private(set) var type: ProbingType = .rectBoss(corner: .bottomLeft)
 
     // MARK: What is being probed
 
     /// True when XY is probed from inside, moving out (a pocket).
     var isInside: Bool {
-        kind == .point && feature.isInside
+        type.isInside
     }
 
     /// True when XY finds the middle of the feature.
     var isCenter: Bool {
-        kind == .point && feature.isCenter
+        type.isRound
     }
 
     /// Whether the drawing offers the four corners to choose from.
     var choosesCorner: Bool {
-        kind == .point && !feature.isCenter
-    }
-
-    /// The point actually probed.
-    var effectivePoint: ProbingPoint {
-        feature.isCenter ? .center : corner
+        type.corner != nil
     }
 
     // MARK: Choosing
 
-    /// Picks Z (the first step's Z tile).
-    mutating func chooseZSurface() {
-        kind = .zSurface
+    /// Picks a tile of the first step. A corner already chosen is kept when the new type has one.
+    mutating func choose(_ newType: ProbingType) {
+        if let corner = type.corner {
+            type = newType.with(corner: corner)
+        } else {
+            type = newType
+        }
     }
 
-    /// Picks one of the XY features (the first step's other tiles).
-    mutating func choose(_ feature: ProbingFeature) {
-        kind = .point
-        self.feature = feature
+    /// Whether `tile` is the kind of type currently picked, whatever its corner.
+    func isChosen(_ tile: ProbingType) -> Bool {
+        type.tileID == tile.tileID
     }
 
-    /// Whether `feature` is the XY feature currently picked.
-    func isChosen(_ feature: ProbingFeature) -> Bool {
-        kind == .point && self.feature == feature
+    /// Picks another corner, on the position step. Ignored by the types without one.
+    mutating func select(corner: ProbingPoint) {
+        type = type.with(corner: corner)
     }
 
     // MARK: Sides
@@ -89,10 +83,9 @@ struct ProbingFlow: Equatable {
     /// The sides the chosen point needs touched, in the order they are
     /// probed. A corner is two sides, the center four.
     var sides: [ProbingEdge] {
-        guard kind == .point else {
+        guard let chosen = type.point else {
             return []
         }
-        let chosen = effectivePoint
         if chosen.isCenter {
             return [.left, .right, .bottom, .top]
         }
@@ -123,13 +116,13 @@ struct ProbingFlow: Equatable {
     /// XY first touches the top (or the pocket floor) to know the height: the
     /// sides are touched at a depth below it.
     var probesZFirst: Bool {
-        kind != .zSurface
+        type != .z
     }
 
     /// Whether Z0 is written during the cycle. The Z mode always sets it. In
     /// XY it is set on the top that was touched, but not on a pocket floor.
     func setsZ(settings: ProbingSettings) -> Bool {
-        if kind == .zSurface {
+        if type == .z {
             return true
         }
         return settings.setsZ && !isInside
@@ -169,40 +162,39 @@ struct ProbingFlow: Equatable {
         let inset = Self.mm(settings.startInset)
         let reach = Self.mm(settings.searchDistance)
 
-        switch kind {
-            case .zSurface:
+        let title = type.point?.title(inside: isInside).lowercased() ?? ""
+
+        switch type {
+            case .z:
                 steps.append("Jog the tip above the surface you want as Z0: the top of the stock, or the floor of a pocket.")
                 steps.append("The probe moves straight down until it touches, up to \(reach) mm. Z0 is set there.")
                 return steps
 
-            case .point:
-                let title = effectivePoint.title(inside: isInside).lowercased()
-                switch feature {
-                    case .bossCorner:
-                        steps.append("Jog the tip above the boss, over its \(title), \(inset) mm from both sides. Keep it above the boss.")
-                    case .pocketCorner:
-                        steps.append("Jog the tip above the pocket, over its \(title), \(inset) mm from both walls. Keep it above the stock so it can drop in.")
-                    case .bossCenter:
-                        steps.append("Jog the tip above the boss, as close to the middle as you can by eye. Keep it above the boss.")
-                    case .pocketCenter:
-                        steps.append("Jog the tip above the pocket, as close to the middle as you can by eye. Keep it above the stock so it can drop in.")
-                }
-
-                if feature.isCenter {
-                    steps.append("Being off-center is fine: the cycle finds the middle. It reaches up to \(reach) mm from the dot on each side, so it handles features up to about Ø\(Self.mm(settings.searchDistance * 2)) mm. For something bigger, raise the search distance in Settings.")
-                } else {
-                    steps.append("Stay within about 2 mm of the dot in X and Y. The height does not need to be exact.")
-                }
-
-                if isInside {
-                    steps.append("The floor is touched first, only to know the height (it must be within \(reach) mm below the tip). The walls are then touched \(Self.mm(wallHeight(settings: settings))) mm above it.")
-                } else {
-                    let depth = Self.mm(settings.edgeDepth)
-                    let outside = Self.mm(settings.outsideClearance)
-                    steps.append("The top is touched first. The sides are then touched \(depth) mm below it, starting \(outside) mm outside the edge.")
-                }
-                return steps
+            case .rectBoss:
+                steps.append("Jog the tip above the boss, over its \(title), \(inset) mm from both sides. Keep it above the boss.")
+            case .rectPocket:
+                steps.append("Jog the tip above the pocket, over its \(title), \(inset) mm from both walls. Keep it above the stock so it can drop in.")
+            case .roundBoss:
+                steps.append("Jog the tip above the boss, as close to the middle as you can by eye. Keep it above the boss.")
+            case .roundPocket:
+                steps.append("Jog the tip above the pocket, as close to the middle as you can by eye. Keep it above the stock so it can drop in.")
         }
+
+        // Everything below is for the XY types.
+        if isCenter {
+            steps.append("Being off-center is fine: the cycle finds the middle. It reaches up to \(reach) mm from the dot on each side, so it handles features up to about Ø\(Self.mm(settings.searchDistance * 2)) mm. For something bigger, raise the search distance in Settings.")
+        } else {
+            steps.append("Stay within about 2 mm of the dot in X and Y. The height does not need to be exact.")
+        }
+
+        if isInside {
+            steps.append("The floor is touched first, only to know the height (it must be within \(reach) mm below the tip). The walls are then touched \(Self.mm(wallHeight(settings: settings))) mm above it.")
+        } else {
+            let depth = Self.mm(settings.edgeDepth)
+            let outside = Self.mm(settings.outsideClearance)
+            steps.append("The top is touched first. The sides are then touched \(depth) mm below it, starting \(outside) mm outside the edge.")
+        }
+        return steps
     }
 
     /// How far above the pocket's floor its walls are touched.
@@ -219,32 +211,28 @@ struct ProbingFlow: Equatable {
 
     /// Where the work origin ends up, for the summary line.
     var originDescription: String {
-        switch kind {
-            case .zSurface:
-                return "Sets Z0 on the surface under the tip."
-            case .point:
-                let thing = feature.thing
-                let zText = isInside ? "" : ", and Z0 on its top"
-                if feature.isCenter {
-                    return "Sets X0 Y0 at the center of the \(thing)\(zText)."
-                }
-                return "Sets X0 Y0 at the \(corner.title(inside: isInside).lowercased()) of the \(thing)\(zText)."
+        guard let point = type.point else {
+            return "Sets Z0 on the surface under the tip."
         }
+        let thing = type.thing
+        let zText = isInside ? "" : ", and Z0 on its top"
+        if isCenter {
+            return "Sets X0 Y0 at the center of the \(thing)\(zText)."
+        }
+        return "Sets X0 Y0 at the \(point.title(inside: isInside).lowercased()) of the \(thing)\(zText)."
     }
 
     /// One or two sentences on what will happen, shown on the first step.
     var summary: String {
-        switch kind {
-            case .zSurface:
-                return "The probe moves down until it touches and sets Z0 there. It works on the top of the stock and on the floor of a pocket."
-            case .point:
-                var text = originDescription
-                if isInside {
-                    text += " The floor is touched first to know the height; Z0 is left alone."
-                } else {
-                    text += " The top is touched first, because the sides are touched below it."
-                }
-                return text
+        if type == .z {
+            return "The probe moves down until it touches and sets Z0 there. It works on the top of the stock and on the floor of a pocket."
         }
+        var text = originDescription
+        if isInside {
+            text += " The floor is touched first to know the height; Z0 is left alone."
+        } else {
+            text += " The top is touched first, because the sides are touched below it."
+        }
+        return text
     }
 }

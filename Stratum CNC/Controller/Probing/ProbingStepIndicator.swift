@@ -81,27 +81,22 @@ struct ProbingStepIndicator: View {
     }
 
     private var positionChoice: Choice {
-        switch flow.kind {
-            case .zSurface:
-                return Choice(label: "Top", name: "Top of the surface",
-                              icon: AnyView(ProbingMiniPointIcon(kind: .zSurface)))
-            case .point:
-                let point = flow.effectivePoint
-                return Choice(label: point.title,
-                              name: "\(flow.feature.thing.capitalized) · \(point.title)",
-                              icon: AnyView(ProbingMiniPointIcon(kind: .point, feature: flow.feature, point: point)))
+        guard let point = flow.type.point else {
+            return Choice(label: "Top", name: "Top of the surface",
+                          icon: AnyView(ProbingMiniPointIcon(type: .z)))
         }
+        return Choice(label: point.title,
+                      name: "\(flow.type.thing.capitalized) · \(point.title)",
+                      icon: AnyView(ProbingMiniPointIcon(type: flow.type)))
     }
 
     private var whatChoice: Choice {
-        switch flow.kind {
-            case .zSurface:
-                return Choice(label: "Z", name: "Z surface", icon: AnyView(ProbingMiniIcon(kind: .zSurface)))
-            case .point:
-                return Choice(label: flow.feature.shortTitle,
-                              name: flow.feature.title,
-                              icon: AnyView(ProbingMiniIcon(kind: .point, feature: flow.feature)))
+        if flow.type == .z {
+            return Choice(label: "Z", name: "Z surface", icon: AnyView(ProbingMiniIcon(type: .z)))
         }
+        return Choice(label: flow.type.shortTitle,
+                      name: flow.type.title,
+                      icon: AnyView(ProbingMiniIcon(type: flow.type)))
     }
 
     private var probeIcon: some View {

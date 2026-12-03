@@ -2,8 +2,8 @@
 //  ProbingStep1.swift
 //  Stratum CNC
 //
-//  Step 1, "What": the five things that can be probed, drawn as tiles. Z, and
-//  the four XY features (a boss or a pocket, by corner or by center).
+//  Step 1, "What": the five `ProbingType`s, drawn as tiles. Z, and the four XY
+//  types (a boss or a pocket, by corner or by center).
 //
 //  Click a tile to select it. Double-click a tile to select it and go straight
 //  to the next step.
@@ -26,13 +26,13 @@ struct ProbingStep1: View {
             VStack(spacing: 12) {
                 HStack(spacing: 12) {
                     zTile
-                    ForEach(ProbingFeature.allCases.prefix(2)) { feature in
-                        featureTile(feature)
+                    ForEach(ProbingType.xyTiles.prefix(2), id: \.tileID) { type in
+                        typeTile(type)
                     }
                 }
                 HStack(spacing: 12) {
-                    ForEach(ProbingFeature.allCases.dropFirst(2)) { feature in
-                        featureTile(feature)
+                    ForEach(ProbingType.xyTiles.dropFirst(2), id: \.tileID) { type in
+                        typeTile(type)
                     }
                     Color.clear.frame(maxWidth: .infinity)
                 }
@@ -51,18 +51,18 @@ struct ProbingStep1: View {
     // MARK: Tiles
 
     private var zTile: some View {
-        tile(title: "Find Z Surface",
-             isSelected: flow.kind == .zSurface,
-             select: { flow.chooseZSurface() }) {
+        tile(title: ProbingType.z.title,
+             isSelected: flow.isChosen(.z),
+             select: { flow.choose(.z) }) {
             ProbingZDrawing()
         }
     }
 
-    private func featureTile(_ feature: ProbingFeature) -> some View {
-        tile(title: feature.title,
-             isSelected: flow.isChosen(feature),
-             select: { flow.choose(feature) }) {
-            ProbingFeatureDrawing(feature: feature, corner: .bottomLeft)
+    private func typeTile(_ type: ProbingType) -> some View {
+        tile(title: type.title,
+             isSelected: flow.isChosen(type),
+             select: { flow.choose(type) }) {
+            ProbingFeatureDrawing(type: type)
         }
     }
 

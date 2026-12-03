@@ -44,7 +44,10 @@ struct ProbingCycleBuilder {
     /// Reasons the cycle can't run with this choice and these settings.
     static func problems(flow: ProbingFlow, settings: ProbingSettings) -> [String] {
         var result = settings.problems
-        guard flow.kind == .point else {
+        if !flow.type.supports(settings.probe) {
+            result.append("The \(settings.probe.title) can only find Z. Choose another probe.")
+        }
+        guard flow.type != .z else {
             return result
         }
 
@@ -62,19 +65,18 @@ struct ProbingCycleBuilder {
     func build() -> [ProbingStepPlan] {
         var steps = [prepare]
 
-        switch flow.kind {
-            case .zSurface:
+        switch flow.type {
+            case .z:
                 steps += topSteps(title: "Touch the surface")
 
-            case .point:
-                if flow.isInside {
-                    steps += floorSteps()
-                    steps += flow.isCenter ? centerSteps() : pocketWallSteps(pass: 0, origin: nil)
-                    steps.append(leavePocket)
-                } else {
-                    steps += topSteps(title: "Touch the top")
-                    steps += flow.isCenter ? centerSteps() : stockSideSteps(pass: 0, origin: nil)
-                }
+            case .rectBoss, .roundBoss:
+                steps += topSteps(title: "Touch the top")
+                steps += flow.isCenter ? centerSteps() : stockSideSteps(pass: 0, origin: nil)
+
+            case .rectPocket, .roundPocket:
+                steps += floorSteps()
+                steps += flow.isCenter ? centerSteps() : pocketWallSteps(pass: 0, origin: nil)
+                steps.append(leavePocket)
         }
 
         steps.append(finish)
@@ -98,13 +100,13 @@ struct ProbingCycleBuilder {
         var notes: [ResultNote] = []
 
         if flow.setsZ(settings: settings) {
-            notes.append(ResultNote(text: "Z0 is written during the cycle, at the touch on \(flow.kind == .zSurface ? "the surface" : "the top of the boss"):",
+            notes.append(ResultNote(text: "Z0 is written during the cycle, at the touch on \(flow.type == .z ? "the surface" : "the top of the boss"):",
                                     code: zeroLine))
-        } else if flow.kind == .zSurface {
+        } else if flow.type == .z {
             notes.append(ResultNote(text: "Z is only measured here; Z0 is not changed."))
         }
 
-        guard flow.kind == .point else {
+        guard flow.type != .z else {
             return notes
         }
 

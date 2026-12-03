@@ -12,8 +12,7 @@ import SwiftUI
 
 struct ProbingMiniIcon: View {
 
-    let kind: ProbingKind
-    var feature: ProbingFeature = .bossCorner
+    let type: ProbingType
 
     /// The icon is drawn on a 24 x 24 grid and scaled to the view.
     private static let grid: CGFloat = 24
@@ -42,8 +41,8 @@ struct ProbingMiniIcon: View {
 
             let stock = GraphicsContext.Shading.color(.secondary)
 
-            switch kind {
-                case .zSurface:
+            switch type {
+                case .z:
                     // The surface, and an arrow coming down onto it.
                     context.fill(polygon([(2, 16), (22, 16), (22, 21), (2, 21)]), with: stock)
                     var arrow = Path()
@@ -55,8 +54,8 @@ struct ProbingMiniIcon: View {
                     context.stroke(arrow, with: .color(.accentColor),
                                    style: StrokeStyle(lineWidth: 1.8 * scale, lineCap: .round, lineJoin: .round))
 
-                case .point:
-                    if feature.isInside {
+                case .rectBoss, .roundBoss, .rectPocket, .roundPocket:
+                    if type.isInside {
                         // A pocket: the stock with a notch cut into its top.
                         context.fill(polygon([(2, 21), (2, 8), (8, 8), (8, 15), (16, 15), (16, 8), (22, 8), (22, 21)]),
                                      with: stock)

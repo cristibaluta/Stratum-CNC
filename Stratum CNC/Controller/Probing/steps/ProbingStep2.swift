@@ -15,6 +15,8 @@ import SwiftUI
 struct ProbingStep2: View {
 
     @ObservedObject var model: ControllerModel
+    /// What is being probed: the probes that cannot do it are shown disabled.
+    let type: ProbingType
 
     /// The tile the pointer is over; it lights up like the selected one.
     @State private var hoveredHardware: ProbeHardware?
@@ -42,6 +44,7 @@ struct ProbingStep2: View {
     }
 
     private func hardwareTile(_ hardware: ProbeHardware) -> some View {
+        let isSupported = type.supports(hardware)
         let isSelected = hardware == selectedHardware
         return Button {
             model.probeSettings.hardware = hardware
@@ -54,7 +57,7 @@ struct ProbingStep2: View {
                     Text(hardware.title)
                         .font(.callout.weight(isSelected ? .semibold : .medium))
                         .foregroundStyle(isSelected ? Color.accentColor : Color.primary)
-                    Text(hardware.detail)
+                    Text(isSupported ? hardware.detail : "Z only")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -62,9 +65,11 @@ struct ProbingStep2: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .disabled(!isSupported)
+        .opacity(isSupported ? 1 : 0.45)
         .frame(maxWidth: .infinity)
         .onHover { isHovering in
-            if isHovering {
+            if isHovering && isSupported {
                 hoveredHardware = hardware
             } else if hoveredHardware == hardware {
                 hoveredHardware = nil

@@ -35,13 +35,14 @@ struct ProbingSchematic {
     /// The four corners of `shape`, for the corner features.
     let corners: [ProbingPoint: CGPoint]
 
-    init(feature: ProbingFeature, corner: ProbingPoint, in size: CGSize) {
+    init(type: ProbingType, in size: CGSize) {
+        let corner = type.corner ?? .bottomLeft
         // The plate is the tile itself: it fills it edge to edge, so the container's one
         // border is the only outline. The shapes keep clear of the edge by their own size.
         plate = CGRect(origin: .zero, size: size)
-        isRound = feature.isCenter
+        isRound = type.isRound
 
-        if feature.isCenter {
+        if type.isRound {
             let side = min(plate.width, plate.height) * 0.55
             shape = CGRect(x: plate.midX - side / 2, y: plate.midY - side / 2, width: side, height: side)
             dot = CGPoint(x: shape.midX, y: shape.midY)
@@ -76,14 +77,13 @@ struct ProbingSchematic {
 
 struct ProbingFeatureDrawing: View {
 
-    let feature: ProbingFeature
-    var corner: ProbingPoint = .bottomLeft
+    let type: ProbingType
     /// The tiles draw the dot themselves; the position step lets it pulse.
     var showsDot = true
 
     var body: some View {
         Canvas { context, size in
-            let layout = ProbingSchematic(feature: feature, corner: corner, in: size)
+            let layout = ProbingSchematic(type: type, in: size)
             let line = GraphicsContext.Shading.color(.secondary)
             let accent = GraphicsContext.Shading.color(.accentColor)
 
@@ -94,13 +94,13 @@ struct ProbingFeatureDrawing: View {
             let outline = layout.isRound
                 ? Path(ellipseIn: layout.shape)
                 : Path(roundedRect: layout.shape, cornerRadius: 2)
-            if !feature.isInside {
+            if !type.isInside {
                 context.fill(outline.offsetBy(dx: 4, dy: 4), with: .color(Color.black.opacity(0.22)))
                 context.fill(outline, with: .color(Color.secondary.opacity(0.45)))
             } else {
                 context.fill(outline, with: .color(Color.primary.opacity(0.10)))
             }
-            if feature.isInside {
+            if type.isInside {
                 // An inner shadow, only inside the pocket: the outline shifted
                 // down and right leaves a strip along its top and left walls.
                 context.drawLayer { layer in
@@ -119,7 +119,7 @@ struct ProbingFeatureDrawing: View {
                 path.move(to: layout.dot)
                 path.addLine(to: touch)
                 context.stroke(path, with: accent, style: StrokeStyle(lineWidth: 1.4, dash: [4, 3]))
-                context.stroke(Self.arrowHead(at: touch, from: layout.dot, pointsOut: feature.isInside),
+                context.stroke(Self.arrowHead(at: touch, from: layout.dot, pointsOut: type.isInside),
                                with: accent, lineWidth: 1.8)
             }
 
@@ -208,13 +208,13 @@ struct ProbingStockDiagram: View {
     var body: some View {
         GeometryReader { proxy in
             ZStack {
-                if flow.kind == .zSurface {
+                if flow.type == .z {
                     ProbingZDrawing()
                         .padding(40)
                 } else {
-                    let layout = ProbingSchematic(feature: flow.feature, corner: flow.corner, in: proxy.size)
+                    let layout = ProbingSchematic(type: flow.type, in: proxy.size)
 
-                    ProbingFeatureDrawing(feature: flow.feature, corner: flow.corner, showsDot: false)
+                    ProbingFeatureDrawing(type: flow.type, showsDot: false)
                     handles(layout)
 
                     PulsingDot()
@@ -242,9 +242,9 @@ struct ProbingStockDiagram: View {
         if flow.choosesCorner {
             ForEach([ProbingPoint.topLeft, .topRight, .bottomLeft, .bottomRight]) { point in
                 if let position = layout.corners[point] {
-                    handle(isSelected: point == flow.corner,
+                    handle(isSelected: point == flow.type.corner,
                            help: point.title(inside: flow.isInside)) {
-                        flow.corner = point
+                        flow.select(corner: point)
                     }
                     .position(position)
                 }

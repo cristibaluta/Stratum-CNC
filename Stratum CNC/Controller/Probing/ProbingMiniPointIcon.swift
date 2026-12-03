@@ -12,10 +12,7 @@ import SwiftUI
 
 struct ProbingMiniPointIcon: View {
 
-    let kind: ProbingKind
-    var feature: ProbingFeature = .bossCorner
-    /// The corner, or the center, that was chosen.
-    var point: ProbingPoint = .bottomLeft
+    let type: ProbingType
 
     /// The icon is drawn on a 24 x 24 grid and scaled to the view.
     private static let grid: CGFloat = 24
@@ -35,8 +32,8 @@ struct ProbingMiniPointIcon: View {
 
             let accent = Color.accentColor
 
-            switch kind {
-                case .zSurface:
+            switch type {
+                case .z:
                     // The surface from the side, with its top edge lit: that is what is touched.
                     context.fill(Path(roundedRect: rect(2, 14, 20, 7), cornerRadius: 1 * scale), with: .color(.secondary))
                     var top = Path()
@@ -44,11 +41,12 @@ struct ProbingMiniPointIcon: View {
                     top.addLine(to: makePoint(21.5, 14))
                     context.stroke(top, with: .color(accent), style: StrokeStyle(lineWidth: 2.4 * scale, lineCap: .round))
 
-                case .point:
-                    let shape = feature.isCenter
+                case .rectBoss, .roundBoss, .rectPocket, .roundPocket:
+                    let point = type.point ?? .center
+                    let shape = type.isRound
                         ? Path(ellipseIn: rect(3.5, 3.5, 17, 17))
                         : Path(roundedRect: rect(4, 4, 16, 16), cornerRadius: 2 * scale)
-                    if feature.isInside {
+                    if type.isInside {
                         context.fill(shape, with: .color(.primary.opacity(0.1)))
                         context.stroke(shape, with: .color(.secondary), style: StrokeStyle(lineWidth: 1.6 * scale))
                     } else {
@@ -56,7 +54,7 @@ struct ProbingMiniPointIcon: View {
                     }
 
                     // The chosen point: the middle, or the corner (column -1 left, +1 right; row +1 top).
-                    let dot = feature.isCenter
+                    let dot = type.isRound
                         ? makePoint(12, 12)
                         : makePoint(point.column < 0 ? 4 : 20, point.row < 0 ? 20 : 4)
                     context.fill(Path(ellipseIn: CGRect(x: dot.x - 3.6 * scale, y: dot.y - 3.6 * scale,

@@ -119,7 +119,7 @@ struct ProbingStep5: View {
 
     /// Which surface Z0 was set on, in words.
     private var zSurfaceDescription: String {
-        if flow.kind == .zSurface {
+        if flow.type == .z {
             return "the surface under the tip"
         }
         return flow.isInside ? "the floor of the pocket" : "the top of the boss"
