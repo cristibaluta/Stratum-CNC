@@ -53,10 +53,10 @@ struct ProbingMiniPointIcon: View {
                         context.fill(shape, with: .color(.secondary.opacity(0.7)))
                     }
 
-                    // The chosen point: the middle, or the corner (column -1 left, +1 right; row +1 top).
-                    let dot = point.isCenter
-                        ? makePoint(12, 12)
-                        : makePoint(point.column < 0 ? 4 : 20, point.row < 0 ? 20 : 4)
+                    // The chosen point: a corner, the middle of an edge, or the middle (column -1 left,
+                    // +1 right, 0 middle; row +1 top, -1 bottom, 0 middle).
+                    let dot = makePoint(point.column < 0 ? 4 : (point.column > 0 ? 20 : 12),
+                                        point.row < 0 ? 20 : (point.row > 0 ? 4 : 12))
                     context.fill(Path(ellipseIn: CGRect(x: dot.x - 3.6 * scale, y: dot.y - 3.6 * scale,
                                                         width: 7.2 * scale, height: 7.2 * scale)),
                                  with: .color(Color(white: 1, opacity: 0.9)))

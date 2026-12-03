@@ -34,8 +34,13 @@ struct ProbingStep2: View {
             }
 
             if selectedHardware.hasEditableDiameter {
-                DecimalField(title: selectedHardware.diameterTitle, value: $model.probeSettings.probeDiameter, unit: "mm")
-                    .id(selectedHardware)
+                HStack {
+                    DecimalField(title: selectedHardware.diameterTitle,
+                                 value: $model.probeSettings.probeDiameter,
+                                 unit: "mm")
+                        .id(selectedHardware)
+                    Spacer()
+                }
             }
 
             Spacer()

@@ -82,7 +82,7 @@ struct ProbingFlow: Equatable {
     // MARK: Sides
 
     /// The sides the chosen point needs touched, in the order they are
-    /// probed. A corner is two sides, the center four.
+    /// probed. An edge is one side, a corner two, the center four.
     var sides: [ProbingEdge] {
         guard let chosen = type.point else {
             return []
@@ -174,12 +174,16 @@ struct ProbingFlow: Equatable {
             case .rectBoss, .roundBoss:
                 if isCenter {
                     steps.append("Jog the tip above the boss, as close to the middle as you can by eye. Keep it above the boss.")
+                } else if type.point?.isEdge == true {
+                    steps.append("Jog the tip above the boss, \(inset) mm from its \(title), anywhere along it. Keep it above the boss.")
                 } else {
                     steps.append("Jog the tip above the boss, over its \(title), \(inset) mm from both sides. Keep it above the boss.")
                 }
             case .rectPocket, .roundPocket:
                 if isCenter {
                     steps.append("Jog the tip above the pocket, as close to the middle as you can by eye. Keep it above the stock so it can drop in.")
+                } else if type.point?.isEdge == true {
+                    steps.append("Jog the tip above the pocket, \(inset) mm from its \(title), anywhere along it. Keep it above the stock so it can drop in.")
                 } else {
                     steps.append("Jog the tip above the pocket, over its \(title), \(inset) mm from both walls. Keep it above the stock so it can drop in.")
                 }
@@ -188,6 +192,8 @@ struct ProbingFlow: Equatable {
         // Everything below is for the XY types.
         if isCenter {
             steps.append("Being off-center is fine: the cycle finds the middle. It reaches up to \(reach) mm from the dot on each side, so it handles features up to about \(type.isRound ? "Ø" : "")\(Self.mm(settings.searchDistance * 2)) mm\(type.isRound ? "" : " across"). For something bigger, raise the search distance in Settings.")
+        } else if type.point?.isEdge == true {
+            steps.append("Stay within about 2 mm of that distance from the \(isInside ? "wall" : "side"). How far along it you are does not matter, and the height does not need to be exact.")
         } else {
             steps.append("Stay within about 2 mm of the dot in X and Y. The height does not need to be exact.")
         }
@@ -224,7 +230,9 @@ struct ProbingFlow: Equatable {
         if isCenter {
             return "Sets X0 Y0 at the center of the \(thing)\(zText)."
         }
-        return "Sets X0 Y0 at the corner of the \(thing)\(zText)."
+        // An edge finds one axis: the other keeps its origin.
+        let axes = point.isEdge ? (point.column != 0 ? "X0" : "Y0") : "X0 Y0"
+        return "Sets \(axes) at the \(point.title(inside: isInside).lowercased()) of the \(thing)\(zText)."
     }
 
     /// One or two sentences on what will happen, shown on the first step.

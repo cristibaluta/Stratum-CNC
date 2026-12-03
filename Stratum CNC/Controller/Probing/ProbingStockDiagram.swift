@@ -61,6 +61,10 @@ struct ProbingSchematic {
             all[.bottomRight] = CGPoint(x: shape.maxX, y: shape.maxY)
             all[.topLeft] = CGPoint(x: shape.minX, y: shape.minY)
             all[.topRight] = CGPoint(x: shape.maxX, y: shape.minY)
+            all[.left] = CGPoint(x: shape.minX, y: shape.midY)
+            all[.right] = CGPoint(x: shape.maxX, y: shape.midY)
+            all[.top] = CGPoint(x: shape.midX, y: shape.minY)
+            all[.bottom] = CGPoint(x: shape.midX, y: shape.maxY)
             all[.center] = CGPoint(x: shape.midX, y: shape.midY)
             points = all
 
@@ -72,14 +76,20 @@ struct ProbingSchematic {
                            CGPoint(x: shape.midX, y: shape.minY),
                            CGPoint(x: shape.midX, y: shape.maxY)]
             } else {
-                // A corner: the dot is inset from both of its sides. Kept clear of the
-                // center handle, which is on the same diagonal.
+                // A corner: the dot is inset from both of its sides. An edge: from its one side,
+                // in the middle of it. Kept clear of the center handle.
                 let anchor = all[chosen] ?? all[.bottomLeft] ?? .zero
-                let inset = min(shape.width, shape.height) * 0.32
-                dot = CGPoint(x: anchor.x + (chosen.column < 0 ? inset : -inset),
-                              y: anchor.y + (chosen.row < 0 ? -inset : inset))
-                touches = [CGPoint(x: anchor.x, y: dot.y),
-                           CGPoint(x: dot.x, y: anchor.y)]
+                let inset = min(shape.width, shape.height) * (chosen.isCorner ? 0.32 : 0.25)
+                dot = CGPoint(x: anchor.x + (chosen.column < 0 ? inset : (chosen.column > 0 ? -inset : 0)),
+                              y: anchor.y + (chosen.row < 0 ? -inset : (chosen.row > 0 ? inset : 0)))
+                var found: [CGPoint] = []
+                if chosen.column != 0 {
+                    found.append(CGPoint(x: anchor.x, y: dot.y))
+                }
+                if chosen.row != 0 {
+                    found.append(CGPoint(x: dot.x, y: anchor.y))
+                }
+                touches = found
             }
         }
     }
@@ -247,12 +257,12 @@ struct ProbingStockDiagram: View {
 
     // MARK: Choosing a point
 
-    /// The four corners and the center of a rectangle. A round feature has
+    /// The four corners, the four edges and the center of a rectangle. A round feature has
     /// only its center, so nothing to choose.
     @ViewBuilder
     private func handles(_ layout: ProbingSchematic) -> some View {
         if flow.choosesPoint {
-            ForEach([ProbingPoint.topLeft, .topRight, .bottomLeft, .bottomRight, .center]) { point in
+            ForEach([ProbingPoint.topLeft, .topRight, .bottomLeft, .bottomRight, .left, .right, .top, .bottom, .center]) { point in
                 if let position = layout.points[point] {
                     handle(isSelected: point == flow.type.rectPoint,
                            help: point.title(inside: flow.isInside)) {
@@ -281,7 +291,7 @@ struct ProbingStockDiagram: View {
     // MARK: Distances
 
     /// The distance to keep along X and Y, written on the dashed line from the dot to each
-    /// touch. Only for a corner: the dot is `startInset` from both sides, and the cycle moves
+    /// touch. Only for a corner or an edge: the dot is `startInset` from the side, and the cycle moves
     /// by that distance. A center has no distance to keep: the dot only has to be roughly in the middle.
     private func distanceLabels(_ layout: ProbingSchematic) -> some View {
         let value = settings.startInset

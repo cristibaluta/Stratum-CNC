@@ -87,7 +87,7 @@ struct ProbingStepIndicator: View {
                           icon: AnyView(ProbingMiniPointIcon(type: .z)))
         }
         return Choice(label: point.title,
-                      name: "\(flow.type.thing.capitalized) · \(point.title)",
+                      name: "\(flow.type.thing.capitalized) · \(point.title(inside: flow.isInside))",
                       icon: AnyView(ProbingMiniPointIcon(type: flow.type)))
     }
 

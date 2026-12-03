@@ -16,7 +16,9 @@ import SwiftUI
 /// or Return is pressed, the text goes back to the value as it was understood, so an unfinished
 /// "1." or an unreadable text never stays.
 ///
-/// Same arguments as `MeasurementField`.
+/// Same arguments as `MeasurementField`, plus `fillsWidth`: by default the title is on the left
+/// and the field on the right; without it everything sits together on the left, and the caller
+/// adds the `Spacer`.
 struct DecimalField: View {
 
     let title: String
@@ -29,7 +31,6 @@ struct DecimalField: View {
     var body: some View {
         HStack {
             Text(title)
-            Spacer()
             TextField("", text: $text)
                 .multilineTextAlignment(.trailing)
                 .textFieldStyle(.roundedBorder)

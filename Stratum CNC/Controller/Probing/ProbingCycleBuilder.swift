@@ -13,7 +13,7 @@
 //    pocket (inside): touch the floor to know the height, rise a little, then
 //      touch each wall from inside, moving out; finally go back up to the
 //      height the cycle started at.
-//  A corner uses the dot's distance from its two sides. A center reaches out
+//  An edge uses the dot's distance from its one side, a corner from its two sides. A center reaches out
 //  by the search distance in each direction and returns to the dot using the
 //  start position the machine reported.
 //

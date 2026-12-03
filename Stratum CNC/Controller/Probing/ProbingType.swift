@@ -12,13 +12,14 @@ import Foundation
 /// What the probe is looking for: Z, or a position in X and Y. The probe is never told a
 /// size: it jogs out from where the tip was left until it touches.
 ///
-/// A rectangle is found by one of its corners or by its center (the payload, changed on the
-/// position step); a round feature is always found by its center, so it has no payload.
+/// A rectangle is found by one of its corners, one of its edges (only X or only Y) or by its
+/// center (the payload, changed on the position step); a round feature is always found by its
+/// center, so it has no payload.
 enum ProbingType: Hashable {
     /// A height: whatever surface is under the tip (the top of the stock, or the floor of a
     /// pocket). No options.
     case z
-    /// `point` is one of the four corners, or `.center`.
+    /// `point` is one of the four corners, one of the four edges, or `.center`.
     case rectBoss(point: ProbingPoint)
     case roundBoss
     case rectPocket(point: ProbingPoint)
@@ -109,12 +110,8 @@ enum ProbingType: Hashable {
         }
     }
 
-    /// The same type with another point. Only a corner or the center is accepted, and only by
-    /// the rectangles: anything else returns `self`.
+    /// The same type with another point. Only the rectangles take one: the others return `self`.
     func with(point: ProbingPoint) -> ProbingType {
-        guard point.isCorner || point.isCenter else {
-            return self
-        }
         switch self {
             case .rectBoss: return .rectBoss(point: point)
             case .rectPocket: return .rectPocket(point: point)
@@ -199,6 +196,10 @@ enum ProbingPoint: String, CaseIterable, Identifiable, Codable {
     }
     var isCenter: Bool {
         self == .center
+    }
+    /// The middle of a side: it finds one axis only.
+    var isEdge: Bool {
+        (column == 0) != (row == 0)
     }
 
     /// The point at `column`, `row` (each −1, 0 or +1).

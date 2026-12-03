@@ -91,6 +91,7 @@ struct WiredProbeGlyph: View {
                                              center: CGPoint(x: ball.minX + ball.width * 0.36,
                                                              y: ball.minY + ball.height * 0.34),
                                              startRadius: 0, endRadius: ball.width * 0.7))
-        p.context.stroke(Path(ellipseIn: ball), with: .color(Color.black.opacity(0.35)), lineWidth: 0.8)
+        // A pink outline, a little darker than the ball itself.
+        p.context.stroke(Path(ellipseIn: ball), with: .color(Color(red: 0.62, green: 0.09, blue: 0.29)), lineWidth: 1.2)
     }
 }
