@@ -39,7 +39,7 @@ struct ProbingSettings: Codable, Equatable {
     /// assumed, as it works on everything).
     var hardware: ProbeHardware?
     /// Diameter of the ruby tip. (Named `ballDiameter` for the settings saved before the rod had its own.)
-    var ballDiameter = 2.0
+    var ballDiameter = 1.99
     /// Diameter of the rod probe. Optional so settings saved before it existed still decode.
     private var storedRodDiameter: Double?
     var rodDiameter: Double {

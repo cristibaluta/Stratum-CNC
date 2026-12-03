@@ -77,9 +77,10 @@ struct WiredProbeGlyph: View {
         p.steelPart(-13, 825, 26, 112, darker: 0.05)
     }
 
-    /// The ruby ball, with a highlight.
+    /// The ruby ball, with a highlight. Drawn larger than true scale so the tip stands out; its
+    /// bottom stays at the bottom of `bounds`, so it grows upward over the end of the stylus.
     private static func drawBall(_ p: ProbePainter) {
-        let ball = p.rect(-22, 933, 44, 44)
+        let ball = p.rect(-33, 911, 66, 66)
         let ruby = Gradient(stops: [
             Gradient.Stop(color: Color(red: 0.95, green: 0.55, blue: 0.65), location: 0),
             Gradient.Stop(color: Color(red: 0.78, green: 0.18, blue: 0.36), location: 0.5),

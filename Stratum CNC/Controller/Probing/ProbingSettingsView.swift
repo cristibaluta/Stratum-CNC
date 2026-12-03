@@ -38,8 +38,8 @@ struct ProbingSettingsView: View {
             }
 
             Section("Probe") {
-                MeasurementField(title: ProbeHardware.metal.diameterTitle, value: $settings.rodDiameter, unit: "mm")
-                MeasurementField(title: ProbeHardware.ruby.diameterTitle, value: $settings.ballDiameter, unit: "mm")
+                DecimalField(title: ProbeHardware.metal.diameterTitle, value: $settings.rodDiameter, unit: "mm")
+                DecimalField(title: ProbeHardware.ruby.diameterTitle, value: $settings.ballDiameter, unit: "mm")
                 MeasurementField(title: "Z offset", value: $settings.zOffset, unit: "mm")
                 LabeledContent("Tool number") {
                     HStack(spacing: 6) {

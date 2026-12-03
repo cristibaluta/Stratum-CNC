@@ -73,7 +73,7 @@ struct ProbeMiniGlyph: View {
         box(p, -60, 695, 120, 50, radius: 10, color: darkSteel)
         box(p, -42, 735, 84, 100, radius: 14, color: steel)
         box(p, -26, 825, 52, 130, color: steel)
-        p.context.fill(Path(ellipseIn: p.rect(-42, 915, 84, 84)), with: .color(ruby))
+        p.context.fill(Path(ellipseIn: p.rect(-63, 873, 126, 126)), with: .color(ruby))
     }
 
     // MARK: Laser wired probe
