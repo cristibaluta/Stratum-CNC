@@ -118,6 +118,7 @@ class ControllerModel: ObservableObject {
     @Published var autoBlowEnabled: Bool = false
     @Published var autoBedCleanEnabled: Bool = false
     @Published var timeLapseEnabled: Bool = false
+    @Published var antiStaticEnabled: Bool = false
 
     /// Presented when Play/"Send to Machine" is tapped with nothing
     /// connected, so the person can pick a machine first.
@@ -551,6 +552,15 @@ class ControllerModel: ObservableObject {
     func setAutoBedClean(_ enabled: Bool) {
         sendRawCommand(enabled ? "M331.2" : "M332.2")
         autoBedCleanEnabled = enabled
+    }
+
+    /// M331.4 / M332.4 — anti-static.
+    /// TODO: double-check these two codes on the machine; they come from a
+    /// MakerStudio capture where Anti-Static wasn't active, so the command
+    /// was inferred from the pattern of the other assist modes, not seen.
+    func setAntiStatic(_ enabled: Bool) {
+        sendRawCommand(enabled ? "M331.4" : "M332.4")
+        antiStaticEnabled = enabled
     }
 
     /// M951 / M952 — start / stop time-lapse recording.

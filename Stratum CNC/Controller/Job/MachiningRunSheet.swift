@@ -227,10 +227,6 @@ struct MachiningRunSheet: View {
             }
             .padding(24)
 
-            sequenceStrip
-                .padding(.horizontal, 24)
-                .padding(.bottom, 20)
-
             if let problem = blockingProblem {
                 problem
                     .padding(.horizontal, 24)
@@ -262,22 +258,69 @@ struct MachiningRunSheet: View {
                     .font(.callout)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
-                HStack(spacing: 14) {
-                    connectionStatus
-                    gcodeStatus
-                }
-                .font(.caption)
             }
             Spacer()
             VStack(alignment: .trailing, spacing: 6) {
-                Text(isSent ? "Step 2 of 2 · Start" : "Step 1 of 2 · Send")
+                headerStatus
+                    .font(.callout)
+                machineStatus
                     .font(.caption)
-                    .foregroundStyle(.secondary)
-                ProgressView(value: isSent ? 1 : 0.5)
-                    .frame(width: 140)
             }
         }
         .padding(24)
+    }
+
+    /// The machine's live state on its own row, apart from the readiness
+    /// warning above it: a dot for the connection and the controller's state
+    /// text (Idle, Run, Hold…). Green when idle, orange when busy, red when
+    /// not connected.
+    @ViewBuilder
+    private var machineStatus: some View {
+        HStack(spacing: 5) {
+            Circle()
+                .fill(machineStatusColor)
+                .frame(width: 7, height: 7)
+            Text(machineStatusText)
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    private var machineStatusText: String {
+        guard connection.isConnected else {
+            return "Machine not connected"
+        }
+        if let state = connection.status?.state, !state.isEmpty {
+            return "Machine \(state)"
+        }
+        return "Machine connected"
+    }
+
+    private var machineStatusColor: Color {
+        guard connection.isConnected else {
+            return .red
+        }
+        return connection.status?.isBusy == true ? .orange : .green
+    }
+
+    /// Right side of the header: a green tick when everything is ready to run,
+    /// otherwise a warning saying what's missing (usually "not sent yet").
+    @ViewBuilder
+    private var headerStatus: some View {
+        if isSent && canStartJob {
+            statusLabel("Ready to run", .ok)
+        } else if model.uploader.isActive {
+            statusLabel(sendProgressTitle, .warning)
+        } else if !isSent && !readinessChecks.contains(where: { $0.state == .blocked && $0.id != "sent" }) {
+            statusLabel("File not sent to the machine yet", .warning)
+        } else if let blocker = readinessChecks.first(where: { $0.state == .blocked && $0.id != "sent" }) {
+            HStack(spacing: 8) {
+                statusLabel(blocker.title, .blocked)
+                if let title = blocker.actionTitle, let action = blocker.action {
+                    Button(title, action: action)
+                        .stLinkButtonStyle()
+                }
+            }
+        }
     }
 
     private func statusLabel(_ text: String, _ state: CheckState) -> some View {
@@ -286,44 +329,6 @@ struct MachiningRunSheet: View {
                 .foregroundStyle(color(for: state))
             Text(text)
                 .foregroundStyle(state == .ok ? Color.secondary : color(for: state))
-        }
-    }
-
-    @ViewBuilder
-    private var connectionStatus: some View {
-        if !connection.isConnected {
-            HStack(spacing: 8) {
-                statusLabel("No machine connected", .blocked)
-                Button("Select Machine…") {
-                    // Swaps this sheet for `MachineConnectSheet` rather than stacking
-                    // a second one; it hands back to a fresh review sheet once connected.
-                    dismiss()
-                    model.isShowingMachinePicker = true
-                }
-                .stLinkButtonStyle()
-            }
-        } else if connection.status?.isBusy == true {
-            statusLabel("Machine is busy with another job", .blocked)
-        } else {
-            statusLabel("Machine connected", .ok)
-        }
-    }
-
-    @ViewBuilder
-    private var gcodeStatus: some View {
-        let lines = gCodeModel.document.lines
-        if lines.isEmpty {
-            statusLabel("No G-code loaded", .blocked)
-        } else {
-            let count = gCodeModel.document.toolpaths.count
-            statusLabel("\(lines.count) lines · \(count) toolpath\(count == 1 ? "" : "s")", .ok)
-            if model.uploader.isActive {
-                statusLabel(sendProgressTitle, .warning)
-            } else if isSent {
-                statusLabel("On machine", .ok)
-            } else {
-                statusLabel("Not on machine yet", .warning)
-            }
         }
     }
 
@@ -336,37 +341,6 @@ struct MachiningRunSheet: View {
                 .foregroundColor(.red)
         }
         return nil
-    }
-
-    /// What will happen when Start is pressed, in order. The same order
-    /// `JobCoordinator.startRun` uses: origin, Z probe, leveling, play.
-    private var startSequence: String {
-        var steps = ["Set origin"]
-        if model.autoZBeforeRun {
-            steps.append("Probe Z")
-        }
-        if model.levelBeforeRun {
-            steps.append("Level \(model.levelGridPoints)×\(model.levelGridPoints)")
-        }
-        steps.append("Run")
-        return steps.joined(separator: " → ")
-    }
-
-    private var sequenceStrip: some View {
-        HStack(spacing: 6) {
-            Image(systemName: "list.number")
-                .foregroundStyle(.secondary)
-            Text("On Start:")
-                .foregroundStyle(.secondary)
-            Text(startSequence)
-                .fontWeight(.medium)
-            Spacer()
-        }
-        .font(.caption)
-        .padding(.horizontal, 12)
-        .padding(.vertical, 10)
-        .background(Color.stControlBackground)
-        .cornerRadius(8)
     }
 
     private var footer: some View {
@@ -460,7 +434,7 @@ struct MachiningRunSheet: View {
             infoRow("Y Offset", "\(format(offset.y)) mm", emphasized: true)
             infoRow("Z", model.autoZBeforeRun ? "Auto probe" : "Current zero",
                     emphasized: true)
-            Text("Set on the canvas: use the sliders button on the “Job area” row of the objects list. Z is zeroed by Auto Z probing when it is on.")
+            Text("Change the offset in the legend settings of the job area.")
                 .font(.caption2)
                 .foregroundStyle(.secondary)
         }
@@ -617,26 +591,20 @@ struct MachiningRunSheet: View {
             ))
             .help("Clean the bed automatically (M331.2 / M332.2)")
 
-            // Its command isn't known yet (MakerStudio only sends it while the
-            // option is active) — shown disabled rather than silently dropped.
-            unsupportedToggle("Anti-Static")
+            // TODO: double-check M331.4 / M332.4 on the machine (inferred, not
+            // captured from MakerStudio; see `ControllerModel.setAntiStatic`).
+            Toggle("Anti-Static", isOn: Binding(
+                get: { model.antiStaticEnabled },
+                set: { model.setAntiStatic($0) }
+            ))
+            .help("Anti-static mode (M331.4 / M332.4)")
 
             Toggle("Auto Time-Lapse", isOn: Binding(
                 get: { model.timeLapseEnabled },
                 set: { model.setTimeLapse($0) }
             ))
             .help("Record a time-lapse (M951 start / M952 stop)")
-
-            Text("Anti-Static isn't wired to a command yet.")
-                .font(.caption2)
-                .foregroundStyle(.secondary)
         }
-    }
-
-    private func unsupportedToggle(_ title: String) -> some View {
-        Toggle(title, isOn: .constant(false))
-            .disabled(true)
-            .foregroundStyle(.secondary)
     }
 
     // MARK: - Readiness

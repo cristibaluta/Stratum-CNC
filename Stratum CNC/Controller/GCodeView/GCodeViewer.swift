@@ -348,7 +348,9 @@ struct GCodeViewer: View {
         case .arming, .verifying:
             return "…"
         case .completed:
-            return "Sent"
+            // Not shown: "Sent" next to the Review & Start button read as
+            // part of its label. The sheet itself shows whether it's sent.
+            return nil
         case .failed(let message):
             return "Failed: \(message)"
         case .idle, .cancelled:
@@ -360,6 +362,12 @@ struct GCodeViewer: View {
         HStack(spacing: 8) {
             if isJobActive {
                 jobControls
+                Spacer()
+                progressLabel
+                if canPauseOrResume {
+                    pauseResumeButton
+                }
+                stopButton
             } else {
                 Button {
                     onExport?()
@@ -370,18 +378,23 @@ struct GCodeViewer: View {
                 .disabled(!canExport)
                 .help("Export the G-code shown here to a file")
                 Spacer()
-                Spacer()
+                progressLabel
 
                 if canChangeBit {
                     changeBitButton
                 }
 
+                // Filled native button with a larger label; while a job runs it
+                // is replaced by Pause (orange) and Stop (red) in the same style.
                 Button {
                     onPlay?()
                 } label: {
                     Label("Review & Start...", systemImage: "play.fill")
+                        .font(.body.weight(.medium))
                 }
-                .buttonStyle(JobButtonStyle(tint: .green))
+                .buttonStyle(.borderedProminent)
+                .controlSize(.large)
+                .tint(.green)
                 .disabled(!canStartJob)
                 .help(mode == .macros
                       ? (connection.isConnected
@@ -391,17 +404,53 @@ struct GCodeViewer: View {
                          ? "Review and upload the loaded program to the machine's SD card"
                          : "Connect a machine, then review and upload the loaded program"))
             }
-
-            if let progressText {
-                Spacer()
-                Text(progressText)
-                    .font(.caption.monospacedDigit())
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-            }
         }
         .padding(.vertical, 8)
         .frame(minHeight: 22)
+    }
+
+    @ViewBuilder
+    private var progressLabel: some View {
+        if let progressText {
+            Text(progressText)
+                .font(.caption.monospacedDigit())
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+        }
+    }
+
+    private var stopButton: some View {
+        Button {
+            onStop?()
+        } label: {
+            Label("Stop", systemImage: "stop.fill")
+                .font(.body.weight(.medium))
+        }
+        .buttonStyle(.borderedProminent)
+        .controlSize(.large)
+        .tint(.red)
+        .disabled(!canStop)
+        .help("Stop: cancels an upload, or aborts the running job with a soft reset (not resumable)")
+    }
+
+    /// Pause (orange) while running, Resume (green) while held or suspended.
+    /// Machine-side, so not offered while a file is still uploading.
+    private var pauseResumeButton: some View {
+        Button {
+            if isPaused {
+                onResume?()
+            } else {
+                onPause?()
+            }
+        } label: {
+            Label(isPaused ? "Resume" : "Pause",
+                  systemImage: isPaused ? "play.fill" : "pause.fill")
+                .font(.body.weight(.medium))
+        }
+        .buttonStyle(.borderedProminent)
+        .controlSize(.large)
+        .tint(isPaused ? .green : .orange)
+        .help(isPaused ? "Resume the job" : "Pause the job — feed hold (!)")
     }
 
     @ViewBuilder
@@ -416,20 +465,9 @@ struct GCodeViewer: View {
             .help("\(point.explanation) Seeks there (console \"goto \(point.line)\"), then resumes — instead of continuing from where it paused. Lift Z first.")
         }
 
-        // Machine-side controls: not offered while a file is still uploading.
+        // Suspend sits with the secondary controls; Pause/Resume and Stop are
+        // the large buttons on the right (see `commandBar`).
         if canPauseOrResume {
-            Button {
-                if isPaused {
-                    onResume?()
-                } else {
-                    onPause?()
-                }
-            } label: {
-                Image(systemName: isPaused ? "playpause.fill" : "pause.fill")
-            }
-            .buttonStyle(QuietButtonStyle(tint: .orange))
-            .help(isPaused ? "Resume the job" : "Pause the job — feed hold (!)")
-
             if canSuspend {
                 Button {
                     onSuspend?()
@@ -440,15 +478,6 @@ struct GCodeViewer: View {
                 .help("Suspend the job to continue later: stops the spindle and saves the position (console suspend). Resume brings it back.")
             }
         }
-
-        Button {
-            onStop?()
-        } label: {
-            Image(systemName: "stop.fill")
-        }
-        .buttonStyle(QuietButtonStyle(tint: .red))
-        .disabled(!canStop)
-        .help("Stop: cancels an upload, or aborts the running job with a soft reset (not resumable)")
 
         if canChangeBit {
             changeBitButton
