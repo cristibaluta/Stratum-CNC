@@ -31,6 +31,11 @@ struct JobRunOptions: Equatable {
 
     /// Probe Z and zero the work Z coordinate at the trigger point before `play`.
     var autoZBeforeRun = false
+
+    /// Air cut (test run): when set, work Z zero is placed this many mm above
+    /// where the tool is when the run starts, so every cut happens in the air.
+    /// Probing and leveling are skipped (they would put Z zero back on the stock).
+    var airCutHeight: Double? = nil
 }
 
 @MainActor
@@ -386,7 +391,16 @@ final class JobCoordinator: ObservableObject {
     /// origin lines plus the enabled probe steps go through `jobRunner`
     /// (each must be acknowledged before the next), and `play` follows in
     /// `preRunFinished` once the machine reports Idle again.
-    private func startRun(remotePath: String, options: JobRunOptions, area: SL.Bounds?) {
+    private func startRun(remotePath: String, options requested: JobRunOptions, area requestedArea: SL.Bounds?) {
+        // An air cut never probes, whatever else asked for it (a resume with
+        // "re-probe Z", say): probing would undo the air gap.
+        var options = requested
+        var area = requestedArea
+        if options.airCutHeight != nil {
+            options.autoZBeforeRun = false
+            options.levelBeforeRun = false
+            area = nil
+        }
         let offset = options.originOffset
         beginProgress(remotePath: remotePath, options: options)
 
@@ -394,6 +408,13 @@ final class JobCoordinator: ObservableObject {
             connection.appendLog("Setting G54 work origin to X\(offset.x) Y\(offset.y) (job offset).")
             for line in SL.Session.jobOriginCommands(for: offset) {
                 session.sendRawCommand(line)
+            }
+            if let height = options.airCutHeight {
+                // Touch-off, relative to the tool: its current position reads
+                // Z = -height, so work Z zero is `height` mm above it.
+                // TODO: confirm on the machine that G10 L20 P1 Z accepts a negative value.
+                session.sendRawCommand("G10 L20 P1 Z\(String(format: "%.3f", -height))")
+                connection.appendLog("AIR CUT: work Z zero set \(height) mm above the tool's current position; probing and leveling skipped.")
             }
             session.sendRawCommand("play \(remotePath)")
             markPlaySent()

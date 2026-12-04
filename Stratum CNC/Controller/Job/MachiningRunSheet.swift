@@ -227,6 +227,10 @@ struct MachiningRunSheet: View {
             }
             .padding(24)
 
+            airCutRow
+                .padding(.horizontal, 24)
+                .padding(.bottom, 20)
+
             if let problem = blockingProblem {
                 problem
                     .padding(.horizontal, 24)
@@ -307,7 +311,8 @@ struct MachiningRunSheet: View {
     @ViewBuilder
     private var headerStatus: some View {
         if isSent && canStartJob {
-            statusLabel("Ready to run", .ok)
+            statusLabel(model.airCutEnabled ? "Ready to run · air cut" : "Ready to run",
+                        model.airCutEnabled ? .warning : .ok)
         } else if model.uploader.isActive {
             statusLabel(sendProgressTitle, .warning)
         } else if !isSent && !readinessChecks.contains(where: { $0.state == .blocked && $0.id != "sent" }) {
@@ -432,7 +437,9 @@ struct MachiningRunSheet: View {
         section("WORK ORIGIN", systemImage: "scope") {
             infoRow("X Offset", "\(format(offset.x)) mm", emphasized: true)
             infoRow("Y Offset", "\(format(offset.y)) mm", emphasized: true)
-            infoRow("Z", model.autoZBeforeRun ? "Auto probe" : "Current zero",
+            infoRow("Z", model.airCutEnabled
+                    ? "Air cut +\(format(model.airCutHeight)) mm"
+                    : (model.autoZBeforeRun ? "Auto probe" : "Current zero"),
                     emphasized: true)
             Text("Change the offset in the legend settings of the job area.")
                 .font(.caption2)
@@ -486,13 +493,15 @@ struct MachiningRunSheet: View {
 
             Toggle("Auto Z Height Probing", isOn: $model.autoZBeforeRun)
                 .help("Probes the surface and sets work Z zero at the trigger point, before anything else runs")
+                .disabled(model.airCutEnabled)
 
             Divider()
 
             Toggle("Auto Workpiece Leveling", isOn: $model.levelBeforeRun)
                 .help("Probes a height-map grid over the cutting area plus a margin. Does not change work zero")
+                .disabled(model.airCutEnabled)
 
-            if model.levelBeforeRun {
+            if model.levelBeforeRun && !model.airCutEnabled {
                 HStack(spacing: 20) {
                     Stepper(
                         "Grid \(model.levelGridPoints)×\(model.levelGridPoints)",
@@ -507,6 +516,44 @@ struct MachiningRunSheet: View {
                     )
                 }
                 .font(.caption)
+            }
+        }
+    }
+
+    /// Test run in the air: Z zero goes above the tool instead of onto the
+    /// stock, and probing/leveling are skipped (so they're disabled above).
+    /// Not part of Probing and not in a card: it's a separate, run-level mode.
+    private var airCutRow: some View {
+        HStack(spacing: 12) {
+            Toggle("Air cut (test run)", isOn: $model.airCutEnabled)
+                .help("Sets work Z zero above the tool's current position and skips probing and leveling, so the whole program runs in the air")
+            if model.airCutEnabled {
+                Text("Z zero")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                TextField("mm", value: $model.airCutHeight, format: .number)
+                    .textFieldStyle(.roundedBorder)
+                    .multilineTextAlignment(.trailing)
+                    .frame(width: 64)
+                    .onChange(of: model.airCutHeight) { value in
+                        // Keep it a sane, positive distance.
+                        if value < 1 {
+                            model.airCutHeight = 1
+                        } else if value > 100 {
+                            model.airCutHeight = 100
+                        }
+                    }
+                Text("mm above the tool")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                Spacer()
+                Text("Put the tool above the stock first. Probing and leveling are skipped.")
+                    .font(.caption)
+                    .foregroundStyle(.orange)
+                    .lineLimit(2)
+                    .multilineTextAlignment(.trailing)
+            } else {
+                Spacer()
             }
         }
     }

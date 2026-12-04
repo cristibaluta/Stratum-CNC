@@ -358,12 +358,19 @@ class ControllerModel: ObservableObject {
     private var currentRunOptions: JobRunOptions {
         JobRunOptions(
             originOffset: scene.xyOffset,
-            levelBeforeRun: levelBeforeRun,
+            levelBeforeRun: airCutEnabled ? false : levelBeforeRun,
             levelGridPoints: levelGridPoints,
             levelMargin: levelMargin,
-            autoZBeforeRun: autoZBeforeRun
+            autoZBeforeRun: airCutEnabled ? false : autoZBeforeRun,
+            airCutHeight: airCutEnabled ? airCutHeight : nil
         )
     }
+
+    /// Air cut (test run): Z zero is set `airCutHeight` mm above the tool's
+    /// position at start, and probing/leveling are skipped. Deliberately not
+    /// persisted, so a new session always starts as a real run.
+    @Published var airCutEnabled = false
+    @Published var airCutHeight = 15.0
 
     /// Uploads `contents` to the machine's SD card as `fileName` and runs it.
     func uploadJob(fileName: String, contents: String) {
