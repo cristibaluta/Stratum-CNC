@@ -436,6 +436,13 @@ class ControllerModel: ObservableObject {
         job.scanMachiningArea(contents: contents, offset: scene.xyOffset)
     }
 
+    var isScanning: Bool { job.isScanning }
+    var hasScanned: Bool { job.hasScanned }
+
+    func stopScan() {
+        job.stopScan()
+    }
+
     func canScanMachiningArea(contents: String) -> Bool {
         job.canScanMachiningArea(contents: contents)
     }

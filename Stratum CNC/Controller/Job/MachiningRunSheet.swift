@@ -101,6 +101,10 @@ struct MachiningRunSheet: View {
             checks.append(sentCheck(canSend: connection.isConnected && !machineBusy))
         }
 
+        if let fit = fitCheck {
+            checks.append(fit)
+        }
+
         let unassigned = gCodeModel.tools.filter { gCodeModel.toolAssignments[$0] == nil }
         if !unassigned.isEmpty {
             let list = unassigned.map { "T\($0)" }.joined(separator: ", ")
@@ -115,6 +119,36 @@ struct MachiningRunSheet: View {
     /// document can't change while it is open — computed once on appear
     /// rather than per render (hashing a large program isn't free).
     @State private var currentFingerprint: String?
+
+    /// The program's XY cutting bounds, measured once on appear (the sheet is
+    /// modal, so the program can't change underneath it).
+    @State private var jobBounds: SL.Bounds?
+
+    /// Stock footprint (X, Y) in mm, from the file's header or the canvas picker.
+    private var stockFootprint: (x: Double, y: Double)? {
+        if let stock = gCodeModel.document.loadedHeader?.stock {
+            return (Double(stock.sizeX), Double(stock.sizeY))
+        }
+        if case let .rectangular(width, height, _) = camModel.controllerStock.geometry {
+            return (Double(width), Double(height))
+        }
+        return nil
+    }
+
+    /// Whether the cutting area fits the stock. Compares sizes only: where on
+    /// the stock the job sits is set by the origin, which isn't known here.
+    private var fitCheck: ReadinessCheck? {
+        guard let bounds = jobBounds, let stock = stockFootprint else {
+            return nil
+        }
+        let width = Double(bounds.width), height = Double(bounds.height)
+        let size = "\(format(width)) × \(format(height)) mm"
+        if width > stock.x + 0.01 || height > stock.y + 0.01 {
+            return .init(id: "fit", state: .warning,
+                         title: "Job (\(size)) is larger than the stock (\(format(stock.x)) × \(format(stock.y)) mm)")
+        }
+        return .init(id: "fit", state: .ok, title: "Job fits the stock · \(size)")
+    }
 
     private var isSent: Bool {
         currentFingerprint != nil && currentFingerprint == model.sentJobFingerprint
@@ -176,33 +210,40 @@ struct MachiningRunSheet: View {
 
             Divider()
 
-            readinessStrip
-                .padding(.horizontal, 16)
-                .padding(.top, 12)
-
-            HStack(alignment: .top, spacing: 16) {
-                VStack(alignment: .leading, spacing: 16) {
+            HStack(alignment: .top, spacing: 24) {
+                VStack(alignment: .leading, spacing: 24) {
                     stockSection
                     originSection
                     toolsSection
                 }
                 .frame(maxWidth: .infinity, alignment: .top)
 
-                VStack(alignment: .leading, spacing: 16) {
+                VStack(alignment: .leading, spacing: 24) {
                     autoProbeSection
                     assistOptionsSection
                     Spacer(minLength: 0)
                 }
                 .frame(maxWidth: .infinity, alignment: .top)
             }
-            .padding(16)
+            .padding(24)
+
+            sequenceStrip
+                .padding(.horizontal, 24)
+                .padding(.bottom, 20)
+
+            if let problem = blockingProblem {
+                problem
+                    .padding(.horizontal, 24)
+                    .padding(.bottom, 16)
+            }
 
             Divider()
 
             footer
         }
-        .frame(width: 640)
+        .frame(width: 800)
         .onAppear {
+            jobBounds = SL.Bounds.cutting(in: programContents)
             currentFingerprint = ControllerModel.fingerprint(
                 fileName: gCodeModel.document.fileName,
                 contents: gCodeModel.document.lines.map { $0.text }.joined(separator: "\n")
@@ -213,18 +254,119 @@ struct MachiningRunSheet: View {
     // MARK: - Header / footer
 
     private var header: some View {
-        HStack {
-            VStack(alignment: .leading, spacing: 2) {
+        HStack(alignment: .top) {
+            VStack(alignment: .leading, spacing: 6) {
                 Text("Review & Start")
-                    .font(.headline)
+                    .font(.title3.weight(.semibold))
                 Text(gCodeModel.document.fileName)
-                    .font(.caption)
+                    .font(.callout)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
+                HStack(spacing: 14) {
+                    connectionStatus
+                    gcodeStatus
+                }
+                .font(.caption)
             }
             Spacer()
+            VStack(alignment: .trailing, spacing: 6) {
+                Text(isSent ? "Step 2 of 2 · Start" : "Step 1 of 2 · Send")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                ProgressView(value: isSent ? 1 : 0.5)
+                    .frame(width: 140)
+            }
         }
-        .padding(16)
+        .padding(24)
+    }
+
+    private func statusLabel(_ text: String, _ state: CheckState) -> some View {
+        HStack(spacing: 5) {
+            Image(systemName: icon(for: state))
+                .foregroundStyle(color(for: state))
+            Text(text)
+                .foregroundStyle(state == .ok ? Color.secondary : color(for: state))
+        }
+    }
+
+    @ViewBuilder
+    private var connectionStatus: some View {
+        if !connection.isConnected {
+            HStack(spacing: 8) {
+                statusLabel("No machine connected", .blocked)
+                Button("Select Machine…") {
+                    // Swaps this sheet for `MachineConnectSheet` rather than stacking
+                    // a second one; it hands back to a fresh review sheet once connected.
+                    dismiss()
+                    model.isShowingMachinePicker = true
+                }
+                .stLinkButtonStyle()
+            }
+        } else if connection.status?.isBusy == true {
+            statusLabel("Machine is busy with another job", .blocked)
+        } else {
+            statusLabel("Machine connected", .ok)
+        }
+    }
+
+    @ViewBuilder
+    private var gcodeStatus: some View {
+        let lines = gCodeModel.document.lines
+        if lines.isEmpty {
+            statusLabel("No G-code loaded", .blocked)
+        } else {
+            let count = gCodeModel.document.toolpaths.count
+            statusLabel("\(lines.count) lines · \(count) toolpath\(count == 1 ? "" : "s")", .ok)
+            if model.uploader.isActive {
+                statusLabel(sendProgressTitle, .warning)
+            } else if isSent {
+                statusLabel("On machine", .ok)
+            } else {
+                statusLabel("Not on machine yet", .warning)
+            }
+        }
+    }
+
+    /// Something the header can't carry: a failed upload. Shown only when it
+    /// happens, so it costs no space otherwise.
+    private var blockingProblem: Text? {
+        if case let .failed(message) = model.uploader.state, !isSent {
+            return Text("Send failed: \(message)")
+                .font(.caption)
+                .foregroundColor(.red)
+        }
+        return nil
+    }
+
+    /// What will happen when Start is pressed, in order. The same order
+    /// `JobCoordinator.startRun` uses: origin, Z probe, leveling, play.
+    private var startSequence: String {
+        var steps = ["Set origin"]
+        if model.autoZBeforeRun {
+            steps.append("Probe Z")
+        }
+        if model.levelBeforeRun {
+            steps.append("Level \(model.levelGridPoints)×\(model.levelGridPoints)")
+        }
+        steps.append("Run")
+        return steps.joined(separator: " → ")
+    }
+
+    private var sequenceStrip: some View {
+        HStack(spacing: 6) {
+            Image(systemName: "list.number")
+                .foregroundStyle(.secondary)
+            Text("On Start:")
+                .foregroundStyle(.secondary)
+            Text(startSequence)
+                .fontWeight(.medium)
+            Spacer()
+        }
+        .font(.caption)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
+        .background(Color.stControlBackground)
+        .cornerRadius(8)
     }
 
     private var footer: some View {
@@ -233,21 +375,27 @@ struct MachiningRunSheet: View {
                 .keyboardShortcut(.cancelAction)
         } primary: {
             if model.uploader.isActive {
-                FooterButton(sendProgressTitle, systemImage: "arrow.up.circle") {}
-                    .disabled(true)
+                Button {} label: {
+                    Label(sendProgressTitle, systemImage: "arrow.up.circle")
+                }
+                .buttonStyle(WideProminentButtonStyle())
+                .disabled(true)
             } else if isSent {
-                // Deliberately no Return-key shortcut: this starts the machine,
-                // so it can't be reached by a stray keypress that was meant
-                // for "Send to Machine" a moment ago.
-                FooterButton("Start Job", systemImage: "play.fill") {
+                // Press-and-hold, with no Return-key shortcut: this starts the
+                // machine, so it can't be reached by a stray keypress or click
+                // meant for "Send to Machine" a moment ago.
+                HoldToStartButton {
                     model.startSentJob()
                     dismiss()
                 }
                 .disabled(!canStartJob)
             } else {
-                FooterButton("Send to Machine", systemImage: "arrow.up.circle") {
+                Button {
                     sendNow()
+                } label: {
+                    Label("Send to Machine", systemImage: "arrow.up.circle")
                 }
+                .buttonStyle(WideProminentButtonStyle())
                 .keyboardShortcut(.defaultAction)
                 .disabled(!canSendNow)
             }
@@ -263,12 +411,16 @@ struct MachiningRunSheet: View {
     /// here — the picker itself (`MaterialPanelView`) lives on the canvas
     /// toolbar, not in this sheet.
     private var stockSection: some View {
-        section("STOCK", systemImage: "cube") {
+        section("STOCK", systemImage: "cube", status: fitCheck?.state) {
             if let stock = gCodeModel.document.loadedHeader?.stock {
                 infoRow("Size", "\(format(stock.sizeX)) × \(format(stock.sizeY)) × \(format(stock.sizeZ)) mm")
                 if let material = stock.material {
                     infoRow("Material", material)
                 }
+                if let bounds = jobBounds {
+                    infoRow("Job", "\(format(bounds.width)) × \(format(bounds.height)) mm")
+                }
+                fitWarning
                 Text("From the file's header")
                     .font(.caption2)
                     .foregroundStyle(.secondary)
@@ -282,10 +434,21 @@ struct MachiningRunSheet: View {
                         infoRow("Size", "Ø\(format(outer)) / Ø\(format(inner)) × \(format(depth)) mm")
                 }
                 infoRow("Material", "\(camModel.controllerStock.material)")
+                fitWarning
                 Text("From the canvas stock picker")
                     .font(.caption2)
                     .foregroundStyle(.secondary)
             }
+        }
+    }
+
+    /// Only shown when the job doesn't fit; the title tick covers the good case.
+    @ViewBuilder
+    private var fitWarning: some View {
+        if let fit = fitCheck, fit.state == .warning {
+            Text(fit.title)
+                .font(.caption)
+                .foregroundStyle(.orange)
         }
     }
 
@@ -295,9 +458,9 @@ struct MachiningRunSheet: View {
         section("WORK ORIGIN", systemImage: "scope") {
             infoRow("X Offset", "\(format(offset.x)) mm", emphasized: true)
             infoRow("Y Offset", "\(format(offset.y)) mm", emphasized: true)
-            infoRow("Z", model.autoZBeforeRun ? "Set by Auto Z probe" : "Keep current work Z zero",
+            infoRow("Z", model.autoZBeforeRun ? "Auto probe" : "Current zero",
                     emphasized: true)
-            Text("Set on the canvas, not here — change it from the sliders button on the “Job area” row of the objects list. This is the offset sent to the machine; it follows the job area’s position.")
+            Text("Set on the canvas: use the sliders button on the “Job area” row of the objects list. Z is zeroed by Auto Z probing when it is on.")
                 .font(.caption2)
                 .foregroundStyle(.secondary)
         }
@@ -305,10 +468,16 @@ struct MachiningRunSheet: View {
 
     // MARK: - Tools
 
+    private var toolsState: CheckState? {
+        gCodeModel.tools.isEmpty
+            ? nil
+            : (gCodeModel.tools.contains { gCodeModel.toolAssignments[$0] == nil } ? .warning : .ok)
+    }
+
     @ViewBuilder
     private var toolsSection: some View {
         if !gCodeModel.tools.isEmpty {
-            section("TOOLS", systemImage: "wrench.and.screwdriver") {
+            section("TOOLS", systemImage: "wrench.and.screwdriver", status: toolsState) {
                 ForEach(gCodeModel.tools, id: \.self) { number in
                     HStack {
                         Text("T\(number)")
@@ -336,38 +505,21 @@ struct MachiningRunSheet: View {
     }
 
     private var autoProbeSection: some View {
-        section("AUTO PROBE", systemImage: "arrow.down.to.line") {
-            Button {
-                model.scanMachiningArea(contents: programContents)
-            } label: {
-                Label("Scan Machining Area", systemImage: "viewfinder")
-            }
-            .disabled(!model.canScanMachiningArea(contents: programContents))
-            .help("Trace the program's cutting area with the probe laser, to check where the job will land on the stock")
-            Text("Moves the probe laser around the outline of the cutting area. Doesn't change work zero.")
-                .font(.caption2)
-                .foregroundStyle(.secondary)
+        section("PROBING", systemImage: "arrow.down.to.line", tag: "Runs at start") {
+            scanRow
 
             Divider()
 
             Toggle("Auto Z Height Probing", isOn: $model.autoZBeforeRun)
-                .help("Probe Z and set the work Z zero at the trigger point before the job starts")
-            if model.autoZBeforeRun {
-                Text("Runs first. Probes the surface and sets work Z zero at the trigger point.")
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-            }
+                .help("Probes the surface and sets work Z zero at the trigger point, before anything else runs")
 
             Divider()
 
             Toggle("Auto Workpiece Leveling", isOn: $model.levelBeforeRun)
-                .help("Probe a height-map grid over the program's cutting area before the job starts")
+                .help("Probes a height-map grid over the cutting area plus a margin. Does not change work zero")
 
             if model.levelBeforeRun {
-                Text("Then probes a \(model.levelGridPoints)×\(model.levelGridPoints) grid over the cutting area plus a \(Int(model.levelMargin)) mm margin. Does not change work zero.")
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-                HStack(spacing: 16) {
+                HStack(spacing: 20) {
                     Stepper(
                         "Grid \(model.levelGridPoints)×\(model.levelGridPoints)",
                         value: $model.levelGridPoints,
@@ -381,15 +533,72 @@ struct MachiningRunSheet: View {
                     )
                 }
                 .font(.caption)
-                .padding(.leading, 4)
             }
         }
+    }
+
+    /// Scan is an action, not a setting: it moves the machine now, so it has
+    /// its own states (ready, scanning with a Stop, done) and says why it's
+    /// unavailable.
+    private var scanRow: some View {
+        HStack(alignment: .firstTextBaseline) {
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 6) {
+                    Text("Scan machining area")
+                    Text("Optional")
+                        .font(.caption2)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 1)
+                        .background(Color.secondary.opacity(0.15))
+                        .clipShape(Capsule())
+                }
+                Text(scanStatus)
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+            }
+            Spacer()
+            if model.isScanning {
+                Button("Stop") { model.stopScan() }
+            } else {
+                Button(model.hasScanned ? "Scan again" : "Scan") {
+                    model.scanMachiningArea(contents: programContents)
+                }
+                .disabled(!model.canScanMachiningArea(contents: programContents))
+            }
+        }
+        .help("Traces the cutting area with the probe laser so you can see where the job lands on the stock. Doesn't change work zero")
+    }
+
+    private var scanStatus: String {
+        if model.isScanning {
+            return "Tracing the outline with the probe laser…"
+        }
+        if model.hasScanned {
+            return "Done. The laser traced the cutting area."
+        }
+        if !connection.isConnected {
+            return "Connect a machine to scan."
+        }
+        if connection.status?.isBusy == true || model.uploader.isActive {
+            return "Unavailable while the machine is busy."
+        }
+        if jobBounds == nil {
+            return "No XY cutting moves to scan."
+        }
+        return "Check the cutting area before machining."
     }
 
     // MARK: - Assist options
 
     private var assistOptionsSection: some View {
-        section("ASSIST OPTIONS", systemImage: "wind") {
+        section("MACHINE ASSISTANCE", systemImage: "wind", tag: "Applies now") {
+            assistToggles
+        }
+    }
+
+    @ViewBuilder
+    private var assistToggles: some View {
+        VStack(alignment: .leading, spacing: 10) {
             Toggle("Auto Vacuum", isOn: Binding(
                 get: { model.autoVacuumEnabled },
                 set: { model.setAutoVacuum($0) }
@@ -418,7 +627,7 @@ struct MachiningRunSheet: View {
             ))
             .help("Record a time-lapse (M951 start / M952 stop)")
 
-            Text("Toggles are sent to the machine right away, as in MakerStudio. Anti-Static isn't wired to a command yet.")
+            Text("Anti-Static isn't wired to a command yet.")
                 .font(.caption2)
                 .foregroundStyle(.secondary)
         }
@@ -431,32 +640,6 @@ struct MachiningRunSheet: View {
     }
 
     // MARK: - Readiness
-
-    private var readinessStrip: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            ForEach(readinessChecks) { check in
-                HStack(spacing: 6) {
-                    Image(systemName: icon(for: check.state))
-                        .foregroundStyle(color(for: check.state))
-                        .frame(width: 14)
-                    Text(check.title)
-                        .font(.caption)
-                        .foregroundStyle(check.state == .ok ? Color.secondary : color(for: check.state))
-                    Spacer()
-                    if let title = check.actionTitle, let action = check.action {
-                        Button(title, action: action)
-                            .font(.caption)
-                            .stLinkButtonStyle()
-                            .disabled(check.actionDisabled)
-                    }
-                }
-            }
-        }
-        .padding(8)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.stControlBackground)
-        .cornerRadius(6)
-    }
 
     private func icon(for state: CheckState) -> String {
         switch state {
@@ -476,17 +659,34 @@ struct MachiningRunSheet: View {
 
     // MARK: - Shared row/section helpers
 
+    /// `tag` is a short timing note beside the title ("Runs at start" /
+    /// "Applies now"), since the two kinds of option behave differently.
     private func section<Content: View>(_ title: String,
                                         systemImage: String,
+                                        tag: String? = nil,
+                                        status: CheckState? = nil,
                                         @ViewBuilder content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Label(title, systemImage: systemImage)
-                .font(.caption.bold())
-                .foregroundStyle(.secondary)
-            VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 6) {
+                Label(title, systemImage: systemImage)
+                    .font(.caption.bold())
+                    .foregroundStyle(.secondary)
+                if let status {
+                    Image(systemName: icon(for: status))
+                        .font(.caption)
+                        .foregroundStyle(color(for: status))
+                }
+                Spacer()
+                if let tag {
+                    Text(tag)
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            VStack(alignment: .leading, spacing: 10) {
                 content()
             }
-            .padding(10)
+            .padding(14)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(Color.stControlBackground)
             .cornerRadius(8)
@@ -512,5 +712,96 @@ struct MachiningRunSheet: View {
         return value.truncatingRemainder(dividingBy: 1) == 0
             ? value.fixed(0)
             : value.fixed(2)
+    }
+}
+
+/// Primary footer button that only fires after being held down for a moment.
+/// Used for Start Job: a stray click or Return press shouldn't be enough to
+/// start the machine. Releasing early cancels; VoiceOver users get a plain
+/// activate action instead.
+@MainActor
+private struct HoldToStartButton: View {
+
+    let action: () -> Void
+    private let duration = 0.8
+
+    @Environment(\.isEnabled) private var isEnabled
+    @State private var progress: CGFloat = 0
+    @State private var holdTask: Task<Void, Never>?
+
+    var body: some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: 6)
+                .fill(Color.accentColor.opacity(isEnabled ? 1 : 0.35))
+            GeometryReader { proxy in
+                Rectangle()
+                    .fill(Color.white.opacity(0.3))
+                    .frame(width: proxy.size.width * progress)
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 6))
+            Label("Hold to Start", systemImage: "play.fill")
+                .font(.body.weight(.medium))
+                .foregroundStyle(.white)
+                .lineLimit(1)
+        }
+        .frame(width: 190, height: 30)
+        .contentShape(Rectangle())
+        .gesture(
+            DragGesture(minimumDistance: 0)
+                .onChanged { _ in begin() }
+                .onEnded { _ in cancel() }
+        )
+        .allowsHitTesting(isEnabled)
+        .help("Press and hold to start. The machine will begin moving.")
+        .accessibilityLabel("Start Job")
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction { action() }
+    }
+
+    private func begin() {
+        guard isEnabled, holdTask == nil else {
+            return
+        }
+        withAnimation(.linear(duration: duration)) {
+            progress = 1
+        }
+        holdTask = Task {
+            try? await Task.sleep(nanoseconds: UInt64(duration * 1_000_000_000))
+            guard !Task.isCancelled else {
+                return
+            }
+            holdTask = nil
+            progress = 0
+            action()
+        }
+    }
+
+    private func cancel() {
+        holdTask?.cancel()
+        holdTask = nil
+        withAnimation(.easeOut(duration: 0.15)) {
+            progress = 0
+        }
+    }
+}
+
+/// Wide accent-colored footer button, sized to fit "Send to Machine" and
+/// "Sending… 42%" on one line (the stock footer button is narrower than its
+/// own label). Matches `HoldToStartButton`'s look so the swap isn't jarring.
+private struct WideProminentButtonStyle: ButtonStyle {
+
+    @Environment(\.isEnabled) private var isEnabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.body.weight(.medium))
+            .foregroundStyle(.white)
+            .lineLimit(1)
+            .frame(width: 190, height: 30)
+            .background(
+                RoundedRectangle(cornerRadius: 6)
+                    .fill(Color.accentColor.opacity(isEnabled ? (configuration.isPressed ? 0.8 : 1) : 0.35))
+            )
+            .contentShape(Rectangle())
     }
 }

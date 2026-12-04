@@ -141,10 +141,15 @@ final class JobCoordinator: ObservableObject {
             self?.uploadCompleted(remotePath: path)
         }
         jobRunner.onFinish = { [weak self] in
+            if self?.isScanning == true {
+                self?.hasScanned = true
+            }
+            self?.isScanning = false
             self?.onMacroFinished?()
             self?.preRunFinished()
         }
         jobRunner.onFailure = { [weak self] in
+            self?.isScanning = false
             self?.onMacroFailed?()
             self?.pendingPlayPath = nil
             self?.abandonStartingProgress()
@@ -696,6 +701,23 @@ final class JobCoordinator: ObservableObject {
             maxX: Double(area.minX + area.width), maxY: Double(area.minY + area.height)
         )
         connection.appendLog("Scanning machining area: X\(area.minX)…\(area.minX + area.width) Y\(area.minY)…\(area.minY + area.height).")
+        isScanning = true
+        hasScanned = false
         jobRunner.start(lines: lines)
+    }
+
+    /// True while the scan sequence is being streamed.
+    @Published private(set) var isScanning = false
+    /// True once a scan ran to the end, until the next one starts.
+    @Published private(set) var hasScanned = false
+
+    /// Aborts a scan in progress with the session's soft reset (stops the
+    /// queue and the motion), the same call `stop()` uses.
+    func stopScan() {
+        guard isScanning else {
+            return
+        }
+        isScanning = false
+        session.sendRawCommand(SL.Session.softResetCommand)
     }
 }
