@@ -300,9 +300,6 @@ struct ControllerView: View {
         .sheet(isPresented: $model.isShowingMacroReview) {
             MacroReviewSheet(model: model, store: model.macros, connection: model.connection)
         }
-        .sheet(isPresented: $model.isShowingBitChange) {
-            BitChangeSheet(model: model, gCodeModel: gCodeModel, connection: model.connection)
-        }
         .sheet(isPresented: $model.isShowingProbe) {
             ProbingSheet(model: model, geometry: camModel.controllerStock.geometry, connection: model.connection)
         }
@@ -401,6 +398,10 @@ struct ControllerView: View {
         let fromCAM = gCodeModel.generatedFromCAMRevision != nil && hasCAM
         GCodeExporter.export(gCodeModel.document,
                              suggestedName: fromCAM ? projectModel.project.name : nil)
+    }
+
+    private func copyGCode() {
+        GCodeExporter.copyToClipboard(gCodeModel.document)
     }
 
     private var outdatedOverlay: some View {
@@ -503,14 +504,9 @@ struct ControllerView: View {
     private var gcodeAndMacrosPanel: some View {
         GroupBox {
             VStack(spacing: 6) {
-                Picker("", selection: $model.gcodePanelMode) {
-                    ForEach(GCodePanelMode.allCases, id: \.self) { mode in
-                        Text(mode == .gcode ? "G-code" : "Macros").tag(mode)
-                    }
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .padding(8)
+                GCodePanelModePicker(mode: $model.gcodePanelMode,
+                                     uploader: model.uploader,
+                                     connection: model.connection)
 
             GCodeViewer(model: gCodeModel,
                         uploader: model.uploader,
@@ -527,13 +523,12 @@ struct ControllerView: View {
                             }
                         },
                         onExport: exportGCode,
+                        onCopy: copyGCode,
                         onPause: model.pauseJob,
                         onSuspend: model.suspendJob,
                         onResume: model.resumeJob,
                         onResumeFromLine: { model.resumeJob(fromLine: $0) },
                         canResumeFromLine: model.lastUploadedRemotePath != nil,
-                        onChangeBit: { model.isShowingBitChange = true },
-                        canChangeBit: model.connection.isConnected && model.job.progress?.isResumable == true,
                         onStop: model.stopJob)
             }
         }
@@ -1209,5 +1204,34 @@ private struct CanvasSection: View {
                              }
                          },
                          footer: nil)
+    }
+}
+
+
+/// G-code / Macros switch. Locked while a job is uploading, running or paused, so the panel
+/// keeps showing the program that is being run. Observes the uploader and connection itself
+/// because `ControllerView` only observes the model.
+private struct GCodePanelModePicker: View {
+
+    @Binding var mode: GCodePanelMode
+    @ObservedObject var uploader: SL.Uploader
+    @ObservedObject var connection: SL.Connection
+
+    private var isJobActive: Bool {
+        uploader.isActive || connection.status?.isBusy == true
+            || connection.status?.isHeld == true || connection.status?.isSuspended == true
+    }
+
+    var body: some View {
+        Picker("", selection: $mode) {
+            ForEach(GCodePanelMode.allCases, id: \.self) { mode in
+                Text(mode == .gcode ? "G-code" : "Macros").tag(mode)
+            }
+        }
+        .pickerStyle(.segmented)
+        .labelsHidden()
+        .padding(8)
+        .disabled(isJobActive)
+        .help(isJobActive ? "Unavailable while a job is running" : "")
     }
 }

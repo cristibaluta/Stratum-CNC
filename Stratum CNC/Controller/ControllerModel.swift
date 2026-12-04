@@ -140,9 +140,6 @@ class ControllerModel: ObservableObject {
         }
     }
 
-    /// Drives `BitChangeSheet`: change the bit and carry on from where the job stopped.
-    @Published var isShowingBitChange = false
-
     /// Drives `ProbingSheet`, the guided 3D probing dialog.
     @Published var isShowingProbe = false
 

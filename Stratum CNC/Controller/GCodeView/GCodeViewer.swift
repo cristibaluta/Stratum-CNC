@@ -25,14 +25,13 @@ struct GCodeViewer: View {
     var onPlay: (() -> Void)? = nil
     /// Saves the displayed program to a file the person chooses.
     var onExport: (() -> Void)? = nil
+    /// Copies the displayed program to the clipboard.
+    var onCopy: (() -> Void)? = nil
     var onPause: (() -> Void)? = nil
     var onSuspend: (() -> Void)? = nil
     var onResume: (() -> Void)? = nil
     var onResumeFromLine: ((Int) -> Void)? = nil
     var canResumeFromLine: Bool = false
-    /// Opens the change-bit-and-resume flow.
-    var onChangeBit: (() -> Void)? = nil
-    var canChangeBit: Bool = false
     var onStop: (() -> Void)? = nil
 
     /// Height of the toolpaths / macros list above the divider; the table takes the rest.
@@ -269,7 +268,7 @@ struct GCodeViewer: View {
     /// Exporting needs a program on screen, and a finished load: while a file is still
     /// parsing, `lines` is the previous program or nothing.
     private var canExport: Bool {
-        onExport != nil && !model.document.isLoading && !model.document.lines.isEmpty
+        (onExport != nil || onCopy != nil) && !model.document.isLoading && !model.document.lines.isEmpty
     }
 
     /// Feed-held, per the machine's own status report — so this is also
@@ -369,20 +368,27 @@ struct GCodeViewer: View {
                 }
                 stopButton
             } else {
-                Button {
-                    onExport?()
+                Menu {
+                    Button {
+                        onExport?()
+                    } label: {
+                        Label("Save to File…", systemImage: "square.and.arrow.down")
+                    }
+                    Button {
+                        onCopy?()
+                    } label: {
+                        Label("Copy to Clipboard", systemImage: "doc.on.doc")
+                    }
                 } label: {
                     Image(systemName: "square.and.arrow.up")
                 }
-                .buttonStyle(.plain)
+                .menuStyle(.borderlessButton)
+                .menuIndicator(.hidden)
+                .fixedSize()
                 .disabled(!canExport)
-                .help("Export the G-code shown here to a file")
+                .help("Save the G-code shown here to a file, or copy it to the clipboard")
                 Spacer()
                 progressLabel
-
-                if canChangeBit {
-                    changeBitButton
-                }
 
                 // Filled native button with a larger label; while a job runs it
                 // is replaced by Pause (orange) and Stop (red) in the same style.
@@ -478,20 +484,6 @@ struct GCodeViewer: View {
                 .help("Suspend the job to continue later: stops the spindle and saves the position (console suspend). Resume brings it back.")
             }
         }
-
-        if canChangeBit {
-            changeBitButton
-        }
-    }
-
-    private var changeBitButton: some View {
-        Button {
-            onChangeBit?()
-        } label: {
-            Image(systemName: "wrench.and.screwdriver.fill")
-        }
-        .buttonStyle(QuietButtonStyle(tint: .secondary))
-        .help("Change the bit and resume the job from where it stopped")
     }
 }
 

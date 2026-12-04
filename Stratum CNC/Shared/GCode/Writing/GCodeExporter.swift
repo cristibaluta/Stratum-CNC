@@ -7,6 +7,8 @@
 
 #if os(macOS)
 import AppKit
+#else
+import UIKit
 #endif
 import Foundation
 import UniformTypeIdentifiers
@@ -72,6 +74,21 @@ enum GCodeExporter {
         } catch {
             document.lastError = "Couldn't export G-code: \(error.localizedDescription)"
         }
+        #endif
+    }
+
+    /// Puts the program on the general pasteboard as plain text.
+    static func copyToClipboard(_ document: NCFileDocument) {
+        guard !document.lines.isEmpty else {
+            return
+        }
+        let text = programText(of: document)
+        #if os(macOS)
+        let pasteboard = NSPasteboard.general
+        pasteboard.clearContents()
+        pasteboard.setString(text, forType: .string)
+        #else
+        UIPasteboard.general.string = text
         #endif
     }
 

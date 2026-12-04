@@ -4,7 +4,7 @@
 //
 //  The state and rules of the 3D probing dialog: which step it is on, what is
 //  being probed, and where the probe should be jogged to. Pure state;
-//  `ProbingSheet` and its `ProbingStep1…5` views present it. Same split as `BitChangeFlow` / `BitChangeSheet`.
+//  `ProbingSheet` and its `ProbingStep1…5` views present it.
 //
 //  Nothing here knows a size. The person jogs the tip to a spot (the dot) and
 //  the cycle reaches out from there until it touches, using only the probing
