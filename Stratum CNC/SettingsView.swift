@@ -23,26 +23,24 @@ enum SettingsTab: String {
     case cam
     case machine
 
-    static let storageKey = "settings.selectedTab"
-
     /// Makes the Settings window show this tab the next time it appears (or
     /// right away if it's already open). Pair with `openSettings()`.
+    @MainActor
     func select() {
-        UserDefaults.standard.set(rawValue, forKey: Self.storageKey)
+        SettingsPreferences.shared.selectedTab = self
     }
 }
 
 struct SettingsView: View {
 
     @ObservedObject var appModel: AppModel
-    @AppStorage(SettingsTab.storageKey) private var selectedTab: SettingsTab = .appearance
+    @ObservedObject private var settings = SettingsPreferences.shared
+    @ObservedObject private var cam = CAMPreferences.shared
+    @ObservedObject private var controller = ControllerPreferences.shared
     @State private var confirmingUsageReset = false
-    @AppStorage(JobCoordinator.parkAfterSuspendKey) private var parkAfterSuspend = false
-    @AppStorage(CanvasDefaultView.storageKey) private var defaultView = CanvasDefaultView.fallback
-    @AppStorage(CanvasInitialZoom.storageKey) private var initialZoom = CanvasInitialZoom.fallback
 
     var body: some View {
-        TabView(selection: $selectedTab) {
+        TabView(selection: $settings.selectedTab) {
             appearanceTab
                 .tabItem { Label("Appearance", systemImage: "circle.lefthalf.filled") }
                 .tag(SettingsTab.appearance)
@@ -71,14 +69,14 @@ struct SettingsView: View {
     private var camTab: some View {
         Form {
             Section {
-                Picker("Default view", selection: $defaultView) {
+                Picker("Default view", selection: $cam.defaultView) {
                     ForEach(CanvasDefaultView.allCases) { view in
                         Text(view.title).tag(view)
                     }
                 }
                 .pickerStyle(.segmented)
 
-                Text("\(defaultView.detail). The canvas opens in this view when the project has a 3D model, including when you import one. Projects with flat shapes only always open from the top.")
+                Text("\(cam.defaultView.detail). The canvas opens in this view when the project has a 3D model, including when you import one. Projects with flat shapes only always open from the top.")
                     .font(.callout)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -87,14 +85,14 @@ struct SettingsView: View {
             }
 
             Section {
-                Picker("Initial zoom", selection: $initialZoom) {
+                Picker("Initial zoom", selection: $cam.initialZoom) {
                     ForEach(CanvasInitialZoom.allCases) { zoom in
                         Text(zoom.title).tag(zoom)
                     }
                 }
                 .pickerStyle(.segmented)
 
-                Text("\(initialZoom.detail). Used the first time a project opens; the model is centred in the area the panels leave free. The Fit to view and 100% buttons on the canvas do the same on demand.")
+                Text("\(cam.initialZoom.detail). Used the first time a project opens; the model is centred in the area the panels leave free. The Fit to view and 100% buttons on the canvas do the same on demand.")
                     .font(.callout)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -108,7 +106,7 @@ struct SettingsView: View {
     private var machineTab: some View {
         Form {
             Section {
-                Toggle("Park after suspending a job", isOn: $parkAfterSuspend)
+                Toggle("Park after suspending a job", isOn: $controller.parkAfterSuspend)
                 Text("The machine's own suspend stops the spindle and saves the position. With this on, the head also moves to the machine's clearance position (G28) afterwards, so the work area is free for a bit change or a look at the part.")
                     .font(.callout)
                     .foregroundStyle(.secondary)

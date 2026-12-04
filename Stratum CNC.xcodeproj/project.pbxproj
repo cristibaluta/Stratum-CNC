@@ -12,6 +12,7 @@
 		5679E83F303C292E00B08A35 /* PocketSVG in Frameworks */ = {isa = PBXBuildFile; productRef = 5679E83E303C292E00B08A35 /* PocketSVG */; };
 		5691E592309DDFA50028FFE5 /* SwiftSTEP in Frameworks */ = {isa = PBXBuildFile; productRef = 5691E591309DDFA50028FFE5 /* SwiftSTEP */; };
 		56BEE6EE30624B2000097010 /* Zip in Frameworks */ = {isa = PBXBuildFile; productRef = 56BEE6ED30624B2000097010 /* Zip */; };
+		56E2B7BF30C3534B00F1FFB2 /* RCPreferences in Frameworks */ = {isa = PBXBuildFile; productRef = 56E2B7BE30C3534B00F1FFB2 /* RCPreferences */; };
 		6D0235C9304D268A004AE6F8 /* SwiftDXF in Frameworks */ = {isa = PBXBuildFile; productRef = 6D0235C8304D268A004AE6F8 /* SwiftDXF */; };
 		6D244743308959F000A01698 /* StratumLink in Frameworks */ = {isa = PBXBuildFile; productRef = 6D244742308959F000A01698 /* StratumLink */; };
 /* End PBXBuildFile section */
@@ -63,6 +64,7 @@
 				6D0235C9304D268A004AE6F8 /* SwiftDXF in Frameworks */,
 				5691E592309DDFA50028FFE5 /* SwiftSTEP in Frameworks */,
 				56BEE6EE30624B2000097010 /* Zip in Frameworks */,
+				56E2B7BF30C3534B00F1FFB2 /* RCPreferences in Frameworks */,
 				560F75753052662B0017EE04 /* iOverlay in Frameworks */,
 				5679E83F303C292E00B08A35 /* PocketSVG in Frameworks */,
 				6D244743308959F000A01698 /* StratumLink in Frameworks */,
@@ -151,6 +153,7 @@
 				56BEE6ED30624B2000097010 /* Zip */,
 				6D244742308959F000A01698 /* StratumLink */,
 				5691E591309DDFA50028FFE5 /* SwiftSTEP */,
+				56E2B7BE30C3534B00F1FFB2 /* RCPreferences */,
 			);
 			productName = "MakeraStudio Lite";
 			productReference = 56CEA04D30356265008167CA /* Stratum CNC.app */;
@@ -190,6 +193,7 @@
 				6D0235C7304D268A004AE6F8 /* XCRemoteSwiftPackageReference "SwiftDXF" */,
 				560F75733052662B0017EE04 /* XCRemoteSwiftPackageReference "iOverlay" */,
 				56BEE6EC30624B2000097010 /* XCRemoteSwiftPackageReference "Zip" */,
+				56E2B7BD30C3534B00F1FFB2 /* XCRemoteSwiftPackageReference "RCPreferences" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 56CEA04E30356265008167CA /* Products */;
@@ -545,6 +549,14 @@
 				minimumVersion = 2.1.2;
 			};
 		};
+		56E2B7BD30C3534B00F1FFB2 /* XCRemoteSwiftPackageReference "RCPreferences" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/cristibaluta/RCPreferences";
+			requirement = {
+				branch = master;
+				kind = branch;
+			};
+		};
 		6D0235C7304D268A004AE6F8 /* XCRemoteSwiftPackageReference "SwiftDXF" */ = {
 			isa = XCRemoteSwiftPackageReference;
 			repositoryURL = "https://github.com/SecondMouseAU/SwiftDXF.git";
@@ -578,6 +590,11 @@
 			isa = XCSwiftPackageProductDependency;
 			package = 56BEE6EC30624B2000097010 /* XCRemoteSwiftPackageReference "Zip" */;
 			productName = Zip;
+		};
+		56E2B7BE30C3534B00F1FFB2 /* RCPreferences */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 56E2B7BD30C3534B00F1FFB2 /* XCRemoteSwiftPackageReference "RCPreferences" */;
+			productName = RCPreferences;
 		};
 		6D0235C8304D268A004AE6F8 /* SwiftDXF */ = {
 			isa = XCSwiftPackageProductDependency;

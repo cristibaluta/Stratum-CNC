@@ -53,7 +53,7 @@ struct PanelToolpathDetails: View {
     @State private var shapeList: [ShapeDetail] = []
 
     /// The title section's compact form is showing. Remembered like the other sections'.
-    @AppStorage("inspector.sectionCollapsed.Title") private var isTitleCollapsed = false
+    @StoredFlag(.sectionCollapsed("Title")) private var isTitleCollapsed: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {

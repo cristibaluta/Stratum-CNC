@@ -65,7 +65,7 @@ struct ControllerView: View {
     }
 
     /// Width of the G-code / macros column; dragged from its right edge, remembered between launches.
-    @AppStorage("controller.gcodePanelWidth") private var gcodePanelWidth = 260.0
+    @ObservedObject private var preferences = ControllerPreferences.shared
 
     @State private var isShowingEmptyStateRemoteFiles = false
     @State private var isShowingToolbarRemoteFiles = false
@@ -174,7 +174,7 @@ struct ControllerView: View {
     var body: some View {
         HStack(alignment: .top, spacing: 16) {
             column2
-                .resizableSidePanel(width: $gcodePanelWidth,
+                .resizableSidePanel(width: $preferences.gcodePanelWidth,
                                     range: 230...360,
                                     defaultWidth: 260)
 

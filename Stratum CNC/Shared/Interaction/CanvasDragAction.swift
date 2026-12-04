@@ -6,6 +6,7 @@
 //
 
 import Foundation
+import RCPreferences
 
 /// What a mouse input does to the 3D canvas.
 enum CanvasControlAction: String, CaseIterable, Identifiable {
@@ -38,12 +39,12 @@ enum CanvasControlAction: String, CaseIterable, Identifiable {
 
     var label: String {
         switch self {
-        case .orbit: return "Orbit"
-        case .pan: return "Pan"
-        case .zoom: return "Zoom"
-        case .zoomToCursor: return "Zoom to Cursor"
-        case .snapToFace: return "Snap to Face"
-        case .none: return "Do Nothing"
+            case .orbit: return "Orbit"
+            case .pan: return "Pan"
+            case .zoom: return "Zoom"
+            case .zoomToCursor: return "Zoom to Cursor"
+            case .snapToFace: return "Snap to Face"
+            case .none: return "Do Nothing"
         }
     }
 }
@@ -72,19 +73,19 @@ enum CanvasInputTrigger: String, CaseIterable, Identifiable {
 
     var isScroll: Bool {
         switch self {
-        case .scroll, .modifiedScroll, .optionScroll: return true
-        case .primary, .modified, .middleButton: return false
+            case .scroll, .modifiedScroll, .optionScroll: return true
+            case .primary, .modified, .middleButton: return false
         }
     }
 
     var label: String {
         switch self {
-        case .primary: return "Drag"
-        case .modified: return "Shift + Drag"
-        case .middleButton: return "Middle-Click Drag"
-        case .scroll: return "Scroll"
-        case .modifiedScroll: return "Shift + Scroll"
-        case .optionScroll: return "Option + Scroll"
+            case .primary: return "Drag"
+            case .modified: return "Shift + Drag"
+            case .middleButton: return "Middle-Click Drag"
+            case .scroll: return "Scroll"
+            case .modifiedScroll: return "Shift + Scroll"
+            case .optionScroll: return "Option + Scroll"
         }
     }
 }
@@ -98,7 +99,7 @@ enum CanvasInputTrigger: String, CaseIterable, Identifiable {
 final class CanvasInputSettings: ObservableObject {
     static let shared = CanvasInputSettings()
 
-    static let defaultPrimary: CanvasControlAction = .orbit
+    static let defaultPrimary: CanvasControlAction = .pan
     static let defaultModified: CanvasControlAction = .pan
     static let defaultMiddleButton: CanvasControlAction = .pan
     static let defaultScroll: CanvasControlAction = .zoomToCursor
@@ -107,63 +108,52 @@ final class CanvasInputSettings: ObservableObject {
 
     @Published var primaryAction: CanvasControlAction {
         didSet {
-            defaults.set(primaryAction.rawValue, forKey: Keys.primary)
+            preferences.set(primaryAction.rawValue, forKey: .canvasPrimary)
         }
     }
     @Published var modifiedAction: CanvasControlAction {
         didSet {
-            defaults.set(modifiedAction.rawValue, forKey: Keys.modified)
+            preferences.set(modifiedAction.rawValue, forKey: .canvasModified)
         }
     }
     @Published var middleButtonAction: CanvasControlAction {
         didSet {
-            defaults.set(middleButtonAction.rawValue, forKey: Keys.middleButton)
+            preferences.set(middleButtonAction.rawValue, forKey: .canvasMiddleButton)
         }
     }
     @Published var scrollAction: CanvasControlAction {
         didSet {
-            defaults.set(scrollAction.rawValue, forKey: Keys.scroll)
+            preferences.set(scrollAction.rawValue, forKey: .canvasScroll)
         }
     }
 
     @Published var modifiedScrollAction: CanvasControlAction {
         didSet {
-            defaults.set(modifiedScrollAction.rawValue, forKey: Keys.modifiedScroll)
+            preferences.set(modifiedScrollAction.rawValue, forKey: .canvasModifiedScroll)
         }
     }
 
     @Published var optionScrollAction: CanvasControlAction {
         didSet {
-            defaults.set(optionScrollAction.rawValue, forKey: Keys.optionScroll)
+            preferences.set(optionScrollAction.rawValue, forKey: .canvasOptionScroll)
         }
     }
 
-    private let defaults: UserDefaults
-    private enum Keys {
-        static let primary = "canvas.input.primary"
-        static let modified = "canvas.input.modified"
-        static let middleButton = "canvas.input.middleButton"
-        static let scroll = "canvas.input.scroll"
-        static let modifiedScroll = "canvas.input.modifiedScroll"
-        static let optionScroll = "canvas.input.optionScroll"
-    }
+    private let preferences: RCPreferences<SettingsKey>
 
-    /// `defaults` is injectable (rather than always `.standard`) so a test
-    /// or a future "reset everything" flow can point this at a throwaway
-    /// suite instead of touching the user's real preferences.
-    init(defaults: UserDefaults = .standard) {
-        self.defaults = defaults
-        primaryAction = CanvasControlAction(rawValue: defaults.string(forKey: Keys.primary) ?? "")
+    init(preferences: RCPreferences<SettingsKey> = RCPreferences<SettingsKey>()) {
+        self.preferences = preferences
+        primaryAction = CanvasControlAction(rawValue: preferences.string(.canvasPrimary))
             ?? Self.defaultPrimary
-        modifiedAction = CanvasControlAction(rawValue: defaults.string(forKey: Keys.modified) ?? "")
+        modifiedAction = CanvasControlAction(rawValue: preferences.string(.canvasModified))
             ?? Self.defaultModified
-        middleButtonAction = CanvasControlAction(rawValue: defaults.string(forKey: Keys.middleButton) ?? "")
+        middleButtonAction = CanvasControlAction(rawValue: preferences.string(.canvasMiddleButton))
             ?? Self.defaultMiddleButton
-        scrollAction = CanvasControlAction(rawValue: defaults.string(forKey: Keys.scroll) ?? "")
+        scrollAction = CanvasControlAction(rawValue: preferences.string(.canvasScroll))
             ?? Self.defaultScroll
-        modifiedScrollAction = CanvasControlAction(rawValue: defaults.string(forKey: Keys.modifiedScroll) ?? "")
+        modifiedScrollAction = CanvasControlAction(rawValue: preferences.string(.canvasModifiedScroll))
             ?? Self.defaultModifiedScroll
-        optionScrollAction = CanvasControlAction(rawValue: defaults.string(forKey: Keys.optionScroll) ?? "")
+        optionScrollAction = CanvasControlAction(rawValue: preferences.string(.canvasOptionScroll))
             ?? Self.defaultOptionScroll
     }
 

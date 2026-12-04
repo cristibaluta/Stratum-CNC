@@ -7,6 +7,7 @@
 //
 
 import Foundation
+import RCPreferences
 
 /// The part of the canvas that isn't covered by panels, as the margins they leave (points).
 /// A fit centres the model in what remains.
@@ -26,11 +27,10 @@ enum CanvasInitialZoom: String, CaseIterable, Identifiable {
 
     var id: String { rawValue }
 
-    static let storageKey = "settings.cam.initialZoom"
     static let fallback = CanvasInitialZoom.fit
 
     static var current: CanvasInitialZoom {
-        UserDefaults.standard.string(forKey: storageKey).flatMap(CanvasInitialZoom.init(rawValue:)) ?? fallback
+        CanvasInitialZoom(rawValue: RCPreferences<CAMKey>().string(.initialZoom)) ?? fallback
     }
 
     var title: String {

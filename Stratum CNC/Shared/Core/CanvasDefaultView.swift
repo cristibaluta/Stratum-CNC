@@ -7,6 +7,7 @@
 //
 
 import Foundation
+import RCPreferences
 
 enum CanvasDefaultView: String, CaseIterable, Identifiable {
 
@@ -19,13 +20,11 @@ enum CanvasDefaultView: String, CaseIterable, Identifiable {
 
     var id: String { rawValue }
 
-    static let storageKey = "settings.cam.defaultView"
-
     /// What the canvas opened with before this was a setting.
     static let fallback = CanvasDefaultView.frontLeft
 
     static var current: CanvasDefaultView {
-        UserDefaults.standard.string(forKey: storageKey).flatMap(CanvasDefaultView.init(rawValue:)) ?? fallback
+        CanvasDefaultView(rawValue: RCPreferences<CAMKey>().string(.defaultView)) ?? fallback
     }
 
     var title: String {

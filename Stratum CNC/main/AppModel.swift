@@ -36,14 +36,10 @@ class AppModel: ObservableObject {
 
     // MARK: - Recent tools
 
-    private static let recentToolIDsKey = "app.recentToolIDs"
     private static let recentToolsLimit = 8
 
-    /// Ids of the last tools used, the newest addition first. Persisted in UserDefaults.
-    @Published private(set) var recentToolIDs: [UUID] = {
-        let strings = UserDefaults.standard.stringArray(forKey: AppModel.recentToolIDsKey) ?? []
-        return strings.compactMap(UUID.init(uuidString:))
-    }()
+    /// Ids of the last tools used, the newest addition first. Persisted by `CAMPreferences`.
+    @Published private(set) var recentToolIDs: [UUID] = CAMPreferences.shared.recentToolIDs
 
     /// The recent tools resolved against the library, the newest addition first.
     /// Ids of tools that were deleted from the library are skipped.
@@ -59,7 +55,7 @@ class AppModel: ObservableObject {
             return
         }
         recentToolIDs = Array(([tool.id] + recentToolIDs).prefix(Self.recentToolsLimit))
-        UserDefaults.standard.set(recentToolIDs.map(\.uuidString), forKey: Self.recentToolIDsKey)
+        CAMPreferences.shared.recentToolIDs = recentToolIDs
     }
 
     // MARK: - App-wide appearance
@@ -69,9 +65,9 @@ class AppModel: ObservableObject {
     /// CAM, Controller — follows the same explicit choice instead of each
     /// screen deciding its own appearance. Persisted, like the other
     /// standing preferences in this app.
-    @Published var isDarkMode: Bool = UserDefaults.standard.bool(forKey: "app.isDarkMode") {
+    @Published var isDarkMode: Bool = SettingsPreferences.shared.isDarkMode {
         didSet {
-            UserDefaults.standard.set(isDarkMode, forKey: "app.isDarkMode")
+            SettingsPreferences.shared.isDarkMode = isDarkMode
         }
     }
 

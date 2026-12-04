@@ -9,6 +9,7 @@ import Foundation
 import simd
 import StratumCAM
 import SwiftSTEP
+import RCPreferences
 
 @MainActor
 final class STEPDocumentScene: ObservableObject, Identifiable {
@@ -69,7 +70,7 @@ final class STEPDocumentScene: ObservableObject, Identifiable {
             guard showsProjection != oldValue else {
                 return
             }
-            defaults?.set(showsProjection, forKey: Self.showsProjectionKey)
+            preferences?.set(showsProjection, forKey: .stepShowsProjection)
             rebuildHighlight()
         }
     }
@@ -81,11 +82,9 @@ final class STEPDocumentScene: ObservableObject, Identifiable {
     /// Models with more triangles than this stay wireframe: lit faces need a CPU and a GPU copy
     /// of every triangle, unindexed, about 100 bytes each.
     static let defaultShadedTriangleCap = 500_000
-    private static let displayModeKey = "STEPDisplayMode"
-    private static let hiddenEdgeModeKey = "STEPHiddenEdgeMode"
-    private static let showsProjectionKey = "STEPShowsProjection"
     private let shadedTriangleCap: Int
-    private let defaults: UserDefaults?
+    /// Where the display options are remembered; nil keeps them to this scene.
+    private let preferences: RCPreferences<CAMKey>?
 
     /// Edges behind a face: dotted (the default when the part has surfaces), not drawn, or drawn
     /// solid like a plain wireframe. Remembered across sessions, for models that have surfaces.
@@ -97,7 +96,7 @@ final class STEPDocumentScene: ObservableObject, Identifiable {
             guard hiddenEdgeMode != oldValue else {
                 return
             }
-            defaults?.set(hiddenEdgeMode.rawValue, forKey: Self.hiddenEdgeModeKey)
+            preferences?.set(hiddenEdgeMode.rawValue, forKey: .stepHiddenEdgeMode)
             rebuildObjects()
         }
     }
@@ -113,7 +112,7 @@ final class STEPDocumentScene: ObservableObject, Identifiable {
                 displayMode = .wireframe
                 return
             }
-            defaults?.set(displayMode.rawValue, forKey: Self.displayModeKey)
+            preferences?.set(displayMode.rawValue, forKey: .stepDisplayMode)
             // Edges are not drawn, so a plain selection has nothing to show. A toolpath being edited keeps its edges.
             if displayMode == .shaded, !isPicking {
                 setSelection([], notify: true)
@@ -148,13 +147,13 @@ final class STEPDocumentScene: ObservableObject, Identifiable {
     init(content: STEPViewerContent,
          positions: [STEP.BodyID: SIMD3<Float>] = [:],
          shadedTriangleCap: Int = STEPDocumentScene.defaultShadedTriangleCap,
-         defaults: UserDefaults? = .standard) {
+         preferences: RCPreferences<CAMKey>? = RCPreferences<CAMKey>()) {
 
         id = content.importID
         self.content = content
         self.positions = positions
         self.shadedTriangleCap = shadedTriangleCap
-        self.defaults = defaults
+        self.preferences = preferences
         // The saved display options; without any, shaded + edges with dotted hidden edges. A model
         // with no surfaces has nothing to shade or hide edges behind: wireframe, solid edges.
         let hasSurfaces = !content.surfaces.bodies.isEmpty
@@ -162,13 +161,13 @@ final class STEPDocumentScene: ObservableObject, Identifiable {
         var mode: STEPDisplayMode = .wireframe
 
         if hasSurfaces {
-            hidden = defaults?.string(forKey: Self.hiddenEdgeModeKey).flatMap(STEPHiddenEdgeMode.init(rawValue:)) ?? .dotted
+            hidden = preferences.flatMap { STEPHiddenEdgeMode(rawValue: $0.string(.stepHiddenEdgeMode)) } ?? .dotted
             if content.surfaces.triangleCount <= shadedTriangleCap {
-                mode = defaults?.string(forKey: Self.displayModeKey).flatMap(STEPDisplayMode.init(rawValue:)) ?? .shadedEdges
+                mode = preferences.flatMap { STEPDisplayMode(rawValue: $0.string(.stepDisplayMode)) } ?? .shadedEdges
             }
         }
-        if let stored = defaults?.object(forKey: Self.showsProjectionKey) as? Bool {
-            showsProjection = stored
+        if let preferences {
+            showsProjection = preferences.bool(.stepShowsProjection)
         }
         hiddenEdgeMode = hidden
         displayMode = mode

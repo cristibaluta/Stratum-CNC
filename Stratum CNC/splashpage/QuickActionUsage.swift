@@ -11,6 +11,7 @@
 //
 
 import SwiftUI
+import RCPreferences
 
 /// Every tile that takes part in the usage ranking.
 enum QuickActionID: String, CaseIterable {
@@ -36,8 +37,7 @@ final class QuickActionUsage: ObservableObject {
     /// Relative usage below this stays completely untinted.
     private let noTintBelow: Double = 0.08
 
-    private let defaultsKey = "quickActionUsage.v1"
-    private let defaults: UserDefaults
+    private let preferences: RCPreferences<SettingsKey>
 
     private struct Entry {
         var score: Double
@@ -46,8 +46,8 @@ final class QuickActionUsage: ObservableObject {
 
     private var entries: [String: Entry] = [:]
 
-    init(defaults: UserDefaults = .standard) {
-        self.defaults = defaults
+    init(preferences: RCPreferences<SettingsKey> = RCPreferences<SettingsKey>()) {
+        self.preferences = preferences
         load()
     }
 
@@ -65,7 +65,7 @@ final class QuickActionUsage: ObservableObject {
     /// Forgets all recorded clicks, so every tile goes back to untinted.
     func reset() {
         entries.removeAll()
-        defaults.removeObject(forKey: defaultsKey)
+        preferences.reset(.quickActionUsage)
         objectWillChange.send()
     }
 
@@ -100,7 +100,7 @@ final class QuickActionUsage: ObservableObject {
     }
 
     private func load() {
-        guard let stored = defaults.dictionary(forKey: defaultsKey) as? [String: [String: Double]] else {
+        guard let stored = preferences.decoded([String: [String: Double]].self, forKey: .quickActionUsage) else {
             return
         }
         for (key, value) in stored {
@@ -115,6 +115,6 @@ final class QuickActionUsage: ObservableObject {
         let stored = entries.mapValues {
             ["score": $0.score, "updated": $0.updated.timeIntervalSince1970]
         }
-        defaults.set(stored, forKey: defaultsKey)
+        preferences.setEncoded(stored, forKey: .quickActionUsage)
     }
 }

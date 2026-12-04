@@ -35,10 +35,19 @@ struct GCodeViewer: View {
     var onStop: (() -> Void)? = nil
 
     /// Height of the toolpaths / macros list above the divider; the table takes the rest.
-    @AppStorage("controller.gcodeListHeight") private var listHeight = Self.defaultListHeight
+    @ObservedObject private var preferences = ControllerPreferences.shared
+    private var listHeight: Double {
+        get {
+            preferences.gcodeListHeight
+        }
+        nonmutating set {
+            preferences.gcodeListHeight = newValue
+        }
+    }
     @State private var listHeightAtDragStart: Double?
     @State private var isHoveringDivider = false
 
+    /// Same as the default of `ControllerKey.gcodeListHeight`.
     private static let defaultListHeight = 200.0
     private static let listHeightRange = 80.0...600.0
 

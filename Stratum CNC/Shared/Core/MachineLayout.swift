@@ -21,6 +21,7 @@
 
 import Foundation
 import simd
+import RCPreferences
 
 /// Which of the machine's two anchors the work is clamped against.
 enum AnchorChoice: Int, Codable, CaseIterable, Identifiable {
@@ -88,19 +89,11 @@ struct MachineLayout: Codable, Equatable {
 
     // MARK: Persistence
 
-    private static let defaultsKey = "MachineLayout"
-
     static func load() -> MachineLayout {
-        guard let data = UserDefaults.standard.data(forKey: defaultsKey),
-              let layout = try? JSONDecoder().decode(MachineLayout.self, from: data) else {
-            return MachineLayout()
-        }
-        return layout
+        RCPreferences<ControllerKey>().decoded(MachineLayout.self, forKey: .machineLayout) ?? MachineLayout()
     }
 
     func save() {
-        if let data = try? JSONEncoder().encode(self) {
-            UserDefaults.standard.set(data, forKey: Self.defaultsKey)
-        }
+        RCPreferences<ControllerKey>().setEncoded(self, forKey: .machineLayout)
     }
 }

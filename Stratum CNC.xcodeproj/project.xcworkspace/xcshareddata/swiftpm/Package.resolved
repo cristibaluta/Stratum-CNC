@@ -46,6 +46,15 @@
       }
     },
     {
+      "identity" : "rcpreferences",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/cristibaluta/RCPreferences",
+      "state" : {
+        "branch" : "master",
+        "revision" : "369cde53cbc4d44fd9f4ae74c67c18ec23176657"
+      }
+    },
+    {
       "identity" : "swiftdxf",
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/SecondMouseAU/SwiftDXF.git",

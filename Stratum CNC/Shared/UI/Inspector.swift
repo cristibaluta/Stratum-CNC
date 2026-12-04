@@ -94,7 +94,7 @@ struct InspectorSection<Content: View, Compact: View>: View {
     let content: Content
     let compact: Compact?
 
-    @AppStorage private var isCollapsed: Bool
+    @StoredFlag private var isCollapsed: Bool
     @Environment(\.forcesInspectorSectionsOpen) private var forcesOpen
 
     init(title: String? = nil,
@@ -107,7 +107,7 @@ struct InspectorSection<Content: View, Compact: View>: View {
         self.collapsible = collapsible && title != nil
         self.content = content()
         self.compact = compact()
-        _isCollapsed = AppStorage(wrappedValue: false, "inspector.sectionCollapsed.\(title ?? "")")
+        _isCollapsed = StoredFlag(.sectionCollapsed(title ?? ""))
     }
 
     private var isOpen: Bool {
@@ -222,7 +222,7 @@ extension InspectorSection where Compact == EmptyView {
         self.collapsible = collapsible && title != nil
         self.content = content()
         self.compact = nil
-        _isCollapsed = AppStorage(wrappedValue: false, "inspector.sectionCollapsed.\(title ?? "")")
+        _isCollapsed = StoredFlag(.sectionCollapsed(title ?? ""))
     }
 }
 
@@ -320,21 +320,12 @@ struct InspectorMenuLabel<Content: View>: View {
 
 // MARK: - Number fields
 
-/// Where a number field remembers whether it takes only the decimals. One setting per field
-/// name, so a field's compact form (which has no checkbox) follows what its full form was
-/// last set to.
-enum InspectorDecimalEntry {
-    static func key(for name: String) -> String {
-        "inspector.decimalEntry.\(name)"
-    }
-}
-
 /// The text of a number field. Normally a plain number; with `decimalKey` set and the
 /// "decimals only" setting on, a value below 1 shows a fixed "0." and the user types just
 /// the digits after it ("3" for 0.3). A value of 1 or more stays a plain number to edit.
 struct InspectorValueTextField: View {
     @Binding var value: Double
-    @AppStorage private var decimalsOnly: Bool
+    @StoredFlag private var decimalsOnly: Bool
     private let canUseDecimalsOnly: Bool
     /// What is typed after the "0.", kept as text so "05" and "30" survive being typed.
     @State private var digits: String
@@ -344,7 +335,7 @@ struct InspectorValueTextField: View {
     init(value: Binding<Double>, decimalKey: String?) {
         self._value = value
         self.canUseDecimalsOnly = decimalKey != nil
-        _decimalsOnly = AppStorage(wrappedValue: false, InspectorDecimalEntry.key(for: decimalKey ?? ""))
+        _decimalsOnly = StoredFlag(.decimalEntry(decimalKey ?? ""))
         _digits = State(initialValue: Self.digits(of: value.wrappedValue))
     }
 
@@ -474,7 +465,7 @@ struct InspectorNumberField<Accessory: View>: View {
     /// Opt-in: a field that can be typed as just its decimals shows the checkbox for it at the
     /// right end of the field. Off for every other field.
     private let offersDecimalsOnly: Bool
-    @AppStorage private var decimalsOnly: Bool
+    @StoredFlag private var decimalsOnly: Bool
 
     init(title: String,
          value: Binding<Double>,
@@ -492,7 +483,7 @@ struct InspectorNumberField<Accessory: View>: View {
         self.secondarySuffix = secondarySuffix
         self.accessory = accessory()
         self.offersDecimalsOnly = offersDecimalsOnly
-        _decimalsOnly = AppStorage(wrappedValue: false, InspectorDecimalEntry.key(for: title))
+        _decimalsOnly = StoredFlag(.decimalEntry(title))
     }
 
     /// The first value with its prefix, suffix and decimals checkbox.

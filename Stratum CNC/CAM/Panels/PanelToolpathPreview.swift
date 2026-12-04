@@ -33,7 +33,7 @@ struct PanelToolpathPreview: View {
 
     /// The panel is one line (the title) when collapsed. Remembered, under the key the section had
     /// when the preview was part of the settings.
-    @AppStorage("inspector.sectionCollapsed.Preview") private var isCollapsed = false
+    @StoredFlag(.sectionCollapsed("Preview")) private var isCollapsed: Bool
 
     var body: some View {
         // Laid out like the Objects and Toolpaths panels: title line, divider, content, 12 around.

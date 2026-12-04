@@ -14,8 +14,8 @@ import StratumLink
 /// The app-side model of the controller screen. Connecting, uploading and
 /// spotting alarms and tool changes live in `SL.Session`; the job policy
 /// (origin/leveling/play sequencing, pause/suspend/resume/stop) lives in
-/// `JobCoordinator`. This class only adds what belongs to the app: UserDefaults
-/// persistence, the canvas offset, the alert presentation, the MDI box and
+/// `JobCoordinator`. This class only adds what belongs to the app: preference
+/// persistence (`ControllerPreferences`), the canvas offset, the alert presentation, the MDI box and
 /// its history, jogging, and panel state.
 @MainActor
 class ControllerModel: ObservableObject {
@@ -82,29 +82,29 @@ class ControllerModel: ObservableObject {
 
     /// When on, "Send to Machine" probes a `G32` grid over the program's
     /// cutting area before `play`. Persisted: a workflow choice.
-    @Published var levelBeforeRun: Bool = UserDefaults.standard.bool(forKey: "levelBeforeRun") {
+    @Published var levelBeforeRun: Bool = ControllerPreferences.shared.levelBeforeRun {
         didSet {
-            UserDefaults.standard.set(levelBeforeRun, forKey: "levelBeforeRun")
+            ControllerPreferences.shared.levelBeforeRun = levelBeforeRun
         }
     }
     /// Probe points per axis (`G32` I and J).
-    @Published var levelGridPoints: Int = UserDefaults.standard.object(forKey: "levelGridPoints") as? Int ?? 5 {
+    @Published var levelGridPoints: Int = ControllerPreferences.shared.levelGridPoints {
         didSet {
-            UserDefaults.standard.set(levelGridPoints, forKey: "levelGridPoints")
+            ControllerPreferences.shared.levelGridPoints = levelGridPoints
         }
     }
     /// Extra area probed around the program's cutting bounds, in mm.
-    @Published var levelMargin: Double = UserDefaults.standard.object(forKey: "levelMargin") as? Double ?? 3 {
+    @Published var levelMargin: Double = ControllerPreferences.shared.levelMargin {
         didSet {
-            UserDefaults.standard.set(levelMargin, forKey: "levelMargin")
+            ControllerPreferences.shared.levelMargin = levelMargin
         }
     }
 
     /// When on, the pre-run macro also probes Z and zeroes the work Z
     /// coordinate before `play`. Persisted like `levelBeforeRun`.
-    @Published var autoZBeforeRun: Bool = UserDefaults.standard.bool(forKey: "autoZBeforeRun") {
+    @Published var autoZBeforeRun: Bool = ControllerPreferences.shared.autoZBeforeRun {
         didSet {
-            UserDefaults.standard.set(autoZBeforeRun, forKey: "autoZBeforeRun")
+            ControllerPreferences.shared.autoZBeforeRun = autoZBeforeRun
         }
     }
 

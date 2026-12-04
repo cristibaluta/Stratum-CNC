@@ -8,6 +8,7 @@
 //
 
 import Foundation
+import RCPreferences
 
 struct ProbingSettings: Codable, Equatable {
 
@@ -133,21 +134,11 @@ struct ProbingSettings: Codable, Equatable {
 
     // MARK: Persistence
 
-    static let defaultsKey = "probeSettings"
-
-    static func load(from defaults: UserDefaults = .standard) -> ProbingSettings {
-        guard let data = defaults.data(forKey: defaultsKey),
-              let settings = try? JSONDecoder().decode(ProbingSettings.self, from: data)
-        else {
-            return ProbingSettings()
-        }
-        return settings
+    static func load() -> ProbingSettings {
+        RCPreferences<ControllerKey>().decoded(ProbingSettings.self, forKey: .probeSettings) ?? ProbingSettings()
     }
 
-    func save(to defaults: UserDefaults = .standard) {
-        guard let data = try? JSONEncoder().encode(self) else {
-            return
-        }
-        defaults.set(data, forKey: Self.defaultsKey)
+    func save() {
+        RCPreferences<ControllerKey>().setEncoded(self, forKey: .probeSettings)
     }
 }

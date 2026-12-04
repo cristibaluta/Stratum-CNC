@@ -52,15 +52,13 @@ final class JobCoordinator: ObservableObject {
         session.jobRunner
     }
 
-    private static let lastPathKey = "lastUploadedRemotePath"
-
     /// SD-card path of the most recently completed upload. `goto <line>` acts
     /// on the file the firmware has loaded, so a resume-from-line is only
     /// offered while this is known. Persisted so it survives an app restart
     /// while a job sits suspended on the machine.
     @Published private(set) var lastUploadedRemotePath: String? {
         didSet {
-            UserDefaults.standard.set(lastUploadedRemotePath, forKey: Self.lastPathKey)
+            ControllerPreferences.shared.lastUploadedRemotePath = lastUploadedRemotePath
         }
     }
 
@@ -80,11 +78,6 @@ final class JobCoordinator: ObservableObject {
     @Published private(set) var isSuspending = false
     private var suspendTask: Task<Void, Never>?
     private static let suspendTimeout: TimeInterval = 60
-
-    /// UserDefaults key (`Bool`, off by default): after a suspend, also move to
-    /// the machine's clearance position (`G28`). Read when the suspend finishes,
-    /// so the Settings window can flip it without a reference to this object.
-    static let parkAfterSuspendKey = "job.parkAfterSuspend"
 
     /// True while the pre-run steps (origin, probe, leveling, waiting for the
     /// machine to be idle) are in progress, before `play` has been sent.
@@ -132,7 +125,7 @@ final class JobCoordinator: ObservableObject {
     init(session: SL.Session, store: JobProgressStore = JobProgressStore()) {
         self.session = session
         self.store = store
-        lastUploadedRemotePath = UserDefaults.standard.string(forKey: Self.lastPathKey)
+        lastUploadedRemotePath = ControllerPreferences.shared.lastUploadedRemotePath
 
         // A run that was only requested never reached the machine's player.
         if let saved = store.load(), saved.phase != .starting {
@@ -584,7 +577,9 @@ final class JobCoordinator: ObservableObject {
             persist(record)
         }
 
-        if UserDefaults.standard.bool(forKey: Self.parkAfterSuspendKey) {
+        // `ControllerPreferences.parkAfterSuspend` (off by default) is read when the suspend
+        // finishes, so the Settings window can flip it without a reference to this object.
+        if ControllerPreferences.shared.parkAfterSuspend {
             connection.appendLog("Job suspended at line \(progress?.lastLine ?? 0). Moving to the clearance position.")
             session.sendRawCommand(CNC.clearancePosition.command)
         } else {
