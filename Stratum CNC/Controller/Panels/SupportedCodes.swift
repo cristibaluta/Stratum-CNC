@@ -17,7 +17,6 @@ struct SupportedCode: Identifiable {
 }
 
 enum PaletteTab: String, CaseIterable, Identifiable {
-    case commands = "Commands"
     case gCodes = "G Codes"
     case mCodes = "M Codes"
     case console = "Console"
@@ -26,7 +25,6 @@ enum PaletteTab: String, CaseIterable, Identifiable {
 
     var codes: [SupportedCode] {
         switch self {
-            case .commands: return []
             case .gCodes: return SupportedCodes.gCodes
             case .mCodes: return SupportedCodes.mCodes
             case .console: return SupportedCodes.consoleCommands

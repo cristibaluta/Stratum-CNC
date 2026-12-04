@@ -11,7 +11,7 @@ import StratumLink
 struct PaletteCommandView: View {
 
     @ObservedObject var model: ControllerModel
-    @State private var tab: PaletteTab = .commands
+    @State private var tab: PaletteTab = .gCodes
 
     var body: some View {
         ZStack {
@@ -54,53 +54,37 @@ struct PaletteCommandView: View {
 
                 ScrollView {
                     VStack(alignment: .leading, spacing: 4) {
-                        if tab != .commands {
-                            codeRows(for: tab)
-                        } else {
-                        paletteSection(title: "Favorites", commands: model.favoriteCommands)
+                        if tab == .console {
+                            // Machine controls: these send right away, no need to review them first.
+                            paletteSection(
+                                title: "Machine",
+                                commands: [
+                                    PaletteCommand(title: "Home", rawCommand: model.homeCommand),
+                                    PaletteCommand(title: "Unlock", rawCommand: model.unlockCommand),
+                                    PaletteCommand(title: "Get status", rawCommand: model.statusCommand),
+                                    PaletteCommand(title: "Feed hold", rawCommand: model.feedHoldCommand),
+                                    PaletteCommand(title: "Resume", rawCommand: model.resumeCommand),
+                                    PaletteCommand(title: "Soft reset", rawCommand: model.softResetCommand),
+                                    PaletteCommand(title: "Set X zero", rawCommand: model.zeroCommand(x: true)),
+                                    PaletteCommand(title: "Set Y zero", rawCommand: model.zeroCommand(y: true)),
+                                    PaletteCommand(title: "Set Z zero", rawCommand: model.zeroCommand(z: true)),
+                                    PaletteCommand(title: "Set XYZ zero", rawCommand: model.zeroCommand(x: true, y: true, z: true))
+                                ]
+                            )
 
-                        paletteSection(
-                            title: "Machine",
-                            commands: [
-                                PaletteCommand(title: "Home", rawCommand: model.homeCommand),
-                                PaletteCommand(title: "Unlock", rawCommand: model.unlockCommand),
-                                PaletteCommand(title: "Get status", rawCommand: model.statusCommand),
-                                PaletteCommand(title: "Feed hold", rawCommand: model.feedHoldCommand),
-                                PaletteCommand(title: "Resume", rawCommand: model.resumeCommand),
-                                PaletteCommand(title: "Soft reset", rawCommand: model.softResetCommand),
-                                PaletteCommand(title: "Turn light on", command: CNC.lightOn),
-                                PaletteCommand(title: "Turn light off",command: CNC.lightOff)
-                            ]
-                        )
+                            paletteSection(title: "Recent", commands:
+                                            model.commandHistory
+                                .reversed()
+                                .prefix(10)
+                                .map {
+                                    PaletteCommand(title: $0, rawCommand: $0)
+                                }
+                            )
 
-                        paletteSection(title: "Spindle",
-                                       commands: [
-                                        PaletteCommand(title: "Spindle stop", command: CNC.spindleOff),
-                                        PaletteCommand(title: "Spindle on", command: CNC.spindleOn.with(rpm: Int(model.spindleRPM) ?? 12000))
-                                        // Note: firmware only implements M3/M5 — no
-                                        // M4/CCW support exists to offer here.
-                                       ]
-                        )
-
-                        paletteSection(
-                            title: "Coordinates",
-                            commands: [
-                                PaletteCommand(title: "Set X zero", rawCommand: model.zeroCommand(x: true)),
-                                PaletteCommand(title: "Set Y zero", rawCommand: model.zeroCommand(y: true)),
-                                PaletteCommand(title: "Set Z zero", rawCommand: model.zeroCommand(z: true)),
-                                PaletteCommand(title: "Set XYZ zero", rawCommand: model.zeroCommand(x: true, y: true, z: true))
-                            ]
-                        )
-
-                        paletteSection(title: "Recent", commands:
-                                        model.commandHistory
-                            .reversed()
-                            .prefix(10)
-                            .map {
-                                PaletteCommand(title: $0, rawCommand: $0)
-                            }
-                        )
+                            sectionTitle("Console commands")
                         }
+
+                        codeRows(for: tab)
                     }
                     .padding(10)
                 }
@@ -147,6 +131,14 @@ struct PaletteCommandView: View {
         }
     }
 
+    private func sectionTitle(_ title: String) -> some View {
+        Text(title)
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            .padding(.horizontal, 6)
+            .padding(.top, 6)
+    }
+
     private func paletteSection<S: Sequence>(title: String,
                                              commands: S) -> some View where S.Element == PaletteCommand {
         let commands = Array(commands)
@@ -156,11 +148,7 @@ struct PaletteCommandView: View {
 
         return AnyView(
             VStack(alignment: .leading, spacing: 2) {
-                Text(title)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .padding(.horizontal, 6)
-                    .padding(.top, 6)
+                sectionTitle(title)
 
                 ForEach(commands) { item in
                     Button {
