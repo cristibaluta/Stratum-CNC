@@ -5,8 +5,9 @@
 //  Created by Cristian Baluta on 25.10.2026.
 //
 //  Popover behind the gear on the objects list's Anchor row: pick which
-//  anchor the work is clamped against, and see/adjust where each one is in
-//  machine coordinates. See `MachineLayout`.
+//  anchor the work is clamped against, adjust where it is in machine
+//  coordinates (shown under the chosen one), and add or remove anchors.
+//  See `MachineLayout`.
 //
 
 import SwiftUI
@@ -21,49 +22,89 @@ struct AnchorSettingsView: View {
                 .font(.caption2.weight(.semibold))
                 .foregroundStyle(.secondary)
 
-            Picker("Anchor", selection: $scene.machineLayout.selected) {
-                ForEach(AnchorChoice.allCases) { choice in
-                    Text("\(choice.label) · \(choice.placement)").tag(choice)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 8) {
+                    ForEach($scene.machineLayout.anchors) { $anchor in
+                        anchorRow($anchor)
+                    }
                 }
             }
-            .stRadioGroupPickerStyle()
-            .labelsHidden()
+            .frame(maxHeight: 320)
 
             Divider()
 
-            Text("Position of the bracket's inside corner, in machine coordinates (mm)")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-
-            positionRow(for: .anchor1,
-                        x: $scene.machineLayout.anchor1.x,
-                        y: $scene.machineLayout.anchor1.y)
-            positionRow(for: .anchor2,
-                        x: $scene.machineLayout.anchor2.x,
-                        y: $scene.machineLayout.anchor2.y)
-
             HStack {
+                Button {
+                    scene.machineLayout.addAnchor()
+                } label: {
+                    Label("Add anchor", systemImage: "plus")
+                }
+                .controlSize(.small)
+
                 Spacer()
+
                 Button("Reset positions") {
                     scene.machineLayout.resetAnchors()
                 }
                 .controlSize(.small)
             }
         }
-        .frame(width: 280)
+        .frame(width: 300)
         .padding(12)
     }
 
-    private func positionRow(for choice: AnchorChoice, x: Binding<Float>, y: Binding<Float>) -> some View {
-        let isActive = scene.machineLayout.selected == choice
-        return HStack(spacing: 6) {
-            Text(choice.label)
-                .font(.caption.weight(isActive ? .semibold : .regular))
-                .frame(width: 56, alignment: .leading)
+    /// The radio row of one anchor. The chosen one shows its position underneath: machine
+    /// coordinates (mm) of a bracket's inside corner or of the vise's bottom-left corner.
+    private func anchorRow(_ anchor: Binding<Anchor>) -> some View {
+        let isSelected = scene.machineLayout.selectedID == anchor.wrappedValue.id
 
-            field("X", value: x)
-            field("Y", value: y)
+        return VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 6) {
+                Button {
+                    scene.machineLayout.selectedID = anchor.wrappedValue.id
+                } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: isSelected ? "largecircle.fill.circle" : "circle")
+                            .foregroundStyle(isSelected ? Color.accentColor : .secondary)
+
+                        Text("\(anchor.wrappedValue.name) · \(anchor.wrappedValue.detail)")
+                            .font(.callout)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+
+                if !anchor.wrappedValue.isBuiltIn {
+                    Button {
+                        scene.machineLayout.removeAnchor(id: anchor.wrappedValue.id)
+                    } label: {
+                        Image(systemName: "minus.circle")
+                    }
+                    .buttonStyle(.borderless)
+                    .help("Remove this anchor")
+                }
+            }
+
+            if isSelected {
+                VStack(alignment: .leading, spacing: 6) {
+                    if !anchor.wrappedValue.isBuiltIn {
+                        TextField("Name", text: anchor.name)
+                            .textFieldStyle(.roundedBorder)
+                            .controlSize(.small)
+                    }
+
+                    HStack(spacing: 8) {
+                        field("X", value: anchor.position.x)
+                        field("Y", value: anchor.position.y)
+                    }
+
+                    Text("mm, machine coordinates")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                }
+                .padding(.leading, 22)
+            }
         }
     }
 
@@ -77,7 +118,7 @@ struct AnchorSettingsView: View {
                 .controlSize(.small)
                 .font(.caption.monospacedDigit())
                 .multilineTextAlignment(.trailing)
-                .frame(width: 70)
+                .frame(width: 80)
         }
     }
 }
