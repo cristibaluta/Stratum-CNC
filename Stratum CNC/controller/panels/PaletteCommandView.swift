@@ -11,6 +11,7 @@ import StratumLink
 struct PaletteCommandView: View {
 
     @ObservedObject var model: ControllerModel
+    @State private var tab: PaletteTab = .commands
 
     var body: some View {
         ZStack {
@@ -39,10 +40,23 @@ struct PaletteCommandView: View {
                 }
                 .padding(12)
 
+                Picker("", selection: $tab) {
+                    ForEach(PaletteTab.allCases) { tab in
+                        Text(tab.rawValue).tag(tab)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .padding(.horizontal, 12)
+                .padding(.bottom, 10)
+
                 Divider()
 
                 ScrollView {
                     VStack(alignment: .leading, spacing: 4) {
+                        if tab != .commands {
+                            codeRows(for: tab)
+                        } else {
                         paletteSection(title: "Favorites", commands: model.favoriteCommands)
 
                         paletteSection(
@@ -86,6 +100,7 @@ struct PaletteCommandView: View {
                                 PaletteCommand(title: $0, rawCommand: $0)
                             }
                         )
+                        }
                     }
                     .padding(10)
                 }
@@ -94,6 +109,41 @@ struct PaletteCommandView: View {
             .background(Color.stWindowBackground)
             .clipShape(RoundedRectangle(cornerRadius: 10))
             .shadow(radius: 30)
+        }
+    }
+
+    /// Tapping a code puts its example in the MDI field instead of sending it, so the
+    /// parameters can be adjusted first (most of them move the machine or change its state).
+    private func codeRows(for tab: PaletteTab) -> some View {
+        ForEach(tab.codes) { item in
+            Button {
+                model.mdiInput = item.example
+                model.isShowingCommandPalette = false
+            } label: {
+                VStack(alignment: .leading, spacing: 3) {
+                    HStack {
+                        Text(item.code)
+                            .font(.system(.body, design: .monospaced).weight(.semibold))
+
+                        Spacer()
+
+                        Text(item.example)
+                            .font(.system(.caption, design: .monospaced))
+                            .foregroundStyle(.secondary)
+                    }
+
+                    Text(item.description)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .padding(7)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+
+            Divider()
         }
     }
 
