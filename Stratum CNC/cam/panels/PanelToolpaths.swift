@@ -16,6 +16,9 @@ struct SetupToolpaths: View {
     /// The toolpaths of this setup, in order
     let toolpaths: [ToolpathData]
     let selectedID: UUID?
+    /// The active setup shows its column labels and its rows at full strength; the others
+    /// are plain, grayed and tighter.
+    var isActive = true
 
     var onSelect: ((UUID) -> Void)?
     var onDelete: ((UUID) -> Void)?
@@ -34,8 +37,38 @@ struct SetupToolpaths: View {
                 .padding(.horizontal, 6)
                 .padding(.vertical, 2)
         } else {
-            rows(toolpaths)
+            VStack(alignment: .leading, spacing: 2) {
+                if isActive {
+                    columnHeader
+                }
+                rows(toolpaths)
+            }
+            // The same air above and below the rows. The active setup has the column labels
+            // on top, so it gets as much again below.
+            .padding(.top, 2)
+            .padding(.bottom, isActive ? Self.columnHeaderHeight + 4 : 2)
         }
+    }
+
+    /// The widths of the two value columns, shared by the header and the rows so the numbers line up.
+    private static let diameterWidth: CGFloat = 40
+    private static let depthWidth: CGFloat = 44
+    /// What the column labels take: their line and the gap under them.
+    private static let columnHeaderHeight: CGFloat = 11
+
+    /// Over the right-aligned values of the rows: the tool diameter and the final Z, both in mm.
+    private var columnHeader: some View {
+        HStack(spacing: 6) {
+            Spacer(minLength: 0)
+            Text("Ø mm")
+                .frame(width: Self.diameterWidth, alignment: .trailing)
+            Text("Z mm")
+                .frame(width: Self.depthWidth, alignment: .trailing)
+        }
+        .font(.system(size: 9))
+        .foregroundStyle(.tertiary)
+        .lineLimit(1)
+        .padding(.horizontal, 6)
     }
 
     // MARK: - Sending
@@ -120,29 +153,43 @@ struct SetupToolpaths: View {
             }
 
             OperationIcon(kind: toolpath.operation.kind, isRest: toolpath.operation.isRest, size: 12)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(isActive ? AnyShapeStyle(.secondary) : AnyShapeStyle(.tertiary))
                 .frame(width: 20)
 
             Text(toolpath.name)
                 .font(.system(size: 12))
+                .foregroundStyle(isActive ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary))
                 .lineLimit(1)
                 .truncationMode(.tail)
                 .frame(maxWidth: .infinity, alignment: .leading)
 
-            // The tool's diameter and where the toolpath ends, as one muted, right-aligned
-            // label: "Ø6 · Z−0.35". The name gives way when narrow.
-            Text("Ø\(Self.diameterText(of: toolpath)) · Z\(Self.endZText(of: toolpath))")
-                .foregroundStyle(.tertiary)
-                .monospacedDigit()
-                .lineLimit(1)
-                .fixedSize()
-                .help("Tool: \(toolpath.tool.name) · final Z \(Self.endZText(of: toolpath))")
+            // The tool's diameter and where the toolpath ends, in two muted, right-aligned
+            // columns under the header's "Ø mm" and "Z mm". The name gives way when narrow.
+            Group {
+                Text(Self.diameterText(of: toolpath))
+                    .frame(width: Self.diameterWidth, alignment: .trailing)
+                Text(Self.endZText(of: toolpath))
+                    .frame(width: Self.depthWidth, alignment: .trailing)
+            }
+            .foregroundStyle(.tertiary)
+            .monospacedDigit()
+            .lineLimit(1)
+            .help("Tool: \(toolpath.tool.name) · Ø\(Self.diameterText(of: toolpath)) · final Z \(Self.endZText(of: toolpath))")
         }
         .font(.system(size: 11))
         .lineLimit(1)
         // An unticked toolpath is left out of what gets sent
         .opacity(isSending && !isChecked ? 0.45 : 1)
         .inspectorListRow(isSelected: isSelected)
+        // A small accent bar on the left edge of the selected row
+        .overlay(alignment: .leading) {
+            if isSelected {
+                Capsule()
+                    .fill(Color.accentColor)
+                    .frame(width: 3, height: 14)
+                    .padding(.leading, 1)
+            }
+        }
         // The whole cell is the drag target and the select target. A tap and a drag on the
         // same view don't fight: the drag only starts after a few points of movement.
         .contentShape(Rectangle())
@@ -266,18 +313,29 @@ private struct PreviewInControllerButton: View {
     @ObservedObject var gCodeStore: GCodeStore
     let action: () -> Void
 
+    @State private var isHovered = false
+
     var body: some View {
         Button(action: action) {
             if gCodeStore.isGeneratingFromCAM {
                 ProgressView().controlSize(.small)
             } else {
-                Label("Send to controller", systemImage: "paperplane")
-                    .font(.system(size: 12))
+                Label {
+                    Text("Send to controller")
+                } icon: {
+                    Image(systemName: "paperplane")
+                        .foregroundStyle(Color.accentColor)
+                }
+                .font(.system(size: 12, weight: .medium))
             }
         }
-        // Borderless and muted: it is a footer action, not the focus of the panel
+        // Clearly an action, but not a push button: a soft accent wash behind the label
         .buttonStyle(.plain)
-        .foregroundStyle(.secondary)
+        .foregroundStyle(.primary)
+        .padding(.horizontal, 8)
+        .padding(.vertical, 5)
+        .background(Color.accentColor.opacity(isHovered ? 0.22 : 0.13), in: RoundedRectangle(cornerRadius: 6))
+        .onHover { isHovered = $0 }
         .contentShape(Rectangle())
         .disabled(gCodeStore.isGeneratingFromCAM)
         .help("Generate all toolpaths and open them in the Controller")

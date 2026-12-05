@@ -22,7 +22,7 @@ struct PanelSetups: View {
     let setups: [Setup]
     var activeSetupID: UUID?
     /// The setup whose details are open: the only row that is highlighted. The active setup is
-    /// marked by its dot, whatever else is selected (a toolpath, an object).
+    /// marked by its "Active" tag, whatever else is selected (a toolpath, an object).
     var editingSetupID: UUID?
     /// How many toolpaths each setup contains, by setup id
     var toolpathCounts: [UUID: Int] = [:]
@@ -246,6 +246,7 @@ struct PanelSetups: View {
                 SetupToolpaths(projectModel: projectModel,
                                toolpaths: toolpaths(of: setup),
                                selectedID: selectedToolpathID,
+                               isActive: setup.id == activeSetupID,
                                onSelect: onSelectToolpath,
                                onDelete: onDeleteToolpath,
                                onDuplicate: onDuplicateToolpath,
@@ -283,8 +284,10 @@ struct PanelSetups: View {
                 onSelectSetup?(setup.id)
             } label: {
                 HStack(spacing: 6) {
+                    // Only the active setup reads as such; the others recede
                     Text(setup.name)
-                        .font(.system(size: 12))
+                        .font(.system(size: 12, weight: setup.id == activeSetupID ? .medium : .regular))
+                        .foregroundStyle(setup.id == activeSetupID ? .primary : .secondary)
                         .lineLimit(1)
                         .truncationMode(.middle)
                     if let count = toolpathCounts[setup.id], count > 0 {
@@ -295,13 +298,17 @@ struct PanelSetups: View {
                             .fixedSize()
                             .help(count == 1 ? "1 toolpath" : "\(count) toolpaths")
                     }
-                    // The setup that new toolpaths go to: a dot, as the selected row is already highlighted.
+                    // The setup that new toolpaths go to: a tag, as the selected row is already highlighted.
                     // It stays when an object is selected instead, and only the highlight goes.
                     if setup.id == activeSetupID {
-                        Circle()
-                            .fill(Color.accentColor)
-                            .frame(width: 8, height: 8)
-                            .help("Active setup")
+                        Text("Active")
+                            .font(.system(size: 9, weight: .medium))
+                            .foregroundStyle(Color.accentColor)
+                            .padding(.horizontal, 5)
+                            .padding(.vertical, 1)
+                            .background(Color.accentColor.opacity(0.18), in: RoundedRectangle(cornerRadius: 4))
+                            .fixedSize()
+                            .help("Active setup: new toolpaths go here")
                     }
                     Spacer(minLength: 4)
                 }
