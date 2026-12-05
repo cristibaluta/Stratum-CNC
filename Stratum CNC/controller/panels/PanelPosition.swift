@@ -10,11 +10,12 @@ import StratumLink
 
 /// Everything about *where things are*, in one panel, top to bottom:
 ///
-///     [Home] [Unlock when in alarm]                  [refresh]
-///              X      Y      Z      A
-///     MACHINE  …      …      …      …     the fixed frame, zero at the home switches
-///     WORK     …      …      …      …     what the G-code is written in — the row you read while jogging
-///     JOB      …      …                   the job offset: where the job's origin sits (mm), read-only
+///     X      Y      Z      A  [refresh]
+///     MCS                                 the fixed frame, zero at the home switches
+///     …      …      …      …
+///     WCS                                 what the G-code is written in — the line you read while jogging
+///     …      …      …      …
+///     JOB OFFSET  X …  Y …                the job offset: where the job's origin sits (mm), read-only
 ///     ───────
 ///     ZERO     X Y Z                XYZ   set the work origin here
 ///     PROBE    Probe…                     opens the probe dialog
@@ -44,38 +45,20 @@ struct PanelPosition: View {
     var body: some View {
         GroupBox {
             VStack(alignment: .leading, spacing: 12) {
-                Button {
-                    model.connection.requestStatus()
-                } label: {
-                    Image(systemName: "arrow.clockwise")
-                }
-                .help("Ask the machine for its current position and status")
-                .padding(.bottom, -16)
-
-                Grid(alignment: .trailing, horizontalSpacing: 24, verticalSpacing: 8) {
-                    GridRow {
-                        Color.clear
-                            .frame(width: 1, height: 1)
-                            .gridColumnAlignment(.leading)
-                        ForEach(["X", "Y", "Z", "A"], id: \.self) { axis in
-                            Text(axis)
-                                .font(.caption2.weight(.semibold))
-                                .foregroundStyle(.tertiary)
-                        }
-                    }
+                VStack(alignment: .leading, spacing: 8) {
+                    axisHeader
 
                     if let status = connection.status {
-                        positionRow(title: "MCS",
-                                    values: [status.machinePosition.x, status.machinePosition.y, status.machinePosition.z, 0],
-                                    prominent: false)
-                        positionRow(title: "WCS",
-                                    values: [status.workPosition.x, status.workPosition.y, status.workPosition.z, 0],
-                                    prominent: true)
+                        positionBlock(title: "MCS",
+                                      values: [status.machinePosition.x, status.machinePosition.y, status.machinePosition.z, 0],
+                                      prominent: false)
+                        positionBlock(title: "WCS",
+                                      values: [status.workPosition.x, status.workPosition.y, status.workPosition.z, 0],
+                                      prominent: true)
                     } else {
-                        positionRow(title: "MCS", values: [0, 0, 0, 0], prominent: false)
-                        positionRow(title: "WCS", values: [0, 0, 0, 0], prominent: true)
+                        positionBlock(title: "MCS", values: [0, 0, 0, 0], prominent: false)
+                        positionBlock(title: "WCS", values: [0, 0, 0, 0], prominent: true)
                     }
-
                 }
 
                 Divider()
@@ -91,18 +74,47 @@ struct PanelPosition: View {
 
     // MARK: - Rows
 
-    private func positionRow(title: String, values: [Double], prominent: Bool) -> some View {
-        GridRow {
+    /// X Y Z A over the four value columns, with the small refresh button at the end of the row.
+    private var axisHeader: some View {
+        HStack(spacing: columnSpacing) {
+            ForEach(["X", "Y", "Z", "A"], id: \.self) { axis in
+                Text(axis)
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(.tertiary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+        .overlay(alignment: .trailing) {
+            Button {
+                model.connection.requestStatus()
+            } label: {
+                Image(systemName: "arrow.clockwise")
+                    .font(.system(size: 9, weight: .semibold))
+            }
+            .buttonStyle(.borderless)
+            .controlSize(.mini)
+            .help("Ask the machine for its current position and status")
+        }
+    }
+
+    private let columnSpacing: CGFloat = 4
+
+    /// A title line, and under it the four values across the whole width of the panel.
+    private func positionBlock(title: String, values: [Double], prominent: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
             rowTitle(title)
 
-            ForEach(Array(values.enumerated()), id: \.offset) { index, value in
-                Text(value.fixed(3))
-                    .font(.system(size: prominent ? 12 : 10.5,
-                                  weight: prominent ? .medium : .regular,
-                                  design: .monospaced))
-                    .foregroundStyle(prominent && index < 3 ? Color.primary : Color.secondary)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
+            HStack(spacing: columnSpacing) {
+                ForEach(Array(values.enumerated()), id: \.offset) { index, value in
+                    Text(value.fixed(3))
+                        .font(.system(size: prominent ? 15 : 12,
+                                      weight: prominent ? .medium : .regular,
+                                      design: .monospaced))
+                        .foregroundStyle(prominent && index < 3 ? Color.primary : Color.secondary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.5)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
             }
         }
     }
