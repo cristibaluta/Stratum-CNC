@@ -44,21 +44,24 @@ struct PanelJog: View {
         GroupBox {
             VStack(spacing: 8) {
                 HStack(spacing: 8) {
-                    VStack(alignment: .leading, spacing: 8) {
-                        homingAction
-                        joystickView
-                    }
+                    joystickView
                     Divider()
-                        .frame(height: 142)
-                    VStack(spacing: 16) {
-                        aAxisView
-                        Divider()
-                        zAxisView
-                    }
+                        .frame(height: 108)
+                        .padding(.leading, 8)
+                    zAxisView
+                    aAxisView
                 }
                 Divider()
                 HStack(spacing: 8) {
-                    modePicker
+                    VStack(alignment: .leading) {
+                        modePicker
+                        switch jogMode {
+                            case .step: stepPicker
+                            case .hold: speedPicker
+                        }
+                    }
+                    Spacer()
+                    homingAction
                 }
 
                 if let j = joystick.controllers.first {
@@ -105,12 +108,12 @@ struct PanelJog: View {
                     continue
                 }
                 switch jogMode {
-                case .hold:
-                    onHold?(direction, event.isPressed)
-                case .step:
-                    if event.isPressed {
-                        step(direction)
-                    }
+                    case .hold:
+                        onHold?(direction, event.isPressed)
+                    case .step:
+                        if event.isPressed {
+                            step(direction)
+                        }
                 }
             }
         }
@@ -148,14 +151,9 @@ struct PanelJog: View {
         }
         .pickerStyle(.segmented)
         .labelsHidden()
+        .controlSize(.mini)
+        .fixedSize()
         .help("Step: one move per click. Hold: keeps moving while the button is held.")
-
-        switch jogMode {
-            case .step:
-                stepPicker
-            case .hold:
-                speedPicker
-        }
     }
 
     private var speedPicker: some View {
@@ -166,23 +164,27 @@ struct PanelJog: View {
         }
         .pickerStyle(.segmented)
         .labelsHidden()
+        .controlSize(.mini)
+        .fixedSize()
         .help("250 / 750 / 1500 mm/min")
     }
 
     private var stepPicker: some View {
-            Picker("Step", selection: $selectedJogStep) {
-                Text("0.01").tag(0.01)
-                Text("0.1").tag(0.1)
-                Text("1").tag(1.0)
-                Text("10").tag(10.0)
-                if ![0.01, 0.1, 1.0, 10.0, 100.0].contains(selectedJogStep) {
-                    Text("\(selectedJogStep, specifier: "%g") mm")
-                        .tag(selectedJogStep)
-                }
+        Picker("Step", selection: $selectedJogStep) {
+            Text("0.01").tag(0.01)
+            Text("0.1").tag(0.1)
+            Text("1").tag(1.0)
+            Text("10").tag(10.0)
+            if ![0.01, 0.1, 1.0, 10.0, 100.0].contains(selectedJogStep) {
+                Text("\(selectedJogStep, specifier: "%g") mm")
+                    .tag(selectedJogStep)
             }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .font(.caption)
+        }
+        .pickerStyle(.segmented)
+        .labelsHidden()
+        .controlSize(.mini)
+        .fixedSize()
+        .font(.caption)
     }
 
     private var joystickView: some View {
@@ -232,12 +234,12 @@ struct PanelJog: View {
     }
 
     private var aAxisView: some View {
-        HStack(spacing: 0) {
-            jogButton("arrow.trianglehead.clockwise.rotate.90", help: "A+", w: 16, h: 24, direction: .aPlus, isHighlighted: $aRightHighlighted)
+        VStack {
+            jogButton("arrow.trianglehead.clockwise.rotate.90", help: "A+", w: 40, direction: .aPlus, isHighlighted: $aRightHighlighted)
             Text("A")
                 .font(.caption)
                 .frame(maxWidth: .infinity)
-            jogButton("arrow.trianglehead.counterclockwise.rotate.90", help: "A-", w: 16, h: 24, direction: .aMinus, isHighlighted: $aLeftHighlighted)
+            jogButton("arrow.trianglehead.counterclockwise.rotate.90", help: "A-", w: 40, direction: .aMinus, isHighlighted: $aLeftHighlighted)
         }
     }
 
@@ -311,27 +313,24 @@ struct PanelJog: View {
     }
 
     private var homingAction: some View {
-        HStack(spacing: 8) {
-            Button {
-                model.sendRawCommand(model.homeCommand)
-            } label: {
-                Label("Home", systemImage: "house")
-            }
-            .help("Return to the machine's home position")
-
-            //            if isAlarm {
-            //                Button {
-            //                    model.sendRawCommand(model.unlockCommand)
-            //                } label: {
-            //                    Label("Unlock", systemImage: "lock.open")
-            //                }
-            //                .buttonStyle(QuietButtonStyle(tint: .orange))
-            //                .help("Clear the alarm lock so the machine can move")
-            //            }
-            .buttonStyle(.quiet)
-
-            Spacer()
+        Button {
+            model.sendRawCommand(model.homeCommand)
+        } label: {
+            Image(systemName: "house")
+                .frame(width: 40, height: 40)
         }
+        .help("Return to the machine's home position")
+
+        //            if isAlarm {
+        //                Button {
+        //                    model.sendRawCommand(model.unlockCommand)
+        //                } label: {
+        //                    Label("Unlock", systemImage: "lock.open")
+        //                }
+        //                .buttonStyle(QuietButtonStyle(tint: .orange))
+        //                .help("Clear the alarm lock so the machine can move")
+        //            }
+        .buttonStyle(.quiet)
     }
 }
 
