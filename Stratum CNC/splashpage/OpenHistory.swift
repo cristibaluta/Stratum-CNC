@@ -64,6 +64,11 @@ final class OpenHistory: ObservableObject {
         Array(entries.lazy.filter { $0.kind == kind }.prefix(limit))
     }
 
+    /// The latest items of both kinds together, newest first.
+    func recentAll(limit: Int = OpenHistory.menuLimit) -> [OpenHistoryEntry] {
+        Array(entries.prefix(limit))
+    }
+
     // MARK: - Recording
 
     /// Call right after a G-code file was picked or opened. Access to `url` must be
@@ -147,6 +152,12 @@ final class OpenHistory: ObservableObject {
 
     func remove(_ entry: OpenHistoryEntry) {
         entries.removeAll { $0.id == entry.id }
+        save()
+    }
+
+    /// "Clear Menu" of the combined list: forgets everything.
+    func clearAll() {
+        entries.removeAll()
         save()
     }
 
@@ -241,6 +252,35 @@ struct RecentItemsMenuContent: View {
             Divider()
             Button("Clear Menu") {
                 history.clear(kind)
+            }
+        }
+    }
+}
+
+/// The items of the Open Recent menu: projects and G-code files together, newest first.
+/// Shared by the splash page row and the File menu.
+struct OpenRecentMenuContent: View {
+
+    @ObservedObject var history: OpenHistory
+    let onOpen: (OpenHistoryEntry) -> Void
+
+    var body: some View {
+        let items = history.recentAll()
+        if items.isEmpty {
+            Button("No Recent Items") {}
+                .disabled(true)
+        } else {
+            ForEach(items) { entry in
+                Button {
+                    onOpen(entry)
+                } label: {
+                    Label(entry.menuTitle(),
+                          systemImage: entry.kind == .project ? "folder" : "chevron.left.forwardslash.chevron.right")
+                }
+            }
+            Divider()
+            Button("Clear Menu") {
+                history.clearAll()
             }
         }
     }

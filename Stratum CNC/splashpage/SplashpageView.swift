@@ -18,15 +18,6 @@ struct SplashpageView: View {
     @Environment(\.stOpenToolLibrary) private var openToolLibrary
     @Environment(\.stOpenStockLibrary) private var openStockLibrary
 
-    private enum PickerKind {
-        case projectFolder, gcode
-    }
-
-    /// What the open file picker is for. Kept after the picker closes (only
-    /// `isPicking` flips back), since SwiftUI can dismiss the picker before it
-    /// calls the result handler.
-    @State private var picker: PickerKind = .projectFolder
-    @State private var isPicking = false
     @State private var errorMessage: String?
     /// Filters the projects grid by project name or stock.
     @State private var query = ""
@@ -80,11 +71,6 @@ struct SplashpageView: View {
                     .help("Open Settings")
                 }
             }
-        }
-        .fileImporter(isPresented: $isPicking,
-                      allowedContentTypes: picker == .gcode ? GCodeStore.allowedContentTypes : [.folder],
-                      allowsMultipleSelection: false) { result in
-            handle(result, for: picker)
         }
         .alert("Couldn't open",
                isPresented: Binding(get: { errorMessage != nil },
@@ -160,30 +146,37 @@ struct SplashpageView: View {
                                    title: "Open Project Folder",
                                    subtitle: "From a folder on disk",
                                    systemImage: "folder") {
-                        picker = .projectFolder
-                        isPicking = true
+                        projectsStore.pick(.projectFolder)
                     }
                     RecentHistoryButton(history: projectsStore.history, kind: .project) {
                         projectsStore.openHistoryEntry($0)
                     }
                 }
-                QuickActionRow(usageID: .openController,
-                               title: "Open Controller",
-                               subtitle: "Connect to your machine",
-                               systemImage: "dial.medium") {
-                    projectsStore.openZombieProject(tab: .controller)
-                }
                 HStack(spacing: 2) {
                     QuickActionRow(usageID: .importGCode,
-                                   title: "Import G-code",
+                                   title: "Open G-code",
                                    subtitle: "Preview and run a file",
                                    systemImage: "chevron.left.forwardslash.chevron.right") {
-                        picker = .gcode
-                        isPicking = true
+                        projectsStore.pick(.gcode)
                     }
                     RecentHistoryButton(history: projectsStore.history, kind: .gcode) {
                         projectsStore.openHistoryEntry($0)
                     }
+                }
+                QuickActionMenuRow(usageID: .openRecent,
+                                   title: "Open Recent",
+                                   subtitle: "Projects and G-code files you opened lately",
+                                   systemImage: "clock.arrow.circlepath") {
+                    OpenRecentMenuContent(history: projectsStore.history) {
+                        QuickActionUsage.shared.recordClick(.openRecent)
+                        projectsStore.openHistoryEntry($0)
+                    }
+                }
+                QuickActionRow(usageID: .openController,
+                               title: "Controller",
+                               subtitle: "Connect to your machine",
+                               systemImage: "dial.medium") {
+                    projectsStore.openZombieProject(tab: .controller)
                 }
                 QuickActionRow(usageID: .tryWithoutProject,
                                title: "Try Without a Project",
@@ -353,32 +346,6 @@ struct SplashpageView: View {
     }
 
     // MARK: - Actions
-
-    private func handle(_ result: Result<[URL], Error>, for kind: PickerKind) {
-        switch result {
-            case .failure(let error):
-                errorMessage = error.localizedDescription
-            case .success(let urls):
-                guard let url = urls.first else {
-                    return
-                }
-                switch kind {
-                    case .gcode:
-                        projectsStore.openZombieProject(gcodeURL: url)
-                    case .projectFolder:
-                        do {
-                            let project = try projectsStore.openProjectFolder(url)
-                            projectsStore.open(project)
-                        } catch ProjectError.notAProjectFolder {
-                            errorMessage = "That folder doesn't contain a project.json, so it isn't a Stratum project."
-                        } catch ProjectError.projectFolderMissing {
-                            errorMessage = "That project's folder can't be reached."
-                        } catch {
-                            errorMessage = error.localizedDescription
-                        }
-                }
-        }
-    }
 
     /// Takes the project off the list; its folder stays where it is.
     private func hide(_ project: Project) {

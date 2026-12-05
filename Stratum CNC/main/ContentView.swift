@@ -6,6 +6,7 @@
 //
 
 import SwiftUI
+import UniformTypeIdentifiers
 
 struct ContentView: View {
 
@@ -61,6 +62,11 @@ struct ContentView: View {
         .preferredColorScheme(appModel.isDarkMode ? .dark : .light)
         .onReceive(NotificationCenter.default.publisher(for: STApp.willTerminateNotification)) { _ in
             projectsStore.saveActiveProject()
+        }
+        .fileImporter(isPresented: $projectsStore.isPicking,
+                      allowedContentTypes: projectsStore.pickerKind == .gcode ? GCodeStore.allowedContentTypes : [.folder],
+                      allowsMultipleSelection: false) { result in
+            projectsStore.handlePick(result, for: projectsStore.pickerKind)
         }
         .settingsPresenter(appModel)
         .libraryPresenter(appModel)

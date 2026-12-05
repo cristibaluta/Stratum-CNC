@@ -354,6 +354,50 @@ final class ProjectsStore: ObservableObject {
         }
     }
 
+    // MARK: - File pickers
+
+    enum FilePickerKind {
+        case projectFolder, gcode
+    }
+
+    /// What the open file picker is for. Kept after the picker closes (only `isPicking`
+    /// flips back), since SwiftUI can dismiss the picker before it calls the result handler.
+    /// The picker itself lives in `ContentView`, so the splash page and the File menu share it.
+    @Published var pickerKind: FilePickerKind = .projectFolder
+    @Published var isPicking = false
+
+    func pick(_ kind: FilePickerKind) {
+        pickerKind = kind
+        isPicking = true
+    }
+
+    /// Opens what the picker returned. Failures land in `openError`.
+    func handlePick(_ result: Result<[URL], Error>, for kind: FilePickerKind) {
+        switch result {
+            case .failure(let error):
+                openError = error.localizedDescription
+            case .success(let urls):
+                guard let url = urls.first else {
+                    return
+                }
+                switch kind {
+                    case .gcode:
+                        openZombieProject(gcodeURL: url)
+                    case .projectFolder:
+                        do {
+                            let project = try openProjectFolder(url)
+                            open(project)
+                        } catch ProjectError.notAProjectFolder {
+                            openError = "That folder doesn't contain a project.json, so it isn't a Stratum project."
+                        } catch ProjectError.projectFolderMissing {
+                            openError = "That project's folder can't be reached."
+                        } catch {
+                            openError = error.localizedDescription
+                        }
+                }
+        }
+    }
+
     /// Opens the scratch project. `tab` picks which screen it starts on, and
     /// `gcodeURL` loads that G-code into the Controller first (it implies the
     /// Controller tab).

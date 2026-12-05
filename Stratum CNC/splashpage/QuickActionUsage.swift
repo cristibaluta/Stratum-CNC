@@ -20,6 +20,7 @@ enum QuickActionID: String, CaseIterable {
     case tryWithoutProject
     case openController
     case importGCode
+    case openRecent
     case toolsLibrary
     case stockLibrary
 }

@@ -93,3 +93,60 @@ struct QuickActionRow: View {
         }
     }
 }
+
+/// A row that opens a menu instead of running an action (Open Recent). Same look as
+/// `QuickActionRow`; the menu's items record the click themselves, since a menu has no
+/// "was opened" callback.
+struct QuickActionMenuRow<MenuContent: View>: View {
+
+    let usageID: QuickActionID
+    let title: String
+    let subtitle: String
+    let systemImage: String
+    @ViewBuilder var content: MenuContent
+
+    @ObservedObject private var usage = QuickActionUsage.shared
+    @State private var isHovered = false
+
+    var body: some View {
+        let intensity = usage.intensity(for: usageID)
+
+        Menu {
+            content
+        } label: {
+            HStack(spacing: 10) {
+                ZStack {
+                    icon.foregroundStyle(.secondary)
+                    icon.foregroundStyle(.tint).opacity(intensity)
+                }
+                .frame(width: 24, height: 24)
+
+                Text(title)
+                    .font(.system(size: 13, weight: .medium))
+                    .lineLimit(1)
+
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 7)
+            .frame(maxWidth: .infinity)
+            .background {
+                RoundedRectangle(cornerRadius: 6)
+                    .fill(Color.primary.opacity(isHovered ? 0.07 : 0))
+            }
+            .contentShape(RoundedRectangle(cornerRadius: 6))
+        }
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .menuIndicator(.hidden)
+        .help(subtitle)
+        .onHover {
+            isHovered = $0
+        }
+    }
+
+    private var icon: some View {
+        Image(systemName: systemImage)
+            .font(.system(size: 16, weight: .regular))
+    }
+}

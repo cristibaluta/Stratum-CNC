@@ -48,15 +48,28 @@ struct Stratum_CNC_App: App {
                 }
                 .keyboardShortcut("N", modifiers: .command)
 
-                Menu("Open Recent Project") {
-                    RecentItemsMenuContent(history: model.projectsStore.history, kind: .project) {
+                Button("Open Project Folder…") {
+                    model.projectsStore.pick(.projectFolder)
+                }
+
+                Button("Open G-code…") {
+                    model.projectsStore.pick(.gcode)
+                }
+
+                Menu("Open Recent") {
+                    OpenRecentMenuContent(history: model.projectsStore.history) {
                         model.projectsStore.openHistoryEntry($0)
                     }
                 }
-                Menu("Open Recent G-code") {
-                    RecentItemsMenuContent(history: model.projectsStore.history, kind: .gcode) {
-                        model.projectsStore.openHistoryEntry($0)
-                    }
+
+                Divider()
+
+                Button("Controller") {
+                    model.projectsStore.openZombieProject(tab: .controller)
+                }
+
+                Button("Try Without a Project") {
+                    model.projectsStore.openZombieProject()
                 }
             }
             CommandGroup(after: .saveItem) {
