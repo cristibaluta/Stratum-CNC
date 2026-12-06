@@ -43,6 +43,8 @@ struct CAMView: View {
     @State private var editingObjectID: UUID?
     /// How tall the legend (bottom-left) is right now; the left panels' scroll stops above it.
     @State private var legendHeight: CGFloat = 0
+    /// The height of the right-hand panels' content, so their scroll view is no taller than that
+    @State private var rightPanelsContentHeight: CGFloat = .infinity
     /// Fixed widths of the panels over the canvas (each includes its 16 pt of padding), so a fit
     /// can centre the model in the free area between them without measuring anything.
     private enum PanelWidth {
@@ -297,10 +299,19 @@ struct CAMView: View {
                             .frame(width: PanelWidth.toolpathPreview)
                             .padding(.top, 16)
                             .frame(maxHeight: .infinity, alignment: .top)
+                        // As tall as the panels are, up to the window's height. A scroll view takes
+                        // the clicks on all of its area, so one taller than its content would
+                        // cover the orientation cube in the bottom-right corner for nothing.
                         ScrollView(.vertical, showsIndicators: true) {
                             rightPanels
+                                .onGeometryChange(for: CGFloat.self) {
+                                    $0.size.height
+                                } action: {
+                                    rightPanelsContentHeight = $0
+                                }
                         }
                         .fixedSize(horizontal: true, vertical: false)
+                        .frame(maxHeight: rightPanelsContentHeight, alignment: .top)
                         .frame(maxHeight: .infinity, alignment: .top)
                     } else {
                         rightPanels
