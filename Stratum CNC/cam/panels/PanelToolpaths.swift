@@ -28,6 +28,12 @@ struct SetupToolpaths: View {
     var onMove: ((UUID, Int) -> Void)?
 
     @StateObject private var reorder = ToolpathReorderModel()
+    /// The toolpath row under the pointer, which shows its send button
+    @State private var hoveredID: UUID?
+
+    /// The strip to the left of a row that holds its send button. It is outside the row's
+    /// highlight and takes no room: the row keeps its place and indentation.
+    private static let sendGutter: CGFloat = 22
 
     var body: some View {
         if toolpaths.isEmpty {
@@ -197,6 +203,34 @@ struct SetupToolpaths: View {
             onSelect?(toolpath.id)
         }
         .gesture(dragGesture(for: toolpath, at: index, count: count))
+        // On hover, a paper plane in the gutter at the far left sends just this toolpath. The
+        // gutter is padded in for the hover area (so the pointer can reach the button) and
+        // padded out again, so the layout doesn't change.
+        .padding(.leading, Self.sendGutter)
+        .overlay(alignment: .leading) {
+            if hoveredID == toolpath.id && !isSending && reorder.draggingID == nil {
+                Button {
+                    send([toolpath])
+                } label: {
+                    Image(systemName: "paperplane")
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(Color.accentColor)
+                        .frame(width: Self.sendGutter, height: 22)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help("Send \(toolpath.name) to the controller")
+            }
+        }
+        .contentShape(Rectangle())
+        .onHover { inside in
+            if inside {
+                hoveredID = toolpath.id
+            } else if hoveredID == toolpath.id {
+                hoveredID = nil
+            }
+        }
+        .padding(.leading, -Self.sendGutter)
         .contextMenu {
             Button {
                 onDuplicate?(toolpath.id)
