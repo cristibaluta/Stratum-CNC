@@ -241,24 +241,30 @@ class Camera {
         } ?? .top
     }
 
-    /// Whether the camera is currently squared up on one of the six
-    /// axis-aligned standard views, as opposed to some free-orbited angle
-    /// in between. `snapToFace(forSwipe:_:)` only takes a 90° step when
-    /// this is true — a 90° step from an arbitrary angle wouldn't land on
-    /// a face at all, so that's the signal to snap to Top first instead.
-    private var isOnAFace: Bool {
-        let threshold: Float = 0.999
-        return abs(back.x) > threshold || abs(back.y) > threshold || abs(back.z) > threshold
+    /// The faces "Snap to Face" can reach: all but the bottom, which is deliberately left out.
+    private static let snappableFaces: [StandardView] = [.top, .front, .back, .left, .right]
+
+    /// The snappable face the camera is closest to, i.e. the one most turned toward the viewer.
+    /// Looking from below, that is the side face nearest to the view.
+    private var nearestSnappableFace: StandardView {
+        Camera.snappableFaces.max {
+            simd_dot(back, $0.eye) < simd_dot(back, $1.eye)
+        } ?? .top
     }
 
-    /// "Snap to Face": tumbles the model exactly 90° toward the direction of
-    /// an Option+swipe (see `MetalCanvasView.Coordinator.performViewSnap`),
-    /// composed onto whatever the orientation already is.
+    /// Whether the camera is on a face for all practical purposes: within a few degrees of
+    /// one. From there a swipe takes a quarter turn to the next face, and the small tilt it
+    /// started with is corrected on the way (see `snapToFace(forSwipe:_:)`).
+    private var isNearAFace: Bool {
+        simd_dot(back, nearestSnappableFace.eye) > cos(8 * Float.pi / 180)
+    }
+
+    /// "Snap to Face": takes the view to the next face in the direction of an Option+swipe
+    /// (see `MetalCanvasView.Coordinator.performViewSnap`).
     ///
-    /// From a free orbit the swipe direction is discarded and this snaps
-    /// straight to Top — the view the whole scheme is anchored to. The very
-    /// next swipe, now starting from a face, takes a real quarter turn. From
-    /// Top:
+    /// On a face (or within a few degrees of one) this tumbles the model exactly 90° toward the
+    /// swipe, composed onto whatever the orientation already is, and then removes the tilt the
+    /// view started with, so it lands exactly on the face. From Top:
     ///  - swipe up    → the front face (-Y), Z up the screen
     ///  - swipe down  → the back face (+Y), turned over about the screen's X
     ///                  axis, so Z points down the screen — upside down
@@ -274,6 +280,10 @@ class Camera {
     /// with Z up on screen (front, back, left, right) a horizontal swipe
     /// still lands on the next side with Z up.
     ///
+    /// From a free orbit, in between faces, it snaps to the first face the swipe's direction
+    /// leads to, with that face's standard orientation. If the swipe leads to none (looking
+    /// from below), it snaps to the nearest face.
+    ///
     /// Refuses a swipe that would land on the excluded bottom face,
     /// leaving the view unchanged.
     ///
@@ -281,15 +291,34 @@ class Camera {
     ///   - dx: horizontal scroll delta, positive = fingers moving right.
     ///   - dy: vertical scroll delta, positive = fingers moving down.
     func snapToFace(forSwipe dx: Float, _ dy: Float) {
-        guard isOnAFace else {
-            snap(to: .top)
+        // Where the eye moves to: a swipe to the right brings the screen's right side round to
+        // face you, a swipe down the screen's lower side.
+        let screenRight = orientation.act(SIMD3<Float>(1, 0, 0))
+        let screenUp = orientation.act(SIMD3<Float>(0, 1, 0))
+        let direction: SIMD3<Float>
+        if abs(dx) > abs(dy) {
+            direction = dx > 0 ? screenRight : -screenRight
+        } else {
+            direction = dy > 0 ? -screenUp : screenUp
+        }
+
+        guard isNearAFace else {
+            // The first face along the swipe: the smallest turn toward `direction` that gets
+            // to one. Faces that aren't ahead of the view in that direction don't count.
+            let target = Camera.snappableFaces
+                .compactMap { face -> (face: StandardView, turn: Float)? in
+                    let along = simd_dot(face.eye, direction)
+                    guard along > 0.05 else {
+                        return nil
+                    }
+                    return (face, atan2(along, simd_dot(face.eye, back)))
+                }
+                .min { $0.turn < $1.turn }?
+                .face
+            snap(to: target ?? nearestSnappableFace)
             return
         }
 
-        // Fingers dragging the surface facing you to the right bring the
-        // face on its left side round to face you, i.e. the eye moves to
-        // -X: a negative quarter turn about the screen's Y axis. Likewise
-        // fingers moving down bring the far (+Y) side round.
         var q = orientation
         if abs(dx) > abs(dy) {
             let angle: Float = dx > 0 ? .pi / 2 : -.pi / 2
@@ -300,11 +329,16 @@ class Camera {
         }
         q = simd_normalize(q)
 
-        // Refuse to land on the excluded bottom face.
+        // The face this lands near. Refuse the excluded bottom face.
         let newBack = q.act(SIMD3<Float>(0, 0, 1))
-        guard simd_dot(newBack, SIMD3<Float>(0, 0, -1)) < 0.99 else {
+        guard let face = StandardView.allCases.max(by: {
+            simd_dot(newBack, $0.eye) < simd_dot(newBack, $1.eye)
+        }), face != .bottom else {
             return
         }
+
+        // Turn the small leftover tilt away, keeping the roll, so it lands exactly on the face.
+        q = simd_normalize(simd_mul(simd_quatf(from: newBack, to: face.eye), q))
 
         orientation = q
         turntableAxis = Camera.preferredTurntableAxis(for: q)
