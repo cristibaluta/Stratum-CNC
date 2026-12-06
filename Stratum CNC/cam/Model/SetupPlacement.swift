@@ -98,6 +98,27 @@ extension CAMModel {
         for (sourceID, scene) in stepWorkspace.documents {
             scene.setExcludedBodies(excluded[sourceID] ?? [])
         }
+        // STEP bodies: the setup's position (X, Y and, when it has one, Z) over the global one
+        let liveBodies = Set(stepWorkspace.modelEntries.filter { $0.body != nil }.map(\.id))
+        for id in stepGlobalShadow.keys where !liveBodies.contains(id) {
+            stepGlobalShadow.removeValue(forKey: id)
+        }
+        for id in liveBodies {
+            let live = stepWorkspace.position(of: id)
+            if let override = setup.positionOverride(for: id) {
+                if stepGlobalShadow[id] == nil {
+                    stepGlobalShadow[id] = live
+                }
+                let wanted = stepPosition(for: override, ofBody: id, in: setup, global: stepGlobalShadow[id] ?? live)
+                if wanted != live {
+                    stepWorkspace.showPosition(wanted, for: id)
+                    moved = true
+                }
+            } else if let global = stepGlobalShadow.removeValue(forKey: id) {
+                stepWorkspace.showPosition(global, for: id)
+                moved = true
+            }
+        }
         if moved {
             canvasState.objectWillChange.send()
             discardGenerations()

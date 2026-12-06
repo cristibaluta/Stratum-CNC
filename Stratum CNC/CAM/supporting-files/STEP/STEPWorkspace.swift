@@ -342,6 +342,25 @@ final class STEPWorkspace: ObservableObject {
 //        onModelMoved?()
     }
 
+    /// Shows a body at a setup's own position. Unlike `setPosition` it is not the user's placement of
+    /// the body, so nothing is recorded or saved: the global position is kept by the caller.
+    func showPosition(_ position: SIMD3<Float>, for id: UUID) {
+        guard position.x.isFinite, position.y.isFinite, position.z.isFinite,
+              let (key, scene) = resolve(id), position != scene.position(of: key.body) else {
+            return
+        }
+        scene.setPosition(position, of: key.body)
+        bodyChanged()
+    }
+
+    /// The height (Z) of a body as it stands now, in mm; nil for an id that is not a loaded body.
+    func height(ofModel id: UUID) -> Float? {
+        guard let (key, scene) = resolve(id) else {
+            return nil
+        }
+        return scene.content.size(of: key.body)?.z
+    }
+
     func setPosition(_ position: SIMD3<Float>, for id: UUID) {
         // A group moves all its bodies by the same distance
         if let current = groupBounds(ofModel: id)?.position {

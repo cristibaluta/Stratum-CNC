@@ -190,7 +190,7 @@ struct CAMView: View {
                                var position = camModel.stepWorkspace.position(of: id)
                                position.x += Float(dx)
                                position.y += Float(dy)
-                               camModel.stepWorkspace.setPosition(position, for: id)
+                               camModel.setStepPosition(position, for: id)
                            },
                            onDeselectStepModel: {
                                camModel.stepWorkspace.selectedModelID = nil
@@ -365,6 +365,19 @@ struct CAMView: View {
                                       // Choosing the objects by hand makes it a plain setup, no longer a group's
                                       camModel.setSetupGroup(setup.id, to: nil)
                                       camModel.setSetupObjects(setup.id, to: ids)
+                                  },
+                                  placements: camModel.setupObjectPlacements(for: setup),
+                                  oppositeName: setup.oppositeID.flatMap { partnerID in
+                                      camModel.setups.first { $0.id == partnerID }?.name
+                                  },
+                                  onSetCoordinate: { objectID, field, value in
+                                      camModel.setSetupObjectCoordinate(field, to: value, for: objectID, inSetup: setup.id)
+                                  },
+                                  onSnapZ: { objectID, anchor in
+                                      camModel.snapSetupObjectZ(anchor, for: objectID, inSetup: setup.id)
+                                  },
+                                  onResetPlacement: { objectID in
+                                      camModel.resetSetupObjectPosition(objectID, inSetup: setup.id)
                                   },
                                   onSelectStock: { id in
                                       camModel.assignStock(id, to: setup.id)
@@ -687,7 +700,7 @@ struct CAMView: View {
             case .y: position.y = value
             case .z: position.z = value
         }
-        camModel.stepWorkspace.setPosition(position, for: id)
+        camModel.setStepPosition(position, for: id)
     }
 
     /// The operation open in the settings panel, if any. Looked up by id on every

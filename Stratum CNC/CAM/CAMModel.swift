@@ -276,6 +276,10 @@ class CAMModel: ObservableObject {
     /// now. An object is only here while that is so; see `applyActivePlacement`.
     var globalPlacementShadow: [UUID: ObjectTransform] = [:]
 
+    /// The same for STEP bodies: the global position (corner and top) of a body the canvas shows at
+    /// a setup's own position right now.
+    var stepGlobalShadow: [UUID: SIMD3<Float>] = [:]
+
     /// The object the Objects tree has open: its setups are listed, and the right-hand panel edits
     /// its face up, position and size. Always one of the project's objects once there is any
     /// (see `ensureDefaultSetups`).
@@ -1140,6 +1144,21 @@ class CAMModel: ObservableObject {
     /// The object must be one the setup lists: a setup that includes everything gets its items
     /// from `setSetupObjects` first.
     func setPositionOverride(_ position: ObjectPosition?, for objectID: UUID, inSetup id: UUID) {
+        applyPositionOverride(position, for: objectID, inSetup: id)
+        // The two faces of an opposite pair hold the same part, so it sits in the same place in both
+        guard let partnerID = setups.first(where: { $0.id == id })?.oppositeID,
+              let partner = setups.first(where: { $0.id == partnerID }) else {
+            return
+        }
+        if partner.items.isEmpty {
+            // A setup that includes everything lists its objects first, so one can carry a position
+            setSetupObjects(partnerID, to: regularObjectIDs)
+        }
+        applyPositionOverride(position, for: objectID, inSetup: partnerID)
+    }
+
+    /// One setup's position of an object, without touching its opposite partner.
+    private func applyPositionOverride(_ position: ObjectPosition?, for objectID: UUID, inSetup id: UUID) {
         guard let index = setups.firstIndex(where: { $0.id == id }),
               let itemIndex = setups[index].items.firstIndex(where: { $0.objectID == objectID }),
               setups[index].items[itemIndex].positionOverride != position else {

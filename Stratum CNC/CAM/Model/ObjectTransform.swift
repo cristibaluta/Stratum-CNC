@@ -49,10 +49,25 @@ struct ObjectPosition: Codable, Hashable, Sendable {
 
     var x: Double
     var y: Double
+    /// STEP bodies only: where the body's top sits. nil keeps the global Z. Ignored while `zAnchor` is set.
+    var z: Double? = nil
+    /// STEP bodies only: Z follows the stock (its top, or its bottom) instead of a typed number.
+    var zAnchor: ObjectZAnchor? = nil
 
     func isClose(to other: ObjectPosition) -> Bool {
         abs(x - other.x) < 1e-6 && abs(y - other.y) < 1e-6
+            && zAnchor == other.zAnchor
+            && (z == nil) == (other.z == nil)
+            && abs((z ?? 0) - (other.z ?? 0)) < 1e-6
     }
+}
+
+/// What a setup can snap a body's Z to.
+enum ObjectZAnchor: String, Codable, Hashable, Sendable {
+    /// The top of the body is flush with the top of the stock (Z = 0)
+    case stockTop
+    /// The bottom of the body sits on the bottom of the stock
+    case stockBottom
 }
 
 extension D2_Object {

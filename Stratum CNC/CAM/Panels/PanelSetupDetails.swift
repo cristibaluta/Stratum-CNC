@@ -29,6 +29,17 @@ struct PanelSetupDetails: View {
     var warning: String? = nil
     /// The objects the setup now includes (at least one).
     var onSetObjects: (([UUID]) -> Void)?
+    /// Each included object with its position in this setup (its own, or the global one).
+    var placements: [SetupObjectPlacement] = []
+    /// The name of the setup on the opposite face (same stock), when this one is half of a pair.
+    /// A position changed here is changed there too.
+    var oppositeName: String?
+    /// A coordinate typed for an object: the setup now has a position of its own for it.
+    var onSetCoordinate: ((UUID, SetupObjectPlacement.Field, Double) -> Void)?
+    /// Z snapped to the stock's top or bottom (STEP bodies).
+    var onSnapZ: ((UUID, ObjectZAnchor) -> Void)?
+    /// Back to the object's global position.
+    var onResetPlacement: ((UUID) -> Void)?
     /// Cuts the setup from another of the project's stocks.
     var onSelectStock: ((UUID) -> Void)?
     /// "New stock": a copy of this one (fixtures included), which the setup is then cut from.
@@ -53,6 +64,8 @@ struct PanelSetupDetails: View {
     @FocusState private var isNameFocused: Bool
     @State private var showingLibrary = false
     @State private var fixtureMessage: String?
+    /// The included objects whose position fields are open
+    @State private var expandedObjects: Set<UUID> = []
     /// Bumped after each edit of the fixture fields, so a field shows what was really applied.
     @State private var fixtureRefresh = 0
 
@@ -67,7 +80,11 @@ struct PanelSetupDetails: View {
             .padding(.bottom, 2)
 
             nameRow
-            objectRow
+
+            Divider()
+                .padding(.vertical, 2)
+
+            includedObjectsSection
 
             Divider()
                 .padding(.vertical, 2)
@@ -165,41 +182,19 @@ struct PanelSetupDetails: View {
         }
     }
 
-    private var objectRow: some View {
+    /// The objects the setup cuts, each with its position in this setup. A position typed here is saved
+    /// in the setup and wins over the object's global one; the size is never the setup's to change.
+    private var includedObjectsSection: some View {
         let included = includedObjects
         let includedIDs = included.map(\.id)
         let available = objects.filter { !includedIDs.contains($0.id) }
 
-        return InspectorRow(label: "Objects", labelVerticalAlignment: .top) {
-            VStack(alignment: .leading, spacing: 4) {
-                if included.isEmpty {
-                    Text(objects.isEmpty ? "No object imported" : "No objects")
-                        .font(.system(size: 12))
-                        .foregroundStyle(.tertiary)
-                }
-                ForEach(included) { object in
-                    HStack(spacing: 6) {
-                        Text(object.name)
-                            .font(.system(size: 12))
-                            .lineLimit(1)
-                            .truncationMode(.middle)
-                        Spacer(minLength: 4)
-                        // A setup keeps at least one object (none would mean all of them)
-                        if included.count > 1 {
-                            Button {
-                                onSetObjects?(includedIDs.filter { $0 != object.id })
-                            } label: {
-                                Image(systemName: "xmark")
-                                    .font(.system(size: 10, weight: .medium))
-                                    .padding(2)
-                                    .contentShape(Rectangle())
-                            }
-                            .buttonStyle(.borderless)
-                            .foregroundStyle(.secondary)
-                            .help("Remove \(object.name) from this setup")
-                        }
-                    }
-                }
+        return VStack(alignment: .leading, spacing: Inspector.rowSpacing) {
+            HStack(spacing: 8) {
+                Text("Included objects")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(.secondary)
+                Spacer(minLength: 4)
                 Menu {
                     ForEach(available) { object in
                         Button(object.name) {
@@ -218,7 +213,164 @@ struct PanelSetupDetails: View {
                 .disabled(available.isEmpty)
                 .help("Add an object to this setup")
             }
+
+            if let oppositeName {
+                Label("Positions are shared with \(oppositeName), the opposite face: changing one here also changes it there, so the part stays aligned on both sides.",
+                      systemImage: "exclamationmark.triangle")
+                    .font(.system(size: 11))
+                    .foregroundStyle(.orange)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            if included.isEmpty {
+                Text(objects.isEmpty ? "No object imported" : "No objects")
+                    .font(.system(size: 12))
+                    .foregroundStyle(.tertiary)
+            }
+            ForEach(included) { object in
+                includedObjectRow(object, canRemove: included.count > 1, includedIDs: includedIDs)
+            }
         }
+    }
+
+    private func includedObjectRow(_ object: PanelSetups.ObjectItem, canRemove: Bool, includedIDs: [UUID]) -> some View {
+        let placement = placements.first { $0.id == object.id }
+        let isOpen = expandedObjects.contains(object.id)
+
+        return VStack(alignment: .leading, spacing: Inspector.rowSpacing) {
+            HStack(spacing: 6) {
+                Button {
+                    withAnimation(.easeInOut(duration: 0.18)) {
+                        if isOpen {
+                            expandedObjects.remove(object.id)
+                        } else {
+                            expandedObjects.insert(object.id)
+                        }
+                    }
+                } label: {
+                    HStack(spacing: 6) {
+                        InspectorChevron(isExpanded: isOpen)
+                        Text(object.name)
+                            .font(.system(size: 12))
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                        if placement?.isOverridden == true {
+                            Text("Own position")
+                                .font(.system(size: 9, weight: .medium))
+                                .foregroundStyle(Color.accentColor)
+                                .padding(.horizontal, 5)
+                                .padding(.vertical, 1)
+                                .background(Color.accentColor.opacity(0.18), in: RoundedRectangle(cornerRadius: 4))
+                                .fixedSize()
+                                .help("This setup places \(object.name) itself")
+                        }
+                        Spacer(minLength: 4)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help(isOpen ? "Hide the position" : "Show the position in this setup")
+
+                // A setup keeps at least one object (none would mean all of them)
+                if canRemove {
+                    Button {
+                        onSetObjects?(includedIDs.filter { $0 != object.id })
+                    } label: {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 10, weight: .medium))
+                            .padding(2)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.borderless)
+                    .foregroundStyle(.secondary)
+                    .help("Remove \(object.name) from this setup")
+                }
+            }
+
+            if isOpen, let placement {
+                positionFields(placement)
+                    .padding(.leading, 14)
+            }
+        }
+    }
+
+    private func coordinate(_ placement: SetupObjectPlacement,
+                            _ field: SetupObjectPlacement.Field,
+                            _ value: Double) -> Binding<Double> {
+        Binding(get: { value },
+                set: { onSetCoordinate?(placement.id, field, $0) })
+    }
+
+    /// X and Y (and Z for a STEP body, with the snap to the stock) of an object in this setup.
+    private func positionFields(_ placement: SetupObjectPlacement) -> some View {
+        VStack(alignment: .leading, spacing: Inspector.rowSpacing) {
+            InspectorNumberField(title: "X", value: coordinate(placement, .x, placement.x), suffix: "mm")
+            InspectorNumberField(title: "Y", value: coordinate(placement, .y, placement.y), suffix: "mm")
+            if let z = placement.z {
+                InspectorNumberField(title: "Z", value: coordinate(placement, .z, z), suffix: "mm") {
+                    snapMenu(placement)
+                }
+                Text(zNote(placement))
+                    .font(.system(size: 11))
+                    .foregroundStyle(.tertiary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if placement.isOverridden {
+                Button("Reset to Global Position") {
+                    onResetPlacement?(placement.id)
+                }
+                .buttonStyle(.borderless)
+                .controlSize(.small)
+                .foregroundStyle(.secondary)
+                .help("Use the position the object has in the project again")
+            } else {
+                Text("Global position. Editing a value gives this setup a position of its own.")
+                    .font(.system(size: 11))
+                    .foregroundStyle(.tertiary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    private func zNote(_ placement: SetupObjectPlacement) -> String {
+        switch placement.zAnchor {
+            case .stockTop:
+                return "Snapped: the top of the part is flush with the top of the stock."
+            case .stockBottom:
+                return "Snapped: the part's underside sits on the bottom of the stock."
+            case nil:
+                return "Z is the top of the part; 0 is the top of the stock."
+        }
+    }
+
+    private func snapMenu(_ placement: SetupObjectPlacement) -> some View {
+        Menu {
+            Button {
+                onSnapZ?(placement.id, .stockTop)
+            } label: {
+                if placement.zAnchor == .stockTop {
+                    Label("Top of stock", systemImage: "checkmark")
+                } else {
+                    Text("Top of stock")
+                }
+            }
+            Button {
+                onSnapZ?(placement.id, .stockBottom)
+            } label: {
+                if placement.zAnchor == .stockBottom {
+                    Label("Bottom of stock", systemImage: "checkmark")
+                } else {
+                    Text("Bottom of stock")
+                }
+            }
+        } label: {
+            Image(systemName: "arrow.up.and.down.square")
+                .font(.system(size: 12))
+        }
+        .stBorderlessMenuStyle()
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .help("Snap Z to the stock")
     }
 
     // MARK: - Stock
