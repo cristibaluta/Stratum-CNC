@@ -77,7 +77,7 @@ extension CAMModel {
             guard let object = projectObject(withID: id) else {
                 return nil
             }
-            let override = setup.positionOverride(for: id)
+            let override = effectiveOverride(for: id, in: setup)
             if stepBodyExists(id) {
                 // While the setup is shown the live position is its own: the global one is the shadow
                 let live = stepWorkspace.position(of: id)
@@ -107,7 +107,7 @@ extension CAMModel {
         guard let setup = setups.first(where: { $0.id == setupID }), setup.includes(objectID) else {
             return
         }
-        guard var position = setup.positionOverride(for: objectID) ?? currentPlacement(of: objectID, in: setup) else {
+        guard var position = effectiveOverride(for: objectID, in: setup) ?? currentPlacement(of: objectID, in: setup) else {
             return
         }
         change(&position)
@@ -174,7 +174,7 @@ extension CAMModel {
             return
         }
         guard let setup = setups.first(where: { $0.id == activeSetupID }),
-              setup.positionOverride(for: id) != nil else {
+              effectiveOverride(for: id, in: setup) != nil else {
             stepWorkspace.setPosition(position, for: id)
             return
         }

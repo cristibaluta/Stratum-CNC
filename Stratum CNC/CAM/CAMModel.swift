@@ -1144,17 +1144,42 @@ class CAMModel: ObservableObject {
     /// The object must be one the setup lists: a setup that includes everything gets its items
     /// from `setSetupObjects` first.
     func setPositionOverride(_ position: ObjectPosition?, for objectID: UUID, inSetup id: UUID) {
+        // A setup that includes everything lists its objects first, so one can carry a position
+        if position != nil, let own = setups.first(where: { $0.id == id }), own.items.isEmpty {
+            setSetupObjects(id, to: regularObjectIDs)
+        }
         applyPositionOverride(position, for: objectID, inSetup: id)
-        // The two faces of an opposite pair hold the same part, so it sits in the same place in both
-        guard let partnerID = setups.first(where: { $0.id == id })?.oppositeID,
-              let partner = setups.first(where: { $0.id == partnerID }) else {
+        // The opposite faces hold the same part, so it sits in the same place in all of them
+        guard let setup = setups.first(where: { $0.id == id }) else {
             return
         }
-        if partner.items.isEmpty {
-            // A setup that includes everything lists its objects first, so one can carry a position
-            setSetupObjects(partnerID, to: regularObjectIDs)
+        for partner in oppositeSetups(of: setup, including: objectID) {
+            if partner.items.isEmpty {
+                // A setup that includes everything lists its objects first, so one can carry a position
+                setSetupObjects(partner.id, to: regularObjectIDs)
+            }
+            applyPositionOverride(position, for: objectID, inSetup: partner.id)
         }
-        applyPositionOverride(position, for: objectID, inSetup: partnerID)
+    }
+
+    /// The setups on the face opposite to `setup`'s that cut `objectID` from the same stock (the
+    /// partner it was paired with is always one), where the object has to sit as in `setup`.
+    func oppositeSetups(of setup: Setup, including objectID: UUID) -> [Setup] {
+        setups.filter { other in
+            other.id != setup.id && other.includes(objectID)
+                && (other.id == setup.oppositeID
+                    || (other.stockID == setup.stockID && setup.face != nil && other.face == setup.face?.opposite))
+        }
+    }
+
+    /// The position of an object in a setup: its own, or else the one set in an opposite-face setup,
+    /// so the part does not move when the stock is turned over. nil: the global position.
+    func effectiveOverride(for objectID: UUID, in setup: Setup) -> ObjectPosition? {
+        if let own = setup.positionOverride(for: objectID) {
+            return own
+        }
+        return oppositeSetups(of: setup, including: objectID)
+            .lazy.compactMap { $0.positionOverride(for: objectID) }.first
     }
 
     /// One setup's position of an object, without touching its opposite partner.

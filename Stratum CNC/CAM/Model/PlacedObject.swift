@@ -30,7 +30,7 @@ extension CAMModel {
         projectObjects
             .filter { setup.includes($0.id) }
             .map { object in
-                let override = setup.positionOverride(for: object.id)
+                let override = effectiveOverride(for: object.id, in: setup)
                 return PlacedObject(object: object,
                                     transform: override.map { object.transform.moved(to: $0) } ?? object.transform,
                                     isOverridden: override != nil)

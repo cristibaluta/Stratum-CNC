@@ -70,7 +70,7 @@ extension CAMModel {
             canvasState.objectWillChange.send()
         }
         for object in placeableObjects {
-            if let position = setup.positionOverride(for: object.id) {
+            if let position = effectiveOverride(for: object.id, in: setup) {
                 if globalPlacementShadow[object.id] == nil {
                     // Not shown at an override yet: what the canvas holds is the global placement
                     globalPlacementShadow[object.id] = object.transform
@@ -105,7 +105,7 @@ extension CAMModel {
         }
         for id in liveBodies {
             let live = stepWorkspace.position(of: id)
-            if let override = setup.positionOverride(for: id) {
+            if let override = effectiveOverride(for: id, in: setup) {
                 if stepGlobalShadow[id] == nil {
                     stepGlobalShadow[id] = live
                 }
@@ -132,7 +132,7 @@ extension CAMModel {
             return
         }
         for object in placeableObjects {
-            guard let override = setup.positionOverride(for: object.id) else {
+            guard let override = effectiveOverride(for: object.id, in: setup) else {
                 continue
             }
             let shown = object.transform
@@ -171,7 +171,7 @@ extension CAMModel {
 
     /// Whether the active setup places the object itself.
     func hasPlacementOverride(_ objectID: UUID) -> Bool {
-        activeSetup?.positionOverride(for: objectID) != nil
+        activeSetup.flatMap { effectiveOverride(for: objectID, in: $0) } != nil
     }
 
     /// "This setup only" on, or "Reset to global" off, for a 2D object in the active setup.
@@ -181,7 +181,7 @@ extension CAMModel {
             return
         }
         if enabled {
-            guard setup.positionOverride(for: objectID) == nil else {
+            guard effectiveOverride(for: objectID, in: setup) == nil else {
                 return
             }
             if !setup.includes(objectID) || setup.items.isEmpty {
