@@ -324,7 +324,84 @@ extension STEPWorkspace {
             return nil
         }
 
-        // A few points spread over the picked edges.
+        // The top and the bottom of a wall are the same line seen from above: count it once.
+        struct Key: Hashable {
+            let a: SIMD2<Int>, b: SIMD2<Int>
+        }
+        func cell(_ p: SIMD2<Double>) -> SIMD2<Int> {
+            SIMD2<Int>(Int((p.x / 0.002).rounded()), Int((p.y / 0.002).rounded()))
+        }
+        var seen = Set<Key>()
+        segments = segments.filter { a, b in
+            var (ca, cb) = (cell(a), cell(b))
+            if (ca.x, ca.y) > (cb.x, cb.y) {
+                swap(&ca, &cb)
+            }
+            return seen.insert(Key(a: ca, b: cb)).inserted
+        }
+
+        // The picked edges as segments, and whether they close up into loops.
+        var pickedSegments: [(SIMD2<Double>, SIMD2<Double>)] = []
+        var degree: [SIMD2<Int>: Int] = [:]
+        for polyline in picked {
+            let points = polyline.map(flat)
+            for index in 0..<max(points.count - 1, 0) where simd_distance(points[index], points[index + 1]) > 1e-6 {
+                pickedSegments.append((points[index], points[index + 1]))
+            }
+            if let first = points.first, let last = points.last, cell(first) != cell(last) {
+                degree[cell(first), default: 0] += 1
+                degree[cell(last), default: 0] += 1
+            }
+        }
+        guard !pickedSegments.isEmpty else {
+            return nil
+        }
+        let isClosed = !degree.values.contains { $0 % 2 != 0 }
+
+        func isInside(_ q: SIMD2<Double>, of list: [(SIMD2<Double>, SIMD2<Double>)]) -> Bool {
+            var inside = false
+            for (a, b) in list where (a.y > q.y) != (b.y > q.y) {
+                if q.x < (b.x - a.x) * (q.y - a.y) / (b.y - a.y) + a.x {
+                    inside.toggle()
+                }
+            }
+            return inside
+        }
+
+        // Which side of the picked loop is material? Next to the loop, one side is solid and the
+        // other is air, which the outline of the whole part tells by how many outlines enclose a
+        // point (odd = solid, whatever the nesting: a boss in a groove in a disc). When the solid
+        // side is the inside of the picked loop the tool goes outside it, and the other way round.
+        if isClosed {
+            let count = pickedSegments.count
+            let step = max(1, count / 12)
+            var outsideVotes = 0, insideVotes = 0
+            for index in stride(from: 0, to: count, by: step) {
+                let (a, b) = pickedSegments[index]
+                let direction = b - a
+                let length = simd_length(direction)
+                let normal = SIMD2(-direction.y, direction.x) / length
+                let middle = (a + b) / 2
+                let left = middle + normal * 0.02
+                let right = middle - normal * 0.02
+                let solidLeft = isInside(left, of: segments)
+                let solidRight = isInside(right, of: segments)
+                guard solidLeft != solidRight else {
+                    continue
+                }
+                let solid = solidLeft ? left : right
+                if isInside(solid, of: pickedSegments) {
+                    outsideVotes += 1
+                } else {
+                    insideVotes += 1
+                }
+            }
+            if outsideVotes != insideVotes {
+                return outsideVotes > insideVotes ? .outside : .inside
+            }
+        }
+
+        // Not a closed loop, or no clear answer: outermost edges are cut outside.
         let all = picked.flatMap { $0 }.map(flat)
         guard !all.isEmpty else {
             return nil
@@ -363,7 +440,7 @@ extension STEPWorkspace {
     /// of its points; edges at or above z0 have no depth to cut and are ignored. The circle
     /// at the top of a hole counts as the circle at its bottom, so a hole is cut to its depth.
     /// `nil` when none of them is below z0.
-    /// - Parameter frame: the setup the operationis cut in: depth is measured from that setup's z0.
+    /// - Parameter frame: the setup the operations cut in: depth is measured from that setup's z0.
     func suggestedEndZ(for targets: [STEPEdgeTarget], frame: SetupFrame = .identity) -> Double? {
         var depths: [Double] = []
         for importID in importIDs(in: targets) {
