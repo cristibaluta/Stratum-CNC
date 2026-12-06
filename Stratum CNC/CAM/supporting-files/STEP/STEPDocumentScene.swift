@@ -594,6 +594,28 @@ final class STEPDocumentScene: ObservableObject, Identifiable {
         }
     }
 
+    /// "Select similar" has something to work from: any selection. Holes are matched by diameter
+    /// and depth, anything else by the shape of each edge (see `similarEdges`).
+    var canSelectSimilar: Bool {
+        !selectionMeasures.isEmpty
+    }
+
+    /// Adds what is like the selection: holes for hole rims, otherwise the edges of the same shape.
+    func selectSimilar() {
+        guard isModelVisible, canSelectSimilar else {
+            return
+        }
+        if canSelectSimilarHoles {
+            selectSimilarHoles()
+            return
+        }
+        let similar = content.geometry.similarEdges(to: selectedEdges, hiddenBodies: hiddenBodies)
+        guard !similar.isEmpty else {
+            return
+        }
+        setSelection(selectedEdges.union(similar), notify: true)
+    }
+
     /// Adds the holes like the selected ones: the same diameter and depth. A hole's top circle
     /// finds the other holes' top circles, so each hole is selected once.
     func selectSimilarHoles() {

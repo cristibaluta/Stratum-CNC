@@ -38,12 +38,12 @@ struct STEPAddOperationTooltipLayer: View {
             if !scene.selectedEdges.isEmpty, let anchor = anchor(in: proxy.size) {
                 STEPSelectionCallout(summary: Self.summary(for: scene),
                                      canSelectLinked: scene.canSelectLinkedInPlane,
-                                     canSelectSimilar: scene.canSelectSimilarHoles,
+                                     canSelectSimilar: scene.canSelectSimilar,
                                      canAdd: canAdd,
                                      operations: scene.availableOperations,
                                      selection: scene.selectedEdges,
                                      onSelectLinked: { scene.selectLinkedEdgesInPlane() },
-                                     onSelectSimilar: { scene.selectSimilarHoles() },
+                                     onSelectSimilar: { scene.selectSimilar() },
                                      onChoose: onChoose)
                     .fixedSize()
                     .background {
@@ -253,8 +253,8 @@ private struct STEPSelectionCallout: View {
                 .buttonStyle(.bordered)
                 .disabled(!canSelectSimilar)
                 .help(canSelectSimilar
-                      ? "Also select the holes with the same diameter and depth as the selected ones"
-                      : "Select a hole's circle to find the holes like it")
+                      ? "Also select the holes with the same diameter and depth, or the edges with the same shape (at any height), as the selected ones"
+                      : "Select an edge to find the ones like it")
                 Button { isChoosing = true } label: {
                     Label("Add operation…", systemImage: "plus")
                 }
