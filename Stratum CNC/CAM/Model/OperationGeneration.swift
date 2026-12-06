@@ -1,5 +1,5 @@
 //
-//  ToolpathGeneration.swift
+//  OperationGeneration.swift
 //  Stratum CNC
 //
 
@@ -7,17 +7,17 @@ import Foundation
 import CoreGraphics
 import StratumCAM
 
-/// The outcome of the last "Generate" for one toolpath. Session-only: the
-/// engine output isn't persisted, it's rebuilt from the toolpath settings and
+/// The outcome of the last "Generate" for one operation. Session-only: the
+/// engine output isn't persisted, it's rebuilt from the operation settings and
 /// the canvas objects.
-struct ToolpathGeneration {
+struct OperationGeneration {
 
     /// Tells one run from the next, so the canvas and the panel's slider can tell
     /// "same result, still being looked at" from "a new Generate replaced it".
     let id = UUID()
 
     /// The settings the result was generated from, to tell when it's outdated.
-    let source: ToolpathData
+    let source: OperationData
     let outcome: Result<[SC.OutputToolpath], Error>
 
     /// The canvas overlay for this result, built off the main thread together
@@ -42,15 +42,15 @@ struct ToolpathGeneration {
     /// `GCodeTimeEstimator`). Built together with `previewPath`. Nil on failure.
     var estimatedSeconds: Double? = nil
 
-    /// A rest toolpath only: the pocket it is linked to, as it was when this was generated
+    /// A rest operation only: the pocket it is linked to, as it was when this was generated
     /// (`nil` when that pocket was gone).
-    var sourceSnapshot: ToolpathData? = nil
-    /// A rest toolpath only: set by `ToolpathGenerationStore` once the linked pocket no longer matches
+    var sourceSnapshot: OperationData? = nil
+    /// A rest operation only: set by `OperationGenerationStore` once the linked pocket no longer matches
     /// `sourceSnapshot`, which makes this result outdated too.
     var isLinkedSourceOutdated = false
 
     /// The setup's frame the result was generated in, so its preview can be rebuilt from `outcome`
-    /// (see `ToolpathGenerationStore.rebuildPreviews`) without running the engine again.
+    /// (see `OperationGenerationStore.rebuildPreviews`) without running the engine again.
     var frame: SetupFrame = .identity
 
     /// The sharp corners the pocket's tool left, for the "Create rest operation" button and
@@ -69,9 +69,9 @@ struct ToolpathGeneration {
         return outputs.reduce(0) { $0 + $1.passes.count }
     }
 
-    /// The most passes any one toolpath of the result has (stepdowns, or a thread's radial
+    /// The most passes any one operation of the result has (stepdowns, or a thread's radial
     /// passes). The canvas preview draws all of them (see `ToolpathPreviewOptions.canvas2D`).
-    var maxPassesPerToolpath: Int {
+    var maxPassesPerOperation: Int {
         guard case .success(let outputs) = outcome else {
             return 0
         }
@@ -93,7 +93,7 @@ struct ToolpathGeneration {
         var seen = Set<String>()
 
         return outputs.flatMap(\.warnings)
-            .map { ToolpathGenerator.message(for: $0) }
+            .map { OperationGenerator.message(for: $0) }
             .filter { seen.insert($0).inserted }
     }
 
@@ -101,11 +101,11 @@ struct ToolpathGeneration {
         guard case .failure(let error) = outcome else {
             return nil
         }
-        return ToolpathGenerator.message(for: error, operation: source.operation.kind, toolpath: source)
+        return OperationGenerator.message(for: error, kind: source.options.kind, operation: source)
     }
 
-    /// False once the toolpath's settings or shapes were edited after generating.
-    func isCurrent(for toolpath: ToolpathData) -> Bool {
-        source == toolpath && !isLinkedSourceOutdated
+    /// False once the operation's settings or shapes were edited after generating.
+    func isCurrent(for operation: OperationData) -> Bool {
+        source == operation && !isLinkedSourceOutdated
     }
 }

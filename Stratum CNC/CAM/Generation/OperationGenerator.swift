@@ -1,15 +1,15 @@
 //
-//  ToolpathGenerator.swift
+//  OperationGenerator.swift
 //  Stratum CNC
 //
-//  Turns a `ToolpathData` (what the user configured in a toolpath cell) into
-//  real toolpaths by calling StratumCAM's `SCEngine.generateToolpaths`.
+//  Turns a `OperationData` (what the user configured in an operation cell) into
+//  real operations by calling StratumCAM's `SCEngine.generateToolpaths`.
 //
 
 import Foundation
 import StratumCAM
 
-enum ToolpathGenerator {
+enum OperationGenerator {
 
     enum GenerationError: Error, LocalizedError {
         case noShapes
@@ -20,7 +20,7 @@ enum ToolpathGenerator {
         case invalidOption(String)
         /// Rest machining: the linked pocket was deleted.
         case restSourceMissing
-        /// Rest machining: the linked toolpath isn't a pocket (any more).
+        /// Rest machining: the linked operation isn't a pocket (any more).
         case restSourceNotPocket
         /// Rest machining: the tool isn't smaller than the pocket's tool.
         case restToolNotSmaller
@@ -44,7 +44,7 @@ enum ToolpathGenerator {
             case .restSourceMissing:
                 return "The pocket this rest operation belongs to is no longer in the list."
             case .restSourceNotPocket:
-                return "A rest operation needs a pocket as its source, and the linked toolpath isn't one."
+                return "A rest operation needs a pocket as its source, and the linked operation isn't one."
             case .restToolNotSmaller:
                 return "The tool has to be smaller than the pocket's tool to reach its corners."
             case .noRestCorners:
@@ -62,7 +62,7 @@ enum ToolpathGenerator {
         let operation: SC.MachiningOperation
         let startZ: Double
         /// Rest machining only: the pocket whose corners are cut. The job runs it first to get the
-        /// corners its tool left (`contours` is empty then, a rest toolpath has no shapes of its own).
+        /// corners its tool left (`contours` is empty then, a rest operation has no shapes of its own).
         let restSource: RestSource?
         /// The selected shapes are slot *outlines*: turn each into the centre line the
         /// engine's `.slotting` expects before generating (see `run`).
@@ -72,7 +72,7 @@ enum ToolpathGenerator {
         let frame: SetupFrame
     }
 
-    /// The pocket a rest toolpath is linked to, as the engine needs it.
+    /// The pocket a rest operation is linked to, as the engine needs it.
     struct RestSource: Sendable {
         let contours: [SC.Contour]
         let tool: SC.ToolParams
@@ -80,38 +80,38 @@ enum ToolpathGenerator {
         let operation: SC.MachiningOperation
     }
 
-    /// Validates the toolpath and resolves its shapes against the objects'
+    /// Validates the operation and resolves its shapes against the objects'
     /// *current* position/scale/rotation on the canvas. Cheap, but reads
     /// canvas state, so call it on the main thread; then hand the `Job` to `run`.
     ///
-    /// - Parameter source: for a rest toolpath, the toolpath it is linked to (`nil` when that
+    /// - Parameter source: for a rest operation, the operation it is linked to (`nil` when that
     ///   one is gone). Ignored by every other operation.
-    /// - Parameter stepContours: resolves the toolpath's STEP edges (`stepTargets`) into contours.
+    /// - Parameter stepContours: resolves the operation's STEP edges (`stepTargets`) into contours.
     ///   They must already be in `frame`: the caller maps them (see `STEPWorkspace.contours(for:frame:)`).
-    /// - Parameter frame: the setup the toolpath is cut in (`.identity` for the top).
-    /// - Parameter stock: the stock of the toolpath's setup, for a facing of the whole stock. Without
+    /// - Parameter frame: the setup the operation is cut in (`.identity` for the top).
+    /// - Parameter stock: the stock of the operation's setup, for a facing of the whole stock. Without
     ///   one the canvas's stock is used.
-    static func prepare(for toolpath: ToolpathData,
-                        source: ToolpathData? = nil,
+    static func prepare(for operation: OperationData,
+                        source: OperationData? = nil,
                         canvasState: D2_CanvasState,
                         frame: SetupFrame = .identity,
                         stock: StockMaterial? = nil,
-                        stepContours: (ToolpathData) throws -> [SC.Contour] = { _ in [] }) throws -> Job {
+                        stepContours: (OperationData) throws -> [SC.Contour] = { _ in [] }) throws -> Job {
 
-        if toolpath.operation.isRest {
-            return try prepareRest(for: toolpath, source: source, canvasState: canvasState,
+        if operation.options.isRest {
+            return try prepareRest(for: operation, source: source, canvasState: canvasState,
                                    frame: frame, stock: stock, stepContours: stepContours)
         }
 
-        guard toolpath.hasGeometry else {
+        guard operation.hasGeometry else {
             throw GenerationError.noShapes
         }
-        try validateOptions(of: toolpath)
+        try validateOptions(of: operation)
 
-        var operation = makeOperation(from: toolpath)
+        var machiningOperation = makeOperation(from: operation)
 
         var contours: [SC.Contour] = []
-        if toolpath.cutsWholeStock {
+        if operation.cutsWholeStock {
             // The selected shapes are ignored: the facing covers the stock's footprint.
             guard let stock = stock ?? canvasState.stock else {
                 throw GenerationError.invalidOption("There is no stock to face. Choose a material first.")
@@ -121,7 +121,7 @@ enum ToolpathGenerator {
             contours = [frame.wholeFaceContour(of: stock)]
         } else {
             // 2D shapes are drawn flat on the canvas; `placeFlat` lays them on this setup's face.
-            for target in toolpath.targets {
+            for target in operation.targets {
                 guard let object = canvasState.object(withID: target.objectID) else {
                     throw GenerationError.objectNotFound
                 }
@@ -130,7 +130,7 @@ enum ToolpathGenerator {
                 }
                 contours += object.machineContours(forPathAt: target.pathIndex).map(frame.placeFlat)
             }
-            contours += try stepContours(toolpath)
+            contours += try stepContours(operation)
         }
         guard !contours.isEmpty else {
             throw GenerationError.noGeometry
@@ -142,72 +142,72 @@ enum ToolpathGenerator {
         // dotted line (`FacingSides.area(of:)`).
         // (A STEP edge is already in the setup's frame, unlike the canvas shapes the sides are
         // named for: on a bottom setup the two sides that swap are right for canvas shapes only.)
-        if toolpath.facesOnChosenSides {
+        if operation.facesOnChosenSides {
             guard let box = SC.Contour.xyBounds(of: contours) else {
                 throw GenerationError.noGeometry
             }
-            let area = frame.placeFlat(toolpath.operation.facingSides).area(of: box)
+            let area = frame.placeFlat(operation.options.facingSides).area(of: box)
             contours = [StockMaterial.rectangleContour(minX: Double(area.minX), minY: Double(area.minY),
                                                        maxX: Double(area.maxX), maxY: Double(area.maxY))]
-            operation = .facing(direction: toolpath.operation.direction,
+            machiningOperation = .facing(direction: operation.options.direction,
                                 extensionLength: 0,
-                                angle: toolpath.operation.facingAngle)
+                                angle: operation.options.facingAngle)
             PerfLog.log("gen", String(format: "facing on %@: %.2f × %.2f → %.2f × %.2f mm",
-                                      toolpath.operation.facingSides.summary,
+                                      operation.options.facingSides.summary,
                                       Double(box.width), Double(box.height), Double(area.width), Double(area.height)))
         }
 
         // A pocket that runs out through the edge: each outline is pushed out on the chosen
         // sides, where it reaches them (the sides are the canvas's, as for a facing).
-        if toolpath.extendsPocket {
-            let sides = frame.placeFlat(toolpath.operation.pocketExtension)
+        if operation.extendsPocket {
+            let sides = frame.placeFlat(operation.options.pocketExtension)
             contours = contours.extendingOutermost(by: sides)
-            PerfLog.log("gen", "pocket extended on \(toolpath.operation.pocketExtension.summary)")
+            PerfLog.log("gen", "pocket extended on \(operation.options.pocketExtension.summary)")
         }
 
-        logJobSummary(for: toolpath, contours: contours)
+        logJobSummary(for: operation, contours: contours)
 
         return Job(contours: contours,
-                   tool: makeTool(from: toolpath.tool, for: toolpath.operation.kind),
-                   settings: makeSettings(from: toolpath),
-                   operation: operation,
+                   tool: makeTool(from: operation.tool, for: operation.options.kind),
+                   settings: makeSettings(from: operation),
+                   operation: machiningOperation,
                    // A chamfer's start is the top of its bevel (from the edge's Z, which the library
                    // already uses); the Start Z field is not editable for it, so a stale value is
                    // not applied.
-                   startZ: toolpath.operation.kind == .chamfer ? 0 : toolpath.startZ,
+                   startZ: operation.options.kind == .chamfer ? 0 : operation.startZ,
                    restSource: nil,
-                   derivesSlotCenterline: toolpath.operation.kind == .slotting
-                       && toolpath.operation.slotSource == .outline,
+                   derivesSlotCenterline: operation.options.kind == .slotting
+                       && operation.options.slotSource == .outline,
                    frame: frame)
     }
 
-    /// A rest toolpath: checks the link to its pocket and the tool, and captures the pocket's own
+    /// A rest operation: checks the link to its pocket and the tool, and captures the pocket's own
     /// job so `run` can find the corners it leaves.
-    private static func prepareRest(for toolpath: ToolpathData,
-                                    source: ToolpathData?,
+    private static func prepareRest(for operation: OperationData,
+                                    source: OperationData?,
                                     canvasState: D2_CanvasState,
                                     frame: SetupFrame,
                                     stock: StockMaterial?,
-                                    stepContours: (ToolpathData) throws -> [SC.Contour]) throws -> Job {
+                                    stepContours: (OperationData) throws -> [SC.Contour]) throws -> Job {
 
-        guard toolpath.operation.restSourceID != nil, let source else {
+        guard operation.options.restSourceID != nil, let source else {
             throw GenerationError.restSourceMissing
         }
-        guard source.operation.kind == .pocket, !source.operation.isRest else {
+        guard source.options.kind == .pocket, !source.options.isRest else {
             throw GenerationError.restSourceNotPocket
         }
-        guard toolpath.tool.toolDiameter < source.tool.toolDiameter else {
+        guard operation.tool.toolDiameter < source.tool.toolDiameter else {
             throw GenerationError.restToolNotSmaller
         }
-        try validateOptions(of: toolpath)
+        try validateOptions(of: operation)
 
-        // The pocket and its rest toolpath are always in the same setup (`CAMModel` moves them together)
+        // The pocket and its rest operation are always in the same setup (`CAMModel` moves them together)
         let sourceJob = try prepare(for: source, canvasState: canvasState, frame: frame, stock: stock, stepContours: stepContours)
         return Job(contours: [],
-                   tool: makeTool(from: toolpath.tool, for: .pocket),
-                   settings: makeSettings(from: toolpath),
-                   operation: makeOperation(from: toolpath),
-                   startZ: toolpath.startZ,
+                   tool: makeTool(from: operation.tool, for: .pocket),
+                   settings: makeSettings(from: operation),
+                   operation: makeOperation(from: operation),
+                   startZ: operation.startZ,
                    restSource: RestSource(contours: sourceJob.contours,
                                           tool: sourceJob.tool,
                                           settings: sourceJob.settings,
@@ -267,7 +267,7 @@ enum ToolpathGenerator {
         return trimmed
     }
 
-    /// The pocket's toolpath gives the corners its tool left; the rest tool then cuts them.
+    /// The pocket's operation gives the corners its tool left; the rest tool then cuts them.
     private static func runRest(_ job: Job, source: RestSource, engine: SCEngine) throws -> [SC.OutputToolpath] {
         let pocket = try engine.generateToolpaths(from: source.contours,
                                                   tool: source.tool,
@@ -296,25 +296,25 @@ enum ToolpathGenerator {
         return rest
     }
 
-    /// The machine settings (feeds, speeds, depth, safe heights) for one toolpath. Used both when
-    /// generating the toolpath and when turning its result into G-code, so the two always agree.
-    static func makeSettings(from toolpath: ToolpathData) -> SC.MachineSettings {
-        let cutting = SC.CuttingData(spindleSpeed: Double(toolpath.spindleRPM),
-                                     feedRate: toolpath.feedRate,
-                                     plungeRate: toolpath.plungeRate,
-                                     stepdown: toolpath.stepDown,
-                                     stepoverPercentage: toolpath.stepOverFraction)
+    /// The machine settings (feeds, speeds, depth, safe heights) for one operation. Used both when
+    /// generating the operation and when turning its result into G-code, so the two always agree.
+    static func makeSettings(from operation: OperationData) -> SC.MachineSettings {
+        let cutting = SC.CuttingData(spindleSpeed: Double(operation.spindleRPM),
+                                     feedRate: operation.feedRate,
+                                     plungeRate: operation.plungeRate,
+                                     stepdown: operation.stepDown,
+                                     stepoverPercentage: operation.stepOverFraction)
 
         // The library measures depth down from the top of the stock (Z0).
         // `startZ` is handled afterwards by `droppingPasses(above:from:)`.
         // A counterbore has its own depth (and no End Z field); everything else cuts down to End Z.
-        let depth = toolpath.operation.kind == .counterbore
-            ? toolpath.operation.counterboreDepth
-            : toolpath.endZ
+        let depth = operation.options.kind == .counterbore
+            ? operation.options.counterboreDepth
+            : operation.endZ
 
         return SC.MachineSettings(cutting: cutting,
-                                  safeZ: toolpath.safeZ,
-                                  retractZ: min(toolpath.retractZ, toolpath.safeZ),
+                                  safeZ: operation.safeZ,
+                                  retractZ: min(operation.retractZ, operation.safeZ),
                                   targetDepth: abs(depth),
                                   // Between the layers of one operation the tool only lifts `retractZ`
                                   // above the layer it just cut, instead of going all the way up to
@@ -323,23 +323,23 @@ enum ToolpathGenerator {
                                   retractPolicy: .clearance,
                                   // Only the operations that use them read these (see
                                   // `SC.OperationRequirements.usesAllowance`); the rest ignore them.
-                                  allowance: toolpath.operation.stockToLeave,
-                                  finishingPass: toolpath.operation.finishingPass,
+                                  allowance: operation.options.stockToLeave,
+                                  finishingPass: operation.options.finishingPass,
                                   // Where the cut begins and how far above it the entry starts. A positive
                                   // Start Z is the top of the stock (see `droppingPasses`).
-                                  startZ: min(toolpath.startZ, 0),
-                                  startOffset: toolpath.startOffset)
+                                  startZ: min(operation.startZ, 0),
+                                  startOffset: operation.startOffset)
     }
 
-    /// A message fit for showing under the Generate button. `operation` (the operation the
-    /// error came from) lets a few generic engine errors say what actually went wrong; `toolpath`
+    /// A message fit for showing under the Generate button. `kind` (the kind of operation the
+    /// error came from) lets a few generic engine errors say what actually went wrong; `operation`
     /// (the settings it was generated from) lets them name the tool and the sizes involved.
     static func message(for error: Error,
-                        operation: SC.MachiningOperation.Kind? = nil,
-                        toolpath: ToolpathData? = nil) -> String {
+                        kind: SC.MachiningOperation.Kind? = nil,
+                        operation: OperationData? = nil) -> String {
 
         if let error = error as? GenerationError {
-            return error.errorDescription ?? "Couldn't generate the toolpath."
+            return error.errorDescription ?? "Couldn't generate the operation."
         }
         if let error = error as? SC.Error {
             switch error {
@@ -351,17 +351,17 @@ enum ToolpathGenerator {
                 return "A selected shape isn't a point or a closed circle. "
                     + "SVG circles are stored as lines and aren't recognised - use a DXF or drill-file circle."
             case .toolIncompatible:
-                switch operation {
+                switch kind {
                     case .chamfer:
                         return "A chamfer needs a V-bit: pick a tool with a tip angle."
                     case .counterbore:
                         return "The counterbore diameter must be larger than the tool."
                     case .threadMilling:
-                        return toolpath?.threadToolProblem ?? "Thread milling requires a thread mill bit."
+                        return operation?.threadToolProblem ?? "Thread milling requires a thread mill bit."
                     default:
-                        if let toolpath {
+                        if let operation {
                             return String(format: "The selected tool (%@, Ø%.2f mm) can't perform the %@ operation.",
-                                          toolpath.tool.name, toolpath.tool.toolDiameter, toolpath.operation.title.lowercased())
+                                          operation.tool.name, operation.tool.toolDiameter, operation.options.title.lowercased())
                         }
                         return "The selected tool can't perform this operation."
                 }
@@ -372,13 +372,13 @@ enum ToolpathGenerator {
                 case .chamferExceedsToolReach(required: let required, available: let available):
                     return "The tool is too short to chamfer this shape: the required reach is \(required) mm, but the available reach is only \(available) mm."
                 @unknown default:
-                return "Couldn't generate the toolpath (\(error))."
+                return "Couldn't generate the operation (\(error))."
             }
         }
         return error.localizedDescription
     }
 
-    /// A remark about a toolpath that was generated anyway (see `SC.Warning`).
+    /// A remark about an operation that was generated anyway (see `SC.Warning`).
     static func message(for warning: SC.Warning) -> String {
         switch warning {
             case .threadHoleLargerThanTarget(let available, let target):
@@ -394,7 +394,7 @@ enum ToolpathGenerator {
                 return String(format: "The tool's cutting length (%.2f mm) is less than the depth to mill (%.2f mm).",
                               fluteLength, depth)
             case .toolDoesNotFit(shapeSize: let shapeSize, toolDiameter: let toolDiameter):
-                return String(format: "A shape (about %.2f mm wide) is smaller than the tool (Ø%.2f mm), so no toolpath was generated for it.",
+                return String(format: "A shape (about %.2f mm wide) is smaller than the tool (Ø%.2f mm), so no operation was generated for it.",
                               shapeSize, toolDiameter)
         }
     }
@@ -448,7 +448,7 @@ enum ToolpathGenerator {
 
 // MARK: - App model -> StratumCAM model
 
-extension ToolpathGenerator {
+extension OperationGenerator {
 
     /// The library's kind of tool for one of the app's: conical bits (V-bit, chamfer, engraving)
     /// are V-bits, and the flat-bottomed cutters (end mill, corn, solder mask remover) flat end mills.
@@ -487,49 +487,49 @@ extension ToolpathGenerator {
     /// Rejects values the engine can't work with, with a message the user can act on.
     /// What counts as usable is up to the library (`SC.MachiningOperation.validate`); only the
     /// depth range is checked here, because Start Z is the app's own coordinate.
-    static func validateOptions(of toolpath: ToolpathData) throws {
-        let operation = makeOperation(from: toolpath)
+    static func validateOptions(of operation: OperationData) throws {
+        let machiningOperation = makeOperation(from: operation)
 
-        if operation.requirements.usesEndZ {
-            guard toolpath.endZ < toolpath.startZ else {
+        if machiningOperation.requirements.usesEndZ {
+            guard operation.endZ < operation.startZ else {
                 throw GenerationError.invalidDepth
             }
         }
 
         // The library only says "tool incompatible" for a thread that's too small for the cutter.
-        if toolpath.threadToolIsTooLarge, let problem = toolpath.threadToolProblem {
+        if operation.threadToolIsTooLarge, let problem = operation.threadToolProblem {
             throw GenerationError.invalidOption(problem)
         }
 
-        try operation.validate(tool: makeTool(from: toolpath.tool, for: toolpath.operation.kind))
+        try machiningOperation.validate(tool: makeTool(from: operation.tool, for: operation.options.kind))
 
         // The pocket's floor is left too, so there has to be more depth than stock.
-        if toolpath.stockToLeaveExceedsDepth {
+        if operation.stockToLeaveExceedsDepth {
             throw GenerationError.invalidOption(
                 String(format: "The stock to leave (%.2f mm) must be less than the pocket's depth (%.2f mm), because the floor is left too.",
-                       toolpath.operation.stockToLeave, abs(toolpath.endZ))
+                       operation.options.stockToLeave, abs(operation.endZ))
             )
         }
     }
 
-    /// The toolpath's operation and options as StratumCAM's `SC.MachiningOperation`.
+    /// The operation's operation and options as StratumCAM's `SC.MachiningOperation`.
     ///
     /// Not offered: the slot patterns `.trochoidal`/`.adaptive` and `EntryStrategy.fromOpenEnd` (they only make
     /// sense for slot outlines open at one or both ends, which the app doesn't derive yet).
     /// A contour's lead-in works with every entry (a ramp or helix is made at its start). An engraving takes a plunge or a ramp but no helix
     /// (see `SC.MachiningOperation.requirements`).
     ///
-    /// Internal (unlike the rest of this extension) because `ToolpathData.machiningOperation`
+    /// Internal (unlike the rest of this extension) because `OperationData.machiningOperation`
     /// reads it to build the form.
-    public static func makeOperation(from toolpath: ToolpathData) -> SC.MachiningOperation {
-        let options = toolpath.operation
+    public static func makeOperation(from operation: OperationData) -> SC.MachiningOperation {
+        let options = operation.options
         let direction = options.direction
-        let entry = makeEntry(from: toolpath.ramping, toolDiameter: Double(toolpath.tool.toolDiameter))
+        let entry = makeEntry(from: operation.ramping, toolDiameter: Double(operation.tool.toolDiameter))
 
         switch options.kind {
 
             case .contour:
-                return .contour(side: toolpath.contour,
+                return .contour(side: operation.contour,
                                 direction: direction,
                                 entry: entry,
                                 leadIn: options.contourLeadIn,
@@ -545,13 +545,13 @@ extension ToolpathGenerator {
                     return .pocket(direction: direction, pattern: .offset, entry: entry)
                 }
                 return .pocket(direction: direction,
-                               pattern: makePocketPattern(from: options, toolDiameter: Double(toolpath.tool.toolDiameter)),
+                               pattern: makePocketPattern(from: options, toolDiameter: Double(operation.tool.toolDiameter)),
                                entry: entry)
 
             case .pocket3D:
-                // No rest pass for a 3D pocket (a rest toolpath is made from a `.pocket`).
+                // No rest pass for a 3D pocket (a rest operation is made from a `.pocket`).
                 return .pocket3D(direction: direction,
-                                 pattern: makePocketPattern(from: options, toolDiameter: Double(toolpath.tool.toolDiameter)),
+                                 pattern: makePocketPattern(from: options, toolDiameter: Double(operation.tool.toolDiameter)),
                                  entry: entry)
 
             case .facing:
@@ -667,34 +667,34 @@ extension ToolpathGenerator {
 
 // MARK: - Diagnostics (PerfLog)
 
-extension ToolpathGenerator {
+extension OperationGenerator {
 
     /// What we hand to the engine. `entities` is the number of line/arc pieces the
     /// contours are chained from — SVG curves are flattened to short lines on import,
     /// so a visually simple shape can still be tens of thousands of entities.
-    static func logJobSummary(for toolpath: ToolpathData, contours: [SC.Contour]) {
+    static func logJobSummary(for operation: OperationData, contours: [SC.Contour]) {
         let entityCounts = contours.map { $0.entities.count }
         let totalEntities = entityCounts.reduce(0, +)
-        let expectedPasses = toolpath.stepDown > 0
-            ? Int((abs(toolpath.endZ - min(toolpath.startZ, 0)) / toolpath.stepDown).rounded(.up))
+        let expectedPasses = operation.stepDown > 0
+            ? Int((abs(operation.endZ - min(operation.startZ, 0)) / operation.stepDown).rounded(.up))
             : 0
-        let ramp = toolpath.ramping.enabled
-            ? "\(toolpath.ramping.type) angle=\(toolpath.ramping.angle)° length=\(toolpath.ramping.length)"
+        let ramp = operation.ramping.enabled
+            ? "\(operation.ramping.type) angle=\(operation.ramping.angle)° length=\(operation.ramping.length)"
             : "off"
 
-        PerfLog.log("gen", "job '\(toolpath.name)': \(toolpath.targets.count) shape(s) → \(contours.count) contour(s), "
+        PerfLog.log("gen", "job '\(operation.name)': \(operation.targets.count) shape(s) → \(contours.count) contour(s), "
                     + "\(totalEntities) entities (largest contour: \(entityCounts.max() ?? 0))")
-        let operation = toolpath.operation.kind == .contour
-            ? "contour/\(toolpath.contour)"
-            : "\(toolpath.operation.kind)"
+        let kindLabel = operation.options.kind == .contour
+            ? "contour/\(operation.contour)"
+            : "\(operation.options.kind)"
         var stock = ""
-        if toolpath.leavesStock {
-            let finishing = toolpath.operation.finishingPass ? " + finishing pass" : ""
-            stock = "stock to leave \(toolpath.operation.stockToLeave) mm\(finishing) · "
+        if operation.leavesStock {
+            let finishing = operation.options.finishingPass ? " + finishing pass" : ""
+            stock = "stock to leave \(operation.options.stockToLeave) mm\(finishing) · "
         }
-        PerfLog.log("gen", "job '\(toolpath.name)': \(operation) · tool Ø\(toolpath.tool.toolDiameter) · "
+        PerfLog.log("gen", "job '\(operation.name)': \(kindLabel) · tool Ø\(operation.tool.toolDiameter) · "
                     + stock
-                    + "stepdown \(toolpath.stepDown) · stepover \(toolpath.stepOverPercent)% (\(toolpath.stepOverMM.fixed(2)) mm) · Z \(toolpath.startZ)…\(toolpath.endZ) "
+                    + "stepdown \(operation.stepDown) · stepover \(operation.stepOverPercent)% (\(operation.stepOverMM.fixed(2)) mm) · Z \(operation.startZ)…\(operation.endZ) "
                     + "(≈\(expectedPasses) passes) · ramp: \(ramp)")
     }
 

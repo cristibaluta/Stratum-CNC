@@ -5,7 +5,7 @@
 
 import SwiftUI
 
-/// The macro list. Shown in place of the toolpaths list when the MACROS tab is active.
+/// The macro list. Shown in place of the passes list when the MACROS tab is active.
 struct MacrosListView: View {
 
     @ObservedObject var store: MacroStore

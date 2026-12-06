@@ -1,20 +1,20 @@
 //
-//  ToolpathGCodeBuilder.swift
+//  GCodeBuilder.swift
 //  Stratum CNC
 //
-//  Turns the toolpaths the user generated in CAM into a G-code program. StratumCAM only makes
-//  the toolpaths (waypoints + settings); everything G-code is written here:
-//    - the motion of each toolpath (`GCodeBuilder+Motion.swift`),
+//  Turns the operations the user generated in CAM into a G-code program. StratumCAM only makes
+//  the operations (waypoints + settings); everything G-code is written here:
+//    - the motion of each operation (`GCodeBuilder+Motion.swift`),
 //    - the tool changes, spindle, air and clearance moves between and around them,
 //    - the `;@MKR|…` header at the top (`MakeraGCodeHeaderWriter`) and the footer at the end.
 //
-//  Every height and speed comes from the toolpath's own `SC.MachineSettings`: nothing about the
+//  Every height and speed comes from the operation's own `SC.MachineSettings`: nothing about the
 //  machine is hardcoded here. Between operations the tool retracts to `safeZ`; between the passes
-//  of one operation it only lifts `retractZ` (decided when the toolpath is generated, see
-//  `ToolpathGenerator.makeSettings`).
+//  of one operation it only lifts `retractZ` (decided when the operation is generated, see
+//  `OperationGenerator.makeSettings`).
 //
 //  Two steps, so the slow part can run off the main thread:
-//    1. `plan(toolpaths:generations:)` — cheap. Decides which toolpaths are ready to be
+//    1. `plan(operations:generations:)` — cheap. Decides which operations are ready to be
 //       posted and which are not (and why). Reads CAM state, so call it on the main actor.
 //    2. `generate(_:)` — writes the program. Touches no shared state; safe on any thread.
 //
@@ -34,7 +34,7 @@
 //      …motion…
 //      G0 Z<safeZ>
 //      M9
-//      …next toolpath: a tool change only if the tool differs, a spindle start only if the speed does…
+//      …next operation: a tool change only if the tool differs, a spindle start only if the speed does…
 //      M5
 //      G28
 //      M2
@@ -45,9 +45,9 @@ import StratumCAM
 
 enum GCodeBuilder {
 
-    /// One toolpath, ready to go through the G-code engine. It keeps the settings the toolpath
+    /// One operation, ready to go through the G-code engine. It keeps the settings the operation
     /// was generated with (feed, plunge, spindle speed, safe heights…) because those differ
-    /// from one toolpath to the next, and the engine takes a single `MachineSettings` per call.
+    /// from one operation to the next, and the engine takes a single `MachineSettings` per call.
     ///
     /// `@unchecked Sendable`: same reasoning as `ComputedGeneration` in CAMModel. The engine
     /// output is never mutated after it's generated.
@@ -58,30 +58,30 @@ enum GCodeBuilder {
         let settings: SC.MachineSettings
     }
 
-    /// A toolpath left out of the program, and what the user has to do about it.
+    /// An operation left out of the program, and what the user has to do about it.
     struct Skipped {
         let name: String
         let reason: String
     }
 
     struct Plan {
-        /// In the same order as the toolpath list in CAM.
+        /// In the same order as the operation list in CAM.
         var sections: [Section] = []
         var skipped: [Skipped] = []
-        /// How many toolpaths the project has, whether they made it into `sections` or not.
+        /// How many operations the project has, whether they made it into `sections` or not.
         var totalCount = 0
 
         /// Why nothing can be generated. Only meaningful when `sections` is empty.
         var nothingToGenerateMessage: String {
             if totalCount == 0 {
-                return "This project has no toolpaths yet. In CAM, add a toolpath, select its shapes and press Generate."
+                return "This project has no operations yet. In CAM, add an operation, select its shapes and press Generate."
             }
-            return "None of the toolpaths is ready to become G-code:\n\n" + Self.bulletList(skipped)
+            return "None of the operations is ready to become G-code:\n\n" + Self.bulletList(skipped)
         }
 
-        /// Shown after a successful run that still had to leave some toolpaths out.
+        /// Shown after a successful run that still had to leave some operations out.
         var partialMessage: String {
-            "G-code was generated from \(sections.count) of \(totalCount) toolpaths. Not included:\n\n"
+            "G-code was generated from \(sections.count) of \(totalCount) operations. Not included:\n\n"
                 + Self.bulletList(skipped)
         }
 
@@ -92,58 +92,58 @@ enum GCodeBuilder {
 
     // MARK: Step 1 — what can be posted
 
-    /// Only a toolpath whose last "Generate" succeeded *and* still matches its current settings
+    /// Only an operation whose last "Generate" succeeded *and* still matches its current settings
     /// and shapes goes into the program. That is exactly what the preview in CAM shows, so the
     /// G-code can never disagree with what the user looked at. Anything else is reported, not
-    /// silently dropped — a missing toolpath in a CNC job should never be a surprise.
+    /// silently dropped — a missing operation in a CNC job should never be a surprise.
     ///
     /// A program is one setup: the stock has to be turned between setups, so a program that
     /// carried on from one into the next would cut in the wrong frame. Pass the `setup` to post.
-    /// Without one, a project with several setups is refused (every toolpath is reported), never
+    /// Without one, a project with several setups is refused (every operation is reported), never
     /// merged; a project with a single setup posts as before.
-    static func plan(toolpaths allToolpaths: [ToolpathData],
-                     generations: [UUID: ToolpathGeneration],
+    static func plan(operations allOperations: [OperationData],
+                     generations: [UUID: OperationGeneration],
                      setup: Setup? = nil) -> Plan {
 
-        if setup == nil, Set(allToolpaths.compactMap(\.setupID)).count > 1 {
-            var refused = Plan(totalCount: allToolpaths.count)
-            refused.skipped = allToolpaths.map {
+        if setup == nil, Set(allOperations.compactMap(\.setupID)).count > 1 {
+            var refused = Plan(totalCount: allOperations.count)
+            refused.skipped = allOperations.map {
                 Skipped(name: $0.name, reason: "the project has several setups. Generate the G-code one setup at a time.")
             }
             return refused
         }
-        let toolpaths = setup.map { setup in allToolpaths.filter { $0.setupID == setup.id } } ?? allToolpaths
+        let operations = setup.map { setup in allOperations.filter { $0.setupID == setup.id } } ?? allOperations
 
-        var plan = Plan(totalCount: toolpaths.count)
+        var plan = Plan(totalCount: operations.count)
 
-        for toolpath in toolpaths {
-            guard toolpath.hasGeometry else {
-                plan.skipped.append(Skipped(name: toolpath.name, reason: "no shapes selected."))
+        for operation in operations {
+            guard operation.hasGeometry else {
+                plan.skipped.append(Skipped(name: operation.name, reason: "no shapes selected."))
                 continue
             }
-            guard let generation = generations[toolpath.id] else {
-                plan.skipped.append(Skipped(name: toolpath.name, reason: "not generated yet. Press Generate in CAM."))
+            guard let generation = generations[operation.id] else {
+                plan.skipped.append(Skipped(name: operation.name, reason: "not generated yet. Press Generate in CAM."))
                 continue
             }
             switch generation.outcome {
             case .failure:
                 let detail = generation.errorMessage ?? "unknown error."
-                plan.skipped.append(Skipped(name: toolpath.name, reason: "generation failed. \(detail)"))
+                plan.skipped.append(Skipped(name: operation.name, reason: "generation failed. \(detail)"))
 
             case .success(let outputs):
-                guard generation.isCurrent(for: toolpath) else {
-                    plan.skipped.append(Skipped(name: toolpath.name,
+                guard generation.isCurrent(for: operation) else {
+                    plan.skipped.append(Skipped(name: operation.name,
                                                 reason: "changed since it was generated. Press Generate in CAM again."))
                     continue
                 }
                 guard generation.passCount > 0 else {
-                    plan.skipped.append(Skipped(name: toolpath.name, reason: "it has no cutting passes."))
+                    plan.skipped.append(Skipped(name: operation.name, reason: "it has no cutting passes."))
                     continue
                 }
-                plan.sections.append(Section(name: toolpath.name,
-                                             tool: toolpath.tool,
+                plan.sections.append(Section(name: operation.name,
+                                             tool: operation.tool,
                                              outputs: outputs,
-                                             settings: ToolpathGenerator.makeSettings(from: generation.source)))
+                                             settings: OperationGenerator.makeSettings(from: generation.source)))
             }
         }
         return plan
@@ -175,7 +175,7 @@ enum GCodeBuilder {
             let settings: SC.MachineSettings
 
             var spindleSpeed: Double { settings.cutting.spindleSpeed }
-            /// Retract height between operations: the toolpath's safe Z.
+            /// Retract height between operations: the operation's safe Z.
             var clearanceZ: Double { settings.safeZ }
         }
 
@@ -205,7 +205,7 @@ enum GCodeBuilder {
         var lines = MakeraGCodeHeaderWriter.header(
             job: MakeraGCodeHeaderWriter.JobInfo(stock: stock),
             tools: toolsInOrder.map { (tool: $0, number: toolNumbers[$0.id] ?? 0) },
-            toolpaths: pieces.map { (name: $0.section.name, toolNumber: toolNumbers[$0.section.tool.id] ?? 0) },
+            operations: pieces.map { (name: $0.section.name, toolNumber: toolNumbers[$0.section.tool.id] ?? 0) },
             estimatedSeconds: pieces.reduce(0.0) { $0 + GCodeTimeEstimator.estimateSeconds(of: $1.motion) })
 
         lines.append("G90 G21")
@@ -216,7 +216,7 @@ enum GCodeBuilder {
             lines.append("; WARNING: \(warning)")
         }
 
-        // Body. What is in the spindle and how fast it turns, so that a toolpath only changes what
+        // Body. What is in the spindle and how fast it turns, so that an operation only changes what
         // is different from the one before it (Makera does the same).
         var currentTool: Int?
         var currentSpeed: Double?
@@ -230,7 +230,7 @@ enum GCodeBuilder {
 
             if currentTool != toolNumber {
                 if currentTool != nil {
-                    lines.append("M5") // the previous toolpath left the spindle running
+                    lines.append("M5") // the previous operation left the spindle running
                 }
                 lines.append("; T\(toolNumber)-\(MakeraGCodeHeaderWriter.clean(piece.section.tool.name))")
                 lines.append("T\(toolNumber) M6")

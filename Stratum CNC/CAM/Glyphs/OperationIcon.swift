@@ -8,7 +8,7 @@
 import SwiftUI
 import StratumCAM
 
-/// The icon of an operation, shared by the toolpath rows, the toolpath details and the pickers.
+/// The icon of an operation, shared by the operation rows, the operation details and the pickers.
 /// The area an operation mills is filled (a pocket is a filled square, a drill a filled circle,
 /// a slot a filled low capsule); one that only follows a line is an outline (contour, bore). The
 /// thread mill, the chamfer, the engrave and the rest operation keep a drawing or SF Symbol of

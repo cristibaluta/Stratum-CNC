@@ -25,7 +25,7 @@ struct AlignmentPinsSpec: Codable, Hashable {
 }
 
 /// The pins as saved in project.json, in the fixtures of a stock. The id is the canvas object's id,
-/// kept across rebuilds so toolpaths that cut the pins keep pointing at them.
+/// kept across rebuilds so operations that cut the pins keep pointing at them.
 struct AlignmentPinsData: Codable, Hashable, Identifiable {
     var id: UUID
     var name: String

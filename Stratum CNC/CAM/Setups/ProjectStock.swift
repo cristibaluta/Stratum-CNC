@@ -20,7 +20,7 @@ struct ProjectStock: Identifiable, Codable, Hashable, @unchecked Sendable {
     var id = UUID()
     var stock: StockMaterial
     /// What is attached to this stock: the alignment pins. One entry per set of pins; the id is the
-    /// id of the canvas object built from it, kept across rebuilds so toolpaths that cut the pins
+    /// id of the canvas object built from it, kept across rebuilds so operations that cut the pins
     /// keep pointing at them.
     var fixtures: [AlignmentPinsData] = []
 
@@ -87,7 +87,7 @@ enum ProjectStocks {
         if !legacyPins.isEmpty {
             for (n, index) in stocks.indices.enumerated() {
                 let material = stocks[index].stock
-                // The first stock keeps the pins' ids, because toolpaths point at them; the others
+                // The first stock keeps the pins' ids, because operations point at them; the others
                 // get their own copies, as every fixture needs an id of its own
                 stocks[index].fixtures = legacyPins.compactMap { pins in
                     guard let spec = AlignmentPins.fitted(pins.spec, on: material) else {

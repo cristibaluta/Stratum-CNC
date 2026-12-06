@@ -90,7 +90,7 @@ struct GCodeTableView: NSViewRepresentable {
             }
         }
 
-        // A toolpath selection requests a one-time jump to the toolpath's
+        // A pass selection requests a one-time jump to the pass's
         // first G-code line. This is deliberately separate from
         // highlightedLine, which may be driven by a running CNC job.
         if coordinator.lastRequestedLine != requestedLine {
@@ -225,7 +225,7 @@ struct GCodeTableView: View {
                     proxy.scrollTo(line)
                 }
             }
-            // A toolpath selection requests a one-time jump to the toolpath's
+            // A pass selection requests a one-time jump to the pass's
             // first G-code line (separate from `highlightedLine`, which may be
             // driven by a running job).
             .onChange(of: requestedLine) { _, line in

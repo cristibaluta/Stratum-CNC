@@ -11,7 +11,7 @@
 //  switch, so the list and the panels can't disagree:
 //    Model  -> `STEPDocumentScene.isModelVisible`
 //    Stock  -> the screen's stock visibility (the material panel, saved with the project)
-//  The rest (shapes, toolpaths, anchor, axes) are `D2_CanvasState.hiddenLayers`;
+//  The rest (shapes, operations, anchor, axes) are `D2_CanvasState.hiddenLayers`;
 //  `CAMSceneModel` leaves them out of the scene.
 //
 
@@ -24,10 +24,10 @@ struct CAMLayersOverlay: View {
     @ObservedObject var workspace: STEPWorkspace
     /// The screen's single funnel for stock visibility (`CAMView.stockVisibleBinding`).
     let isStockVisible: Binding<Bool>
-    /// The Toolpaths row (`CAMModel.showsAllToolpaths`): checked, every toolpath is shown while
-    /// none is open; the open toolpath is always shown. The row is there while the project has toolpaths.
+    /// The Toolpaths row (`CAMModel.showsAllToolpaths`): checked, every operation is shown while
+    /// none is open; the open operation is always shown. The row is there while the project has operations.
     var showsAllToolpaths: Binding<Bool> = .constant(false)
-    var hasToolpaths = false
+    var hasOperations = false
 
     var body: some View {
         // `isModelVisible` is each scene's own, so the row has to watch all of them
@@ -58,7 +58,7 @@ struct CAMLayersOverlay: View {
         if canvasState.stock != nil {
             layers.append(.stock)
         }
-        if hasToolpaths {
+        if hasOperations {
             layers.append(.toolpaths)
         }
         layers.append(.anchor)

@@ -20,7 +20,7 @@ final class D2_CanvasState: ObservableObject, Equatable {
     @Published private(set) var selectedObjectIDs: Set<UUID> = []
     @Published private(set) var selectedPaths: [PathSelection] = []
 
-    /// True while the user is picking shapes for a toolpath. In this mode a
+    /// True while the user is picking shapes for an operation. In this mode a
     /// click on a path toggles it in `pickedPaths`, empty-space clicks do
     /// nothing, and the regular object/path selection is frozen.
     @Published private(set) var isPickingPaths: Bool = false
@@ -29,7 +29,7 @@ final class D2_CanvasState: ObservableObject, Equatable {
     @Published private(set) var pickedPaths: [PathSelection] = []
 
     /// Fired after every change to `pickedPaths` made while picking, with the
-    /// full current list. CAMModel writes it into the toolpath being edited.
+    /// full current list. CAMModel writes it into the operation being edited.
     var onPickedPathsChanged: (([PathSelection]) -> Void)?
 
     /// Whether the stock should be drawn.
@@ -53,7 +53,7 @@ final class D2_CanvasState: ObservableObject, Equatable {
     ///
     /// Deliberately NOT @Published: it changes on every pinch tick, and
     /// publishing it made SwiftUI re-evaluate the whole CAMView (inspector,
-    /// material panel, every toolpath cell) at that rate, for nothing — the
+    /// material panel, every operation cell) at that rate, for nothing — the
     /// canvas repaints itself after each zoom (see D2_CanvasNSView.magnify).
     /// A SwiftUI view that needs to show the zoom level (e.g. the zoom
     /// toolbar, currently disabled) must trigger its own refresh.
@@ -68,7 +68,7 @@ final class D2_CanvasState: ObservableObject, Equatable {
     var onObjectsChanged: (() -> Void)?
 
     /// Called after the user selects objects (list or canvas). The owner uses it to close an
-    /// open toolpath: objects and a toolpath are never selected at the same time.
+    /// open operation: objects and an operation are never selected at the same time.
     var onObjectSelected: (() -> Void)?
 
     func setToolpathsPath(_ path: CGPath?) {
@@ -133,7 +133,7 @@ final class D2_CanvasState: ObservableObject, Equatable {
         var tabs: [SC.HoldingTab]
     }
 
-    /// The tabs drawn on the canvas: only for the open toolpath, and only when it has some.
+    /// The tabs drawn on the canvas: only for the open operation, and only when it has some.
     @Published private(set) var holdingTabs: HoldingTabsOverlay?
 
     /// Does nothing when the tabs are the same, so it is cheap to call after any edit.
@@ -233,7 +233,7 @@ final class D2_CanvasState: ObservableObject, Equatable {
 
     // MARK: Selection
 
-    /// Replaces the selection with one object. Selecting an object closes any open toolpath
+    /// Replaces the selection with one object. Selecting an object closes any open operation
     /// (see `onObjectSelected`).
     func selectObject(_ id: UUID) {
         guard objects.contains(where: { $0.id == id }) else {
@@ -316,11 +316,11 @@ final class D2_CanvasState: ObservableObject, Equatable {
 
     // MARK: Path picking mode
     //
-    // Entered from a toolpath cell ("Select shapes"), left again from the same
+    // Entered from an operation cell ("Select shapes"), left again from the same
     // cell ("Done"). While active, the canvas toggles shapes in and out of
     // `pickedPaths` on click instead of touching the normal selection.
 
-    /// Enters picking mode, seeded with the toolpath's existing targets.
+    /// Enters picking mode, seeded with the operation's existing targets.
     /// Normal selection is cleared so red/blue highlights don't compete with
     /// the picked-shape highlight.
     func beginPickingPaths(initial: [PathSelection]) {
@@ -533,7 +533,7 @@ final class D2_CanvasState: ObservableObject, Equatable {
 
     /// Used by the inspector's eye toggle. Deliberately does NOT call
     /// `onObjectsChanged` — that callback discards every generated
-    /// toolpath, on the assumption that geometry just changed (see
+    /// operation, on the assumption that geometry just changed (see
     /// `CAMModel.init`'s `discardGenerations()`), which visibility never
     /// does. `objectWillChange.send()` alone is enough to repaint the
     /// canvas and refresh the inspector's eye icon.

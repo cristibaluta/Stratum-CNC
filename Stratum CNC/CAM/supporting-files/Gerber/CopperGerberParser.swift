@@ -14,7 +14,7 @@ import iOverlay
 ///
 /// This is deliberately separate from `SingleGerberParser`: display layers can keep
 /// their original DXF primitives, while copper layers need physical-width geometry
-/// and polygon boolean operations for CNC toolpaths.
+/// and polygon boolean operations for CNC operations.
 final class CopperGerberParser {
 
     private enum Polarity {
@@ -374,7 +374,7 @@ final class CopperGerberParser {
 
         case .rectangle(let width, let height):
             // A rectangular Gerber aperture swept along a segment is the Minkowski
-            // sum of the segment and the rectangle. For copper/toolpath purposes this
+            // sum of the segment and the rectangle. For copper/operation purposes this
             // polygon approximation preserves the physical width and square ends.
             add(path: rectangularSweep(from: a, to: b,
                                        width: width * scale,

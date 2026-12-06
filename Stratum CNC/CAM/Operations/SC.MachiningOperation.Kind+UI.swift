@@ -18,7 +18,7 @@ extension SC.MachiningOperation {
 
 extension SC.MachiningOperation.Kind {
 
-    /// The order and grouping used by the picker menu. A rest toolpath isn't in it: it needs a
+    /// The order and grouping used by the picker menu. A rest operation isn't in it: it needs a
     /// source pocket, so it's made with "Create rest operation" on a pocket
     /// (see `OperationSettings.isRest`).
     static let groups: [[SC.MachiningOperation.Kind]] = [
@@ -131,14 +131,14 @@ extension SC.MachiningOperation.Kind {
     }
 
     /// "<Title> N" with the lowest free N among `existingNames`, so auto-generated
-    /// toolpath names stay distinguishable within their own operation category
+    /// operation names stay distinguishable within their own operation category
     /// (`Contour 1`, `Contour 2`, `Pocket 1`, ...) instead of sharing one counter
     /// across every kind of operation.
     func nextName(among existingNames: Set<String>) -> String {
         Self.nextName(titled: title, among: existingNames)
     }
 
-    /// Same, for a title that isn't a kind's own (a rest toolpath's "Rest").
+    /// Same, for a title that isn't a kind's own (a rest operation's "Rest").
     static func nextName(titled title: String, among existingNames: Set<String>) -> String {
         var number = 1
         while existingNames.contains("\(title) \(number)") {

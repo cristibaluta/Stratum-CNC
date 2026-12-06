@@ -14,22 +14,22 @@ import CoreGraphics
 struct ToolpathPreviewInput {
 
     let canvasState: D2_CanvasState
-    let toolpaths: [ToolpathData]
+    let operations: [OperationData]
     let setups: [Setup]
     let stocks: [ProjectStock]
     let activeSetupID: UUID
-    let selectedToolpathID: UUID?
+    let selectedOperationID: UUID?
     /// The legend's "All toolpaths" (see `CAMModel.showsAllToolpaths`)
     let showsAllToolpaths: Bool
     /// A setup (not an object) is selected in the Objects list
     let isSetupSelected: Bool
     /// Draw the corners the open pocket's tool couldn't reach
     let showsRestAreas: Bool
-    let generations: [UUID: ToolpathGeneration]
+    let generations: [UUID: OperationGeneration]
 
-    /// The toolpath's setup. A toolpath whose setup is gone (it was saved without setups) is in the first.
-    func setup(for toolpath: ToolpathData) -> Setup {
-        setups.first { $0.id == toolpath.setupID } ?? setups[0]
+    /// The operation's setup. An operation whose setup is gone (it was saved without setups) is in the first.
+    func setup(for operation: OperationData) -> Setup {
+        setups.first { $0.id == operation.setupID } ?? setups[0]
     }
 
     /// The stock a setup is cut from (the first one for a setup whose stock is gone).
@@ -37,29 +37,29 @@ struct ToolpathPreviewInput {
         (stocks.first { $0.id == setup.stockID } ?? stocks[0]).stock
     }
 
-    /// Whether `toolpath`'s result is on the canvas now: the open toolpath, or, when none
-    /// is open and `showsAllToolpaths` is on, every toolpath of the active setup.
-    func isShownOnCanvas(_ toolpath: ToolpathData) -> Bool {
-        if let selectedToolpathID {
-            // No setup selected (an object is): no toolpaths on the canvas
-            return isSetupSelected && toolpath.id == selectedToolpathID
+    /// Whether `operation`'s result is on the canvas now: the open operation, or, when none
+    /// is open and `showsAllToolpaths` is on, every operation of the active setup.
+    func isShownOnCanvas(_ operation: OperationData) -> Bool {
+        if let selectedOperationID {
+            // No setup selected (an object is): no operations on the canvas
+            return isSetupSelected && operation.id == selectedOperationID
         }
-        return showsAllToolpaths && setup(for: toolpath).id == activeSetupID
+        return showsAllToolpaths && setup(for: operation).id == activeSetupID
     }
 
-    func isInActiveSetup(_ toolpath: ToolpathData) -> Bool {
-        setups.count < 2 || setup(for: toolpath).id == activeSetupID
+    func isInActiveSetup(_ operation: OperationData) -> Bool {
+        setups.count < 2 || setup(for: operation).id == activeSetupID
     }
 
-    /// The open toolpath's result, if it can be scrubbed: the last Generate worked,
-    /// cut something, and the toolpath still matches it (an outdated result would
+    /// The open operation's result, if it can be scrubbed: the last Generate worked,
+    /// cut something, and the operation still matches it (an outdated result would
     /// be previewed with settings it no longer has).
-    var scrubbableGeneration: ToolpathGeneration? {
-        guard let id = selectedToolpathID,
-              let toolpath = toolpaths.first(where: { $0.id == id }),
+    var scrubbableGeneration: OperationGeneration? {
+        guard let id = selectedOperationID,
+              let operation = operations.first(where: { $0.id == id }),
               let generation = generations[id],
               generation.scrub != nil,
-              generation.isCurrent(for: toolpath) else {
+              generation.isCurrent(for: operation) else {
             return nil
         }
         return generation
@@ -79,18 +79,18 @@ final class ToolpathPreviewController {
 
     // MARK: Overlay
 
-    /// Redraws the canvas's toolpath overlay: the open toolpath's result and nothing else, or,
-    /// with none open and `showsAllToolpaths` on, every toolpath's. With neither the canvas shows none. Also runs when results are cleared
+    /// Redraws the canvas's toolpath overlay: the open operation's result and nothing else, or,
+    /// with none open and `showsAllToolpaths` on, every operation's. With neither the canvas shows none. Also runs when results are cleared
     /// (object edited, project cleared), which removes the overlay.
     func updatePreview(_ input: ToolpathPreviewInput) {
         let t0 = PerfLog.now()
         defer {
             PerfLog.log("gen", "updateToolpathPreview took \(PerfLog.fmt(PerfLog.ms(since: t0)))")
         }
-        // While the open toolpath is being scrubbed, the scrubber draws it instead.
+        // While the open operation is being scrubbed, the scrubber draws it instead.
         // Only the active setup's: another setup is cut with the stock turned, so its overlay
-        // would sit on the wrong side of the part (opening a toolpath makes its setup the active one).
-        let paths = input.canvasState.toolpathScrub != nil ? [] : input.toolpaths
+        // would sit on the wrong side of the part (opening an operation makes its setup the active one).
+        let paths = input.canvasState.toolpathScrub != nil ? [] : input.operations
             .filter { input.isShownOnCanvas($0) && input.isInActiveSetup($0) }
             .compactMap { input.generations[$0.id]?.previewPath }
 
@@ -114,12 +114,12 @@ final class ToolpathPreviewController {
     /// always being scrubbed.
     func updateRestRegions(_ input: ToolpathPreviewInput) {
         guard input.showsRestAreas,
-              let id = input.selectedToolpathID,
-              let toolpath = input.toolpaths.first(where: { $0.id == id }),
-              toolpath.operation.kind == .pocket,
-              !toolpath.operation.isRest,
+              let id = input.selectedOperationID,
+              let operation = input.operations.first(where: { $0.id == id }),
+              operation.options.kind == .pocket,
+              !operation.options.isRest,
               let generation = input.generations[id],
-              generation.isCurrent(for: toolpath) else {
+              generation.isCurrent(for: operation) else {
 
             input.canvasState.setRestRegionsPath(nil)
             return
@@ -127,7 +127,7 @@ final class ToolpathPreviewController {
         input.canvasState.setRestRegionsPath(generation.restPath)
     }
 
-    /// The shown toolpaths' results for the 3D view (the open toolpath's, or all of them), as one
+    /// The shown operations' results for the 3D view (the open operation's, or all of them), as one
     /// group per setup's face, faded when that setup is not the active one. A group carries the
     /// height of its face's z0 in the part's frame, so the canvas puts it on that face and the
     /// turn to the active face does the rest.
@@ -144,7 +144,7 @@ final class ToolpathPreviewController {
             }
         }
         for setup in input.setups {
-            let results = input.toolpaths
+            let results = input.operations
                 .filter { input.isShownOnCanvas($0) && input.setup(for: $0).id == setup.id }
                 .compactMap { input.generations[$0.id] }
             let key = results.map(\.id)
@@ -180,8 +180,8 @@ final class ToolpathPreviewController {
 
     // MARK: Scrubbing
 
-    /// Keeps the canvas's scrub preview in step with the open toolpath: starts it
-    /// (at the end, i.e. the whole toolpath) when the open toolpath has a scrubbable
+    /// Keeps the canvas's scrub preview in step with the open operation: starts it
+    /// (at the end, i.e. the whole operation) when the open operation has a scrubbable
     /// result, replaces it when a new one lands, and ends it when there is none.
     /// A no-op while nothing changed, so it is cheap to call after any edit.
     func syncScrub(_ input: ToolpathPreviewInput, refreshPreview: Bool = true) {

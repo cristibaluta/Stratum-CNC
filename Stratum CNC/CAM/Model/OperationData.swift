@@ -1,5 +1,5 @@
 //
-//  ContourToolpath.swift
+//  ContourOperation.swift
 //  Stratum CNC
 //
 //  Created by Cristian Baluta on 24.08.2026.
@@ -8,12 +8,12 @@
 import SwiftUI
 import StratumCAM
 
-struct ToolpathData: Identifiable, Codable, Hashable {
+struct OperationData: Identifiable, Codable, Hashable {
     var id = UUID()
 
     var name: String
 
-    /// The tool in full, as it is in the project's `tools.json`. The toolpath file keeps only its
+    /// The tool in full, as it is in the project's `tools.json`. The operation file keeps only its
     /// id (`toolID`); the full tool is looked up when the file is read (see `CodingUserInfoKey.projectTools`).
     var tool: Tool
 
@@ -34,7 +34,7 @@ struct ToolpathData: Identifiable, Codable, Hashable {
     var stepOverPercent: Double
     /// The high travel height (mm): where the tool starts and ends and rapids between cuts far apart.
     var safeZ: Double
-    /// The low travel height (mm) for the hops between passes. Never above `safeZ` (see `ToolpathGenerator.makeSettings`).
+    /// The low travel height (mm) for the hops between passes. Never above `safeZ` (see `OperationGenerator.makeSettings`).
     var retractZ: Double = 1
     /// How far above Start Z (mm, positive) the entry starts: the tool rapids down to here, then
     /// enters. A ramp or helix begins its angled descent from here, in the air; a plunge feeds
@@ -42,21 +42,21 @@ struct ToolpathData: Identifiable, Codable, Hashable {
     /// Maps to `SC.MachineSettings.startOffset`. Saved as `entryZ` (and, briefly, `rampStartZ`) in older projects.
     var startOffset: Double = 1
 
-    /// The contours (paths on the canvas) this toolpath cuts. Empty until the
-    /// user picks some — picked on the canvas while the toolpath is open (see CAMModel.selectedToolpathID).
+    /// The contours (paths on the canvas) this operation cuts. Empty until the
+    /// user picks some — picked on the canvas while the operation is open (see CAMModel.selectedOperationID).
     var targets: [PathSelection] = []
 
-    /// The STEP model edges this toolpath cuts, picked in the 3D canvas. Cut together with `targets`.
+    /// The STEP model edges this operation cuts, picked in the 3D canvas. Cut together with `targets`.
     var stepTargets: [STEPEdgeTarget] = []
 
-    /// The setup (stock orientation) this toolpath is cut in; see `Setup`. `nil` only on projects
+    /// The setup (stock orientation) this operation is cut in; see `Setup`. `nil` only on projects
     /// saved before setups existed: `CAMModel` puts those in the first setup when it loads them.
     var setupID: UUID? = nil
 
-    /// What the toolpath does (contour, pocket, drill…) and that operation's own options.
+    /// What the operation does (contour, pocket, drill…) and that operation's own options.
     /// `contour` (the contour's side) and `ramping` (the entry) above are used by the
     /// operations that have them; see `SC.MachiningOperation.Kind`.
-    var operation = OperationSettings()
+    var options = OperationSettings()
 
     // Explicit so the legacy keys can be read on decode (see init(from:) below)
     // without being written back on encode, and so the tool is saved as its id only.
@@ -67,18 +67,18 @@ struct ToolpathData: Identifiable, Codable, Hashable {
         case feedRate, plungeRate, spindleRPM
         case stepDown, stepOverPercent, safeZ, retractZ, startOffset
         case targets, stepTargets, setupID
-        case operation
+        case options = "operation"   // the saved key keeps its old name
     }
 }
 
 extension CodingUserInfoKey {
 
-    /// The project's `tools.json` as `[UUID: Tool]`: what `ToolpathData` turns its saved `toolID`
-    /// back into a tool with. Set on the decoder that reads `toolpaths.json`.
+    /// The project's `tools.json` as `[UUID: Tool]`: what `OperationData` turns its saved `toolID`
+    /// back into a tool with. Set on the decoder that reads `operations.json`.
     static let projectTools = CodingUserInfoKey(rawValue: "stratum.projectTools")!
 }
 
-extension ToolpathData {
+extension OperationData {
 
     /// The only place the stepover limits live (% of tool diameter), matching what the
     /// generator accepts.
@@ -89,7 +89,7 @@ extension ToolpathData {
     }
 
     /// Trochoidal loop pitch, % of the tool radius: what the library accepts (see
-    /// `ToolpathGenerator.parameterMessage`).
+    /// `OperationGenerator.parameterMessage`).
     static let trochoidalPitchRange: ClosedRange<Double> = 5...100
 
     static func clampedTrochoidalPitch(_ percent: Double) -> Double {
@@ -130,7 +130,7 @@ extension ToolpathData {
     /// The adaptive load in mm for the current tool, which is what the library takes. Also the
     /// read-out in the panel.
     var adaptiveLoadMM: Double {
-        Double(tool.toolDiameter) * operation.pocketAdaptiveLoadPercent / 100
+        Double(tool.toolDiameter) * options.pocketAdaptiveLoadPercent / 100
     }
 
     /// The stepover as a fraction of the tool diameter, which is what the library takes.
@@ -146,38 +146,38 @@ extension ToolpathData {
     /// Whether the roughing leaves stock: some is set, and the operation (as configured) can
     /// leave it (`requirements.usesAllowance`; a contour cut on the line has no side to leave it on).
     var leavesStock: Bool {
-        operation.stockToLeave > 0 && machiningOperation.requirements.usesAllowance
+        options.stockToLeave > 0 && machiningOperation.requirements.usesAllowance
     }
 
     /// A pocket leaves its floor as well, so the stock to leave has to be less than the depth.
     /// A contour cuts all the way through and only leaves its wall.
     var stockToLeaveExceedsDepth: Bool {
-        operation.kind == .pocket && leavesStock && operation.stockToLeave >= abs(endZ) - 1e-9
+        options.kind == .pocket && leavesStock && options.stockToLeave >= abs(endZ) - 1e-9
     }
 
     /// A facing of the selected shapes that runs past their bounding box, each side by its own
     /// length. The library only extends every side by the same length, so
-    /// `ToolpathGenerator.prepare` hands it the finished rectangle instead.
+    /// `OperationGenerator.prepare` hands it the finished rectangle instead.
     var facesOnChosenSides: Bool {
-        operation.kind == .facing
-            && !operation.facingWholeStock
-            && !operation.facingSides.isNone
+        options.kind == .facing
+            && !options.facingWholeStock
+            && !options.facingSides.isNone
     }
 
     /// A pocket whose outline is pushed out on some sides (see `SC.Contour.extendedOutline`).
     var extendsPocket: Bool {
-        operation.kind == .pocket && !operation.isRest && !operation.pocketExtension.isNone
+        options.kind == .pocket && !options.isRest && !options.pocketExtension.isNone
     }
 
-    /// A facing toolpath set to cover the whole stock; the selected shapes are ignored.
+    /// A facing operation set to cover the whole stock; the selected shapes are ignored.
     var cutsWholeStock: Bool {
-        operation.kind == .facing && operation.facingWholeStock
+        options.kind == .facing && options.facingWholeStock
     }
 
     /// Whether there is anything to cut: selected shapes, or the whole stock.
     var hasGeometry: Bool {
-        if operation.isRest {
-            return operation.restSourceID != nil   // its geometry is its source pocket's corners
+        if options.isRest {
+            return options.restSourceID != nil   // its geometry is its source pocket's corners
         }
         return hasSelectedTargets || cutsWholeStock
     }
@@ -221,7 +221,7 @@ extension ToolpathData {
         guard let angle = toolTipAngle else {
             return nil
         }
-        return operation.chamferWidth / tan(angle / 2 * .pi / 180)
+        return options.chamferWidth / tan(angle / 2 * .pi / 180)
     }
 
     /// The Z range a chamfer works in, calculated (a chamfer has no Start Z or End Z of its own).
@@ -232,34 +232,34 @@ extension ToolpathData {
     /// below `bevelBottom`, so with a tip offset it is lower than the finished edge. `nil` for other operations or
     /// when the tool has no tip angle (the depth can't be worked out).
     var chamferZRange: (start: Double, bevelBottom: Double, end: Double)? {
-        guard operation.kind == .chamfer, let depth = chamferResolvedDepth else {
+        guard options.kind == .chamfer, let depth = chamferResolvedDepth else {
             return nil
         }
-        let params = SC.ChamferParams(width: operation.chamferWidth,
-                                      edge: operation.chamferUsesBottomEdge ? .bottom : .top,
-                                      edgeZ: operation.chamferEdgeZ,
-                                      tipOffset: operation.chamferTipOffset)
+        let params = SC.ChamferParams(width: options.chamferWidth,
+                                      edge: options.chamferUsesBottomEdge ? .bottom : .top,
+                                      edgeZ: options.chamferEdgeZ,
+                                      tipOffset: options.chamferTipOffset)
         let range = params.bevelZRange(depth: depth)
 
-        return (start: range.top, bevelBottom: range.bottom, end: range.bottom - operation.chamferTipOffset)
+        return (start: range.top, bevelBottom: range.bottom, end: range.bottom - options.chamferTipOffset)
     }
 
     /// An internal thread the cutter is not smaller than: the library refuses it (as
     /// `SC.Error.toolIncompatible`) because the cutter orbits inside the hole at
     /// (thread - tool) / 2. An external thread always fits.
     var threadToolIsTooLarge: Bool {
-        guard operation.kind == .threadMilling, operation.threadIsInternal else {
+        guard options.kind == .threadMilling, options.threadIsInternal else {
             return false
         }
         let diameter = Double(tool.toolDiameter)
-        let target = operation.threadTargetDiameter
+        let target = options.threadTargetDiameter
         return diameter > 0 && target > 0 && diameter >= target - 2e-6
     }
 
     /// What is wrong with the tool for a thread, in a few words: it has to be a thread mill.
     /// `nil` for other operations or when the tool is fine.
     var threadToolProblem: String? {
-        guard operation.kind == .threadMilling else {
+        guard options.kind == .threadMilling else {
             return nil
         }
         if let message = toolTypeWarning {
@@ -275,7 +275,7 @@ extension ToolpathData {
     /// so the cut would run into the shank/holder. `nil` when it reaches, or for operations whose
     /// depth isn't a plain Z range (chamfer, engrave, thread).
     var cuttingLengthWarning: String? {
-        switch operation.kind {
+        switch options.kind {
             case .chamfer, .engrave, .threadMilling:
                 return nil
             default:
@@ -290,7 +290,7 @@ extension ToolpathData {
     }
 
     /// Why the picked tool can't do the operation, if it can't. These are the cases the
-    /// library would otherwise only refuse at Preview (see `ToolpathGenerator.message`).
+    /// library would otherwise only refuse at Preview (see `OperationGenerator.message`).
     var toolCompatibilityWarning: String? {
         let diameter = Double(tool.toolDiameter)
 
@@ -299,7 +299,7 @@ extension ToolpathData {
             return message
         }
 
-        switch operation.kind {
+        switch options.kind {
             case .threadMilling:
                 return threadToolProblem
             case .chamfer:
@@ -307,9 +307,9 @@ extension ToolpathData {
                     return "A chamfer needs a V-bit: this tool has no tip angle."
                 }
             case .counterbore:
-                if diameter > 0 && operation.counterboreDiameter <= diameter {
+                if diameter > 0 && options.counterboreDiameter <= diameter {
                     return String(format: "The counterbore diameter (%.2f mm) must be larger than the tool (Ø%.2f mm).",
-                                  operation.counterboreDiameter, diameter)
+                                  options.counterboreDiameter, diameter)
                 }
             case .drilling, .boring, .contour, .pocket, .pocket3D, .facing, .slotting, .engrave:
                 break
@@ -321,7 +321,7 @@ extension ToolpathData {
     /// made for is the library's rule (`SC.OperationRequirements.toolTypes`); a tool of another
     /// kind isn't refused, only flagged under the tool.
     private var toolSuitsOperation: Bool {
-        machiningOperation.accepts(tool: ToolpathGenerator.makeTool(from: tool, for: operation.kind))
+        machiningOperation.accepts(tool: OperationGenerator.makeTool(from: tool, for: options.kind))
     }
 
     /// A short note when the picked tool isn't a kind the operation is made for, naming what to pick.
@@ -330,10 +330,10 @@ extension ToolpathData {
         guard !toolSuitsOperation else {
             return nil
         }
-        if operation.isRest {
+        if options.isRest {
             return "A rest operation requires an end mill."
         }
-        switch operation.kind {
+        switch options.kind {
             case .drilling:      return "Drilling requires a drill bit."
             case .threadMilling: return "Thread milling requires a thread mill bit."
             case .facing:        return "Facing requires an end mill."
@@ -355,7 +355,7 @@ extension ToolpathData {
 }
 
 // Kept in an extension so the compiler-generated memberwise init survives.
-extension ToolpathData {
+extension OperationData {
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -402,20 +402,20 @@ extension ToolpathData {
         setupID = try c.decodeIfPresent(UUID.self, forKey: .setupID)
 
         // Projects saved before operations existed were all contours.
-        operation = try c.decodeIfPresent(OperationSettings.self, forKey: .operation) ?? OperationSettings()
+        options = try c.decodeIfPresent(OperationSettings.self, forKey: .options) ?? OperationSettings()
 
         // Projects saved when the adaptive load was in mm: convert it like the stepover above.
-        if let mm = operation.legacyAdaptiveLoadMM {
+        if let mm = options.legacyAdaptiveLoadMM {
             let diameter = Double(tool.toolDiameter)
             if diameter > 0 {
-                operation.pocketAdaptiveLoadPercent = Self.clampedAdaptiveLoad(mm / diameter * 100)
+                options.pocketAdaptiveLoadPercent = Self.clampedAdaptiveLoad(mm / diameter * 100)
             }
-            operation.legacyAdaptiveLoadMM = nil
+            options.legacyAdaptiveLoadMM = nil
         }
     }
 }
 
-extension ToolpathData {
+extension OperationData {
 
     /// Everything as the synthesized version would write it, except the tool: only its id.
     func encode(to encoder: Encoder) throws {
@@ -438,6 +438,6 @@ extension ToolpathData {
         try c.encode(targets, forKey: .targets)
         try c.encode(stepTargets, forKey: .stepTargets)
         try c.encodeIfPresent(setupID, forKey: .setupID)
-        try c.encode(operation, forKey: .operation)
+        try c.encode(options, forKey: .options)
     }
 }

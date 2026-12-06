@@ -15,8 +15,8 @@ struct ResumePoint: Equatable {
         /// Moved back to the last line where the tool was above the work: the
         /// start of the pass that contains the requested line.
         case retractedBeforePass
-        /// Moved back to the start of the enclosing toolpath.
-        case toolpathStart
+        /// Moved back to the start of the enclosing pass.
+        case passStart
         /// Nothing clean before the requested line; it is used as given.
         case none
         /// Moved back along the cut by the given distance (mm), but not past
@@ -41,8 +41,8 @@ struct ResumePoint: Equatable {
             return "Line \(line) is a clean restart point."
         case .retractedBeforePass:
             return "Moved back from line \(requestedLine) to line \(line), where the tool was last above the work: the start of this pass."
-        case .toolpathStart:
-            return "Moved back from line \(requestedLine) to line \(line), the start of this toolpath."
+        case .passStart:
+            return "Moved back from line \(requestedLine) to line \(line), the start of this pass."
         case .none:
             return "No clean restart point found before line \(line); the tool may be inside the material when it starts there."
         case .chosen:

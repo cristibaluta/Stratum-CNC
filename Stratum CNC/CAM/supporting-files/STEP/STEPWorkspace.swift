@@ -92,7 +92,7 @@ final class STEPWorkspace: ObservableObject {
     var onBodyStateChanged: (@MainActor (UUID, String, STEPBodyState) -> Void)?
     /// Called as soon as a file's scene is stored, before it can be drawn.
     var onSceneLoaded: (@MainActor (STEPDocumentScene) -> Void)?
-    /// The open toolpath's edges and where edits go; set while a toolpath is open.
+    /// The open operation's edges and where edits go; set while an operation is open.
     private var picking: (targets: [STEPEdgeTarget], onChange: (UUID, Set<STEP.EdgeID>) -> Void)?
     private var tasks: [UUID: Task<Void, Never>] = [:]
     private var tokens: [UUID: UUID] = [:]
@@ -335,7 +335,7 @@ final class STEPWorkspace: ObservableObject {
         onBodyStateChanged?(key.source, key.body.stateKey, state)
     }
 
-    /// A body changed: toolpaths cut from its edges are outdated.
+    /// A body changed: operations cut from its edges are outdated.
     private func bodyChanged() {
         objectWillChange.send()
         // TODO: who deleted this? Is it needed?
@@ -360,7 +360,7 @@ final class STEPWorkspace: ObservableObject {
         bodyChanged()
     }
 
-    /// The user picked which face of the body faces up. Toolpaths cut from its edges are outdated.
+    /// The user picked which face of the body faces up. Operations cut from its edges are outdated.
     func setOrientation(_ face: SetupFace, for id: UUID) {
         guard let (key, scene) = resolve(id), face != scene.content.orientation(of: key.body) else {
             return
@@ -470,8 +470,8 @@ final class STEPWorkspace: ObservableObject {
         return STEPDocumentScene(content: content, positions: positions)
     }
 
-    /// A toolpath was opened: its edges become the selection of their models, and clicking an
-    /// edge adds it to or removes it from the toolpath (`onChange` gets the model and its
+    /// An operation was opened: its edges become the selection of their models, and clicking an
+    /// edge adds it to or removes it from the operation (`onChange` gets the model and its
     /// whole selection). Models that finish loading later join in.
     func beginPicking(targets: [STEPEdgeTarget], onChange: @escaping (UUID, Set<STEP.EdgeID>) -> Void) {
         endPicking()

@@ -1,5 +1,5 @@
 //
-//  GCodeToolpath.swift
+//  GCodePass.swift
 //  Stratum CNC
 //
 //  Created by Cristian Baluta on 26.08.2026.
@@ -7,7 +7,7 @@
 
 import Foundation
 
-struct GCodeToolpath: Identifiable, Hashable {
+struct GCodePass: Identifiable, Hashable {
     let id = UUID()
     let toolNumber: Int?
     let operation: String
@@ -25,13 +25,13 @@ struct GCodeOperation: Identifiable {
     let id = UUID()
     let index: Int
     let toolNumber: Int?
-    let passes: [GCodeToolpath]
+    let passes: [GCodePass]
 
     var startLine: Int { passes.first?.startLine ?? 0 }
     var endLine: Int { passes.last?.endLine ?? 0 }
 
-    static func group(_ passes: [GCodeToolpath]) -> [GCodeOperation] {
-        var groups: [[GCodeToolpath]] = []
+    static func group(_ passes: [GCodePass]) -> [GCodeOperation] {
+        var groups: [[GCodePass]] = []
         for pass in passes {
             if let last = groups.last?.last, last.toolNumber == pass.toolNumber {
                 groups[groups.count - 1].append(pass)

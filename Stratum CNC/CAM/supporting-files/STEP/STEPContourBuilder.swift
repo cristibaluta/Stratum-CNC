@@ -2,12 +2,12 @@
 //  STEPContourBuilder.swift
 //  Stratum CNC
 //
-/// Turns the sampled edges of a STEP model into the contours the toolpath engine takes:
+/// Turns the sampled edges of a STEP model into the contours the operation engine takes:
 /// edges are joined end to end, and a chain that comes back to its start is closed.
-/// Only X and Y are used, the toolpath's depth comes from its Start Z and End Z.
+/// Only X and Y are used, the operation's depth comes from its Start Z and End Z.
 ///
 /// The edges are display polylines (0.01 mm chord tolerance). An edge SwiftSTEP says is a circle
-/// or an arc is fitted back to one when it lies flat in the toolpath's frame, so the engine gets a
+/// or an arc is fitted back to one when it lies flat in the operation's frame, so the engine gets a
 /// real arc (G2/G3); every other edge, and a circle seen at an angle, reaches it as short lines.
 ///
 import Foundation
@@ -17,7 +17,7 @@ import SwiftSTEP
 
 enum STEPContourBuilder {
 
-    /// A sampled edge in the toolpath's frame.
+    /// A sampled edge in the operation's frame.
     struct Edge {
         var points: [SIMD3<Double>]
         /// SwiftSTEP describes the edge as a circle or a circular arc.

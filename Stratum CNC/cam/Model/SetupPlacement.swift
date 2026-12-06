@@ -53,7 +53,7 @@ extension CAMModel {
         }
         var moved = false
         var membershipChanged = false
-        // With a setup (or one of its toolpaths) selected only its objects are on the canvas; with an
+        // With a setup (or one of its operations) selected only its objects are on the canvas; with an
         // object selected, or nothing, every object is (only the eye hides one). The fixtures are in
         // the setups that use them, those on the stock they are attached to.
         let restricts = isSetupSelected

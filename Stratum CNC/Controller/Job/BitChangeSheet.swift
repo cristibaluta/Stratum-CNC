@@ -394,7 +394,7 @@ struct BitChangeSheet: View {
 
     private func setUp() {
         let lines = programLines
-        resolver = ResumePointResolver(lines: lines, toolpaths: gCodeModel.document.toolpaths)
+        resolver = ResumePointResolver(lines: lines, passes: gCodeModel.document.passes)
 
         // Where the job stopped: what the app saved, else what the canvas shows.
         var line = 1

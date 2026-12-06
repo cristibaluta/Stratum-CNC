@@ -19,7 +19,7 @@ enum STEPSelectionFeature: Equatable, Sendable {
     case line
     /// Anything else: open chains of edges, arcs, curves.
     case openPath
-    /// The two rails of a chamfer face (picked through the face). The toolpath cuts the sharp
+    /// The two rails of a chamfer face (picked through the face). The operation cuts the sharp
     /// edge the chamfer replaced, not these.
     case chamfer
 }

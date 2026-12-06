@@ -7,7 +7,7 @@
 //  Same idea as `OpenSettings.swift`: views call one function and don't care about the platform.
 //  `ContentView` applies `libraryPresenter(_:)` once, at the root.
 //
-//  Picking (the popovers in the toolpath panels) is not affected: it returns a value to the field
+//  Picking (the popovers in the operation panels) is not affected: it returns a value to the field
 //  that asked for it, so it stays attached to that field.
 //
 

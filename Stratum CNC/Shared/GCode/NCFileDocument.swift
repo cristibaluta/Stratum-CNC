@@ -35,9 +35,9 @@ final class NCFileDocument: ObservableObject {
     /// current `lines`, in file order — the same analysis `tools` is
     /// derived from, kept here in full so the canvas can highlight whichever
     /// section owns the line currently being scrubbed or executed (see
-    /// `toolpath(containingLine:)`). Recomputed alongside `tools`, never on
+    /// `pass(containingLine:)`). Recomputed alongside `tools`, never on
     /// scrub.
-    @Published private(set) var toolpaths: [GCodeToolpath] = []
+    @Published private(set) var passes: [GCodePass] = []
 
     /// Every `T<n> M6` in file order, so the tool in the spindle is known on any line, not only
     /// inside a section (see `toolNumber(atLine:)`).
@@ -61,7 +61,7 @@ final class NCFileDocument: ObservableObject {
         return max(0, estimatedSeconds - cumulativeSeconds[line])
     }
 
-    /// Finds a clean line to resume the loaded program from. Built together with `toolpaths`
+    /// Finds a clean line to resume the loaded program from. Built together with `passes`
     /// (see `ProgramAnalysis`), so views read it instead of scanning the program again.
     @Published private(set) var resumeResolver: ResumePointResolver?
 
@@ -131,7 +131,7 @@ final class NCFileDocument: ObservableObject {
 
     private func apply(_ analysis: ProgramAnalysis) {
         toolChanges = analysis.toolChanges
-        toolpaths = analysis.toolpaths
+        passes = analysis.passes
         tools = analysis.tools
         resumeResolver = analysis.resumeResolver
         cumulativeSeconds = analysis.cumulativeSeconds
@@ -381,14 +381,14 @@ final class NCFileDocument: ObservableObject {
         return (rapidVertexPrefix[end], cuttingVertexPrefix[end])
     }
 
-    /// The tool/operation section (see `toolpaths`) that line `line` falls
+    /// The tool/operation section (see `passes`) that line `line` falls
     /// inside, if any — used to figure out which `T` number is actually
     /// running for whatever line is currently scrubbed to or being executed.
-    /// `toolpaths` is only ever dozens of entries even for a large program,
+    /// `passes` is only ever dozens of entries even for a large program,
     /// so a linear scan is simpler than maintaining another index and no
     /// slower in practice.
-    func toolpath(containingLine line: Int) -> GCodeToolpath? {
-        toolpaths.first { line >= $0.startLine && line <= $0.endLine }
+    func pass(containingLine line: Int) -> GCodePass? {
+        passes.first { line >= $0.startLine && line <= $0.endLine }
     }
 
     /// The tool in the spindle at `line`: the one called by the last `T<n> M6` at or before it,
@@ -398,11 +398,11 @@ final class NCFileDocument: ObservableObject {
         toolChanges.last { $0.line <= line }?.tool
     }
 
-    /// The last section that started at or before `line`. Unlike `toolpath(containingLine:)`
+    /// The last section that started at or before `line`. Unlike `pass(containingLine:)`
     /// this still answers for lines between sections — a rapid move, a tool-change block,
-    /// the lines after the final cut — because rapid-only sections aren't kept in `toolpaths`.
-    func lastToolpath(startingAtOrBefore line: Int) -> GCodeToolpath? {
-        toolpaths.last { $0.startLine <= line }
+    /// the lines after the final cut — because rapid-only sections aren't kept in `passes`.
+    func lastPass(startingAtOrBefore line: Int) -> GCodePass? {
+        passes.last { $0.startLine <= line }
     }
 
     /// The next change after `line` to a tool other than the one in the spindle there (a
@@ -452,7 +452,7 @@ final class NCFileDocument: ObservableObject {
         rapidVertexPrefix = [0]
         cuttingVertexPrefix = [0]
         tools.removeAll()
-        toolpaths.removeAll()
+        passes.removeAll()
         toolChanges.removeAll()
         resumeResolver = nil
         cumulativeSeconds = [0]

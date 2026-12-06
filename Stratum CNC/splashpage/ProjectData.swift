@@ -33,7 +33,7 @@ struct ProjectData: Identifiable, Codable, Hashable {
     var xyOffset: SIMD2<Float>?
     /// The faces the stock is machined from, in machining order (see `Setup`): a name, the
     /// angle and axis the stock is turned by, and the id of the stock it is cut from (`stocks`).
-    /// Toolpaths point at one by `ToolpathData.setupID`.
+    /// Operations point at one by `OperationData.setupID`.
     /// `nil` until the project has been saved with them: it then has the top only.
     var setups: [Setup]?
     /// The project's stocks (see `ProjectStock`), shared by the setups, each with the fixtures

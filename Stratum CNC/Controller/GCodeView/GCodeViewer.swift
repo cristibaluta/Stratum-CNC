@@ -34,7 +34,7 @@ struct GCodeViewer: View {
     var canResumeFromLine: Bool = false
     var onStop: (() -> Void)? = nil
 
-    /// Height of the toolpaths / macros list above the divider; the table takes the rest.
+    /// Height of the passes / macros list above the divider; the table takes the rest.
     @ObservedObject private var preferences = ControllerPreferences.shared
     private var listHeight: Double {
         get {
@@ -51,13 +51,13 @@ struct GCodeViewer: View {
     private static let defaultListHeight = 200.0
     private static let listHeightRange = 80.0...600.0
 
-    @State private var toolpaths: [GCodeToolpath] = []
+    @State private var passes: [GCodePass] = []
 
     var body: some View {
         VStack(spacing: 4) {
             switch mode {
                 case .gcode:
-                    toolpathsView
+                    passesView
                         .frame(height: listHeight)
                 case .macros:
                     MacrosListView(store: macros)
@@ -91,21 +91,21 @@ struct GCodeViewer: View {
             commandBar
         }
         .onAppear {
-            refreshToolpaths()
+            refreshPasses()
         }
         .onChange(of: model.document.lines.count) { _, newCount in
             if model.analyzedLineCount != newCount {
                 model.analyzedLineCount = newCount
-                model.selectedToolpathID = nil
+                model.selectedPassID = nil
             }
-            refreshToolpaths()
+            refreshPasses()
         }
         .onChange(of: model.document.toolpathSegments.count) { _, _ in
-            refreshToolpaths()
+            refreshPasses()
         }
-        // A reload that keeps the same line and segment counts still produces new toolpaths
-        .onChange(of: model.document.toolpaths) { _, _ in
-            refreshToolpaths()
+        // A reload that keeps the same line and segment counts still produces new passes
+        .onChange(of: model.document.passes) { _, _ in
+            refreshPasses()
         }
     }
 
@@ -165,15 +165,15 @@ struct GCodeViewer: View {
 
     /// The document already analyzed the program when it loaded (in the background); reading
     /// the whole program again here, on the main thread, is what froze the app.
-    private func refreshToolpaths() {
-        toolpaths = model.document.toolpaths
+    private func refreshPasses() {
+        passes = model.document.passes
     }
 
-    // MARK: - Toolpaths
+    // MARK: - Passes
 
-    private var toolpathsView: some View {
+    private var passesView: some View {
         VStack(alignment: .leading, spacing: 0) {
-            if toolpaths.isEmpty {
+            if passes.isEmpty {
                 VStack(spacing: 8) {
                     Image(systemName: "point.topleft.down.curvedto.point.bottomright.up")
                         .font(.title2)
@@ -186,16 +186,16 @@ struct GCodeViewer: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .padding()
             } else {
-                List(selection: $model.selectedToolpathID) {
-                    ForEach(GCodeOperation.group(toolpaths)) { operation in
+                List(selection: $model.selectedPassID) {
+                    ForEach(GCodeOperation.group(passes)) { operation in
                         Section {
-                            ForEach(operation.passes) { toolpath in
-                                ToolpathRow(toolpath: toolpath)
-                                    .tag(toolpath.id)
+                            ForEach(operation.passes) { pass in
+                                PassRow(pass: pass)
+                                    .tag(pass.id)
                                     .contentShape(Rectangle())
                                     .onTapGesture {
-                                        model.selectedToolpathID = toolpath.id
-                                        model.requestedLine = toolpath.startLine
+                                        model.selectedPassID = pass.id
+                                        model.requestedLine = pass.startLine
                                     }
                             }
                         } header: {
@@ -208,11 +208,11 @@ struct GCodeViewer: View {
                     }
                 }
                 .scrollContentBackground(.hidden)
-                .onChange(of: model.selectedToolpathID) { _, newID in
-                    guard let newID, let toolpath = toolpaths.first(where: { $0.id == newID }) else {
+                .onChange(of: model.selectedPassID) { _, newID in
+                    guard let newID, let pass = passes.first(where: { $0.id == newID }) else {
                         return
                     }
-                    model.requestedLine = toolpath.startLine
+                    model.requestedLine = pass.startLine
                 }
             }
         }
@@ -516,8 +516,8 @@ private struct OperationHeader: View {
     }
 }
 
-private struct ToolpathRow: View {
-    let toolpath: GCodeToolpath
+private struct PassRow: View {
+    let pass: GCodePass
 
     var body: some View {
         HStack(spacing: 8) {
@@ -527,18 +527,18 @@ private struct ToolpathRow: View {
 
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 5) {
-                    Text(toolpath.operation)
+                    Text(pass.operation)
                         .font(.subheadline)
                         .lineLimit(1)
 
-                    if let tool = toolpath.toolNumber {
+                    if let tool = pass.toolNumber {
                         Text("T\(tool)")
                             .font(.caption2.monospaced())
                             .foregroundStyle(.secondary)
                     }
                 }
 
-                Text("\(toolpath.lineRangeText) · \(toolpath.motionCount) moves")
+                Text("\(pass.lineRangeText) · \(pass.motionCount) moves")
                     .font(.caption2)
                     .foregroundStyle(.secondary)
             }
@@ -546,24 +546,24 @@ private struct ToolpathRow: View {
             Spacer(minLength: 0)
         }
         .padding(.vertical, 2)
-        .help("Jump to \(toolpath.lineRangeText)")
+        .help("Jump to \(pass.lineRangeText)")
     }
 
     private var iconName: String {
-        if toolpath.operation.hasPrefix("Drilling") {
+        if pass.operation.hasPrefix("Drilling") {
             return "arrow.down.to.line"
         }
-        if toolpath.operation == "Rapid" {
+        if pass.operation == "Rapid" {
             return "arrow.triangle.turn.up.right.diamond"
         }
         return "scribble.variable"
     }
 
     private var iconColor: Color {
-        if toolpath.operation.hasPrefix("Drilling") {
+        if pass.operation.hasPrefix("Drilling") {
             return .orange
         }
-        if toolpath.operation == "Rapid" {
+        if pass.operation == "Rapid" {
             return .secondary
         }
         return .secondary

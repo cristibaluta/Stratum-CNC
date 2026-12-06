@@ -1,5 +1,5 @@
 //
-//  AddToolpathTooltip.swift
+//  AddOperationTooltip.swift
 //  Stratum CNC
 //
 //  Created by Cristian Baluta on 11.11.2026.
@@ -7,7 +7,7 @@
 
 import SwiftUI
 
-struct AddToolpathTooltip: View {
+struct AddOperationTooltip: View {
 
     let shapeCount: Int
     var noun = "shape"
@@ -21,7 +21,7 @@ struct AddToolpathTooltip: View {
                 .font(.callout)
                 .foregroundStyle(.secondary)
             Button(action: onAdd) {
-                Label("Add toolpath", systemImage: "plus")
+                Label("Add operation", systemImage: "plus")
             }
             .buttonStyle(.borderedProminent)
             .controlSize(.small)

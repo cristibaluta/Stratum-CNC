@@ -4,7 +4,7 @@
 //
 //  The project's setups (stock orientations), a section of the project tree under the Objects.
 //  A setup can use any combination of the objects (chosen in its details), so the list is flat:
-//  the setups under the "Setups" row, each with its toolpaths under it.
+//  the setups under the "Setups" row, each with its operations under it.
 //
 
 import SwiftUI
@@ -22,21 +22,21 @@ struct PanelSetups: View {
     let setups: [Setup]
     var activeSetupID: UUID?
     /// The setup whose details are open: the only row that is highlighted. The active setup is
-    /// marked by its "Active" tag, whatever else is selected (a toolpath, an object).
+    /// marked by its "Active" tag, whatever else is selected (an operation, an object).
     var editingSetupID: UUID?
-    /// How many toolpaths each setup contains, by setup id
-    var toolpathCounts: [UUID: Int] = [:]
-    /// Every toolpath of the project: each setup lists its own under it.
-    var toolpaths: [ToolpathData] = []
-    var selectedToolpathID: UUID?
-    /// Needed by the toolpath rows (ticking, sending) and the send bar
+    /// How many operations each setup contains, by setup id
+    var operationCounts: [UUID: Int] = [:]
+    /// Every operation of the project: each setup lists its own under it.
+    var operations: [OperationData] = []
+    var selectedOperationID: UUID?
+    /// Needed by the operation rows (ticking, sending) and the send bar
     var projectModel: ProjectModel?
-    /// The "+" of a setup: adds a toolpath of the chosen operation to it.
-    var onAddToolpath: ((UUID, SC.MachiningOperation.Kind) -> Void)?
-    var onSelectToolpath: ((UUID) -> Void)?
-    var onDeleteToolpath: ((UUID) -> Void)?
-    var onDuplicateToolpath: ((UUID) -> Void)?
-    var onMoveToolpath: ((UUID, Int) -> Void)?
+    /// The "+" of a setup: adds an operation of the chosen operation to it.
+    var onAddOperation: ((UUID, SC.MachiningOperation.Kind) -> Void)?
+    var onSelectOperation: ((UUID) -> Void)?
+    var onDeleteOperation: ((UUID) -> Void)?
+    var onDuplicateOperation: ((UUID) -> Void)?
+    var onMoveOperation: ((UUID, Int) -> Void)?
     /// Front, back, left and right need a 3D model.
     var sideFacesAvailable = false
     /// The selected 2D objects that can be combined into one setup.
@@ -49,7 +49,7 @@ struct PanelSetups: View {
     var onAddSetup: ((UUID?, SetupFace, SetupAxis?) -> Void)?
     var onRenameSetup: ((UUID, String) -> Void)?
     var onDeleteSetup: ((UUID) -> Void)?
-    /// "Duplicate Setup": a copy with its toolpaths, to be given another stock.
+    /// "Duplicate Setup": a copy with its operations, to be given another stock.
     var onDuplicateSetup: ((UUID) -> Void)?
     /// "Combine into one setup": a new setup on a face that includes all the given objects.
     var onAddCombinedSetup: (([UUID], SetupFace, SetupAxis?) -> Void)?
@@ -65,9 +65,9 @@ struct PanelSetups: View {
     @State private var isExpanded = true
     @State private var renamingSetupID: UUID?
     @State private var renameText = ""
-    /// The setups whose toolpaths are listed under them
+    /// The setups whose operations are listed under them
     @State private var expandedSetupIDs: Set<UUID> = []
-    /// The setup whose "+" is open, to choose the operation of the new toolpath
+    /// The setup whose "+" is open, to choose the operation of the new operation
     @State private var choosingOperationFor: UUID?
     /// The setup row under the pointer, which shows its pencil
     @State private var hoveredSetupID: UUID?
@@ -87,11 +87,11 @@ struct PanelSetups: View {
                 list
                     .padding(.top, 4)
 
-                if !embedded, let projectModel, !toolpaths.isEmpty {
+                if !embedded, let projectModel, !operations.isEmpty {
                     Divider()
                         .padding(.vertical, 8)
 
-                    ToolpathSendBar(projectModel: projectModel, toolpaths: toolpaths)
+                    OperationSendBar(projectModel: projectModel, operations: operations)
                 }
             }
         }
@@ -100,7 +100,7 @@ struct PanelSetups: View {
                 expandedSetupIDs.insert(activeSetupID)
             }
         }
-        // Choosing a setup (or opening a toolpath, which makes its setup the active one) shows its toolpaths
+        // Choosing a setup (or opening an operation, which makes its setup the active one) shows its operations
         .onChange(of: activeSetupID) { _, id in
             if let id {
                 expandedSetupIDs.insert(id)
@@ -220,37 +220,37 @@ struct PanelSetups: View {
         }
     }
 
-    /// The toolpaths of a setup. One without a setup, or whose setup is gone, belongs to the first.
-    private func toolpaths(of setup: Setup) -> [ToolpathData] {
+    /// The operations of a setup. One without a setup, or whose setup is gone, belongs to the first.
+    private func operations(of setup: Setup) -> [OperationData] {
         let known = Set(setups.map(\.id))
         let first = setups.first?.id
-        return toolpaths.filter { toolpath in
-            (toolpath.setupID.flatMap { known.contains($0) ? $0 : nil } ?? first) == setup.id
+        return operations.filter { operation in
+            (operation.setupID.flatMap { known.contains($0) ? $0 : nil } ?? first) == setup.id
         }
     }
 
-    /// While choosing what to send only the active setup is open (only its toolpaths can be sent),
+    /// While choosing what to send only the active setup is open (only its operations can be sent),
     /// so its checkboxes are all in view and the other setups stay closed.
     private func isOpen(_ setup: Setup) -> Bool {
-        if projectModel?.isChoosingToolpathsToSend ?? false {
+        if projectModel?.isChoosingOperationsToSend ?? false {
             return setup.id == activeSetupID
         }
         return expandedSetupIDs.contains(setup.id)
     }
 
-    /// A setup: its row, and under it (when open) its toolpaths.
+    /// A setup: its row, and under it (when open) its operations.
     private func setupRow(_ setup: Setup) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             setupHeader(setup)
             if isOpen(setup), let projectModel {
-                SetupToolpaths(projectModel: projectModel,
-                               toolpaths: toolpaths(of: setup),
-                               selectedID: selectedToolpathID,
+                SetupOperations(projectModel: projectModel,
+                               operations: operations(of: setup),
+                               selectedID: selectedOperationID,
                                isActive: setup.id == activeSetupID,
-                               onSelect: onSelectToolpath,
-                               onDelete: onDeleteToolpath,
-                               onDuplicate: onDuplicateToolpath,
-                               onMove: onMoveToolpath)
+                               onSelect: onSelectOperation,
+                               onDelete: onDeleteOperation,
+                               onDuplicate: onDuplicateOperation,
+                               onMove: onMoveOperation)
                     .padding(.leading, 12)
             }
         }
@@ -277,8 +277,8 @@ struct PanelSetups: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .disabled(projectModel?.isChoosingToolpathsToSend ?? false)
-            .help(isOpen(setup) ? "Hide toolpaths" : "Show toolpaths")
+            .disabled(projectModel?.isChoosingOperationsToSend ?? false)
+            .help(isOpen(setup) ? "Hide operations" : "Show operations")
 
             Button {
                 onSelectSetup?(setup.id)
@@ -290,15 +290,15 @@ struct PanelSetups: View {
                         .foregroundStyle(setup.id == activeSetupID ? .primary : .secondary)
                         .lineLimit(1)
                         .truncationMode(.middle)
-                    if let count = toolpathCounts[setup.id], count > 0 {
+                    if let count = operationCounts[setup.id], count > 0 {
                         Text(count == 1 ? "1 op" : "\(count) ops")
                             .font(.system(size: 10).monospacedDigit())
                             .foregroundStyle(.tertiary)
                             .lineLimit(1)
                             .fixedSize()
-                            .help(count == 1 ? "1 toolpath" : "\(count) toolpaths")
+                            .help(count == 1 ? "1 operation" : "\(count) operations")
                     }
-                    // The setup that new toolpaths go to: a tag, as the selected row is already highlighted.
+                    // The setup that new operations go to: a tag, as the selected row is already highlighted.
                     // It stays when an object is selected instead, and only the highlight goes.
                     if setup.id == activeSetupID {
                         Text("Active")
@@ -308,7 +308,7 @@ struct PanelSetups: View {
                             .padding(.vertical, 1)
                             .background(Color.accentColor.opacity(0.18), in: RoundedRectangle(cornerRadius: 4))
                             .fixedSize()
-                            .help("Active setup: new toolpaths go here")
+                            .help("Active setup: new operations go here")
                     }
                     Spacer(minLength: 4)
                 }
@@ -338,10 +338,10 @@ struct PanelSetups: View {
             }
             // The active setup always shows its +, the others only while hovered
             if showsRowActions(setup) || setup.id == activeSetupID {
-                addToolpathButton(for: setup)
+                addOperationButton(for: setup)
             }
         }
-        .inspectorListRow(isSelected: setup.id == editingSetupID && selectedToolpathID == nil)
+        .inspectorListRow(isSelected: setup.id == editingSetupID && selectedOperationID == nil)
         .onHover { inside in
             if inside {
                 hoveredSetupID = setup.id
@@ -354,7 +354,7 @@ struct PanelSetups: View {
         }
     }
 
-    private func addToolpathButton(for setup: Setup) -> some View {
+    private func addOperationButton(for setup: Setup) -> some View {
         Button {
             choosingOperationFor = setup.id
         } label: {
@@ -365,15 +365,15 @@ struct PanelSetups: View {
         }
         .buttonStyle(.borderless)
         .foregroundStyle(.secondary)
-        .disabled(onAddToolpath == nil || (projectModel?.isChoosingToolpathsToSend ?? false))
-        .help("Add a toolpath to \(setup.name)")
+        .disabled(onAddOperation == nil || (projectModel?.isChoosingOperationsToSend ?? false))
+        .help("Add an operation to \(setup.name)")
         .popover(isPresented: Binding(get: { choosingOperationFor == setup.id },
                                       set: { if !$0 { choosingOperationFor = nil } }),
                  attachmentAnchor: .rect(.bounds), arrowEdge: .leading) {
             OperationGridPickerTwoColumns(selected: nil) { kind in
                 choosingOperationFor = nil
                 expandedSetupIDs.insert(setup.id)
-                onAddToolpath?(setup.id, kind)
+                onAddOperation?(setup.id, kind)
             }
         }
     }

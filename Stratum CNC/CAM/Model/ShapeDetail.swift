@@ -2,8 +2,8 @@
 //  ShapeDetail.swift
 //  Stratum CNC
 //
-//  One selected shape (or STEP edge) of a toolpath, described for the "Selected" list in the
-//  toolpath panel: what it is, how big, and how far it sits from Z0 (the top of the stock).
+//  One selected shape (or STEP edge) of an operation, described for the "Selected" list in the
+//  operation panel: what it is, how big, and how far it sits from Z0 (the top of the stock).
 //
 
 import Foundation
@@ -39,7 +39,7 @@ struct ShapeDetail: Identifiable {
 
     /// The contours behind one picked shape on the canvas, in world mm.
     static func describe(_ contours: [SC.Contour]) -> ShapeDetail {
-        // A 2D shape lies flat on the face the toolpath is cut on: it sits at Z0.
+        // A 2D shape lies flat on the face the operation is cut on: it sits at Z0.
         let z = zText(low: 0, high: 0)
 
         if contours.count == 1, contours[0].entities.count == 1 {
@@ -92,7 +92,7 @@ struct ShapeDetail: Identifiable {
         return total
     }
 
-    // MARK: STEP edges (3D, in the toolpath's setup frame)
+    // MARK: STEP edges (3D, in the operation's setup frame)
 
     /// One sampled STEP edge, in the setup's frame (Z0 = top of the stock).
     static func describeEdge(_ points: [SIMD3<Double>]) -> ShapeDetail {

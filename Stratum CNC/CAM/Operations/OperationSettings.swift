@@ -2,9 +2,9 @@
 //  OperationSettings.swift
 //  Stratum CNC
 //
-//  What a toolpath *does* (contour, pocket, drill…) and the options that only make sense
+//  What an operation *does* (contour, pocket, drill…) and the options that only make sense
 //  for that operation. Mirrors StratumCAM's `SC.MachiningOperation`; the translation lives in
-//  `ToolpathGenerator.makeOperation(from:)`.
+//  `OperationGenerator.makeOperation(from:)`.
 //
 //  All operations' options are kept side by side in one flat struct, so switching the
 //  operation back and forth in the UI doesn't lose what was typed for the other ones.
@@ -15,7 +15,7 @@ import StratumCAM
 
 struct OperationSettings: Codable, Hashable {
 
-    /// Which of the library's operations this is (a rest toolpath is a `.pocket`: see `isRest`).
+    /// Which of the library's operations this is (a rest operation is a `.pocket`: see `isRest`).
     var kind: SC.MachiningOperation.Kind = .contour
     var direction: SC.CutDirection = .climb
 
@@ -31,12 +31,12 @@ struct OperationSettings: Codable, Hashable {
     /// Trochoidal forward pitch per loop, as a percentage of the tool radius.
     var pocketTrochoidalPitch: Double = 50
     /// Adaptive clearing: the radial engagement the tool is kept at, as a percentage of the
-    /// tool diameter (like the stepover). The library takes mm: see `ToolpathData.adaptiveLoadMM`.
+    /// tool diameter (like the stepover). The library takes mm: see `OperationData.adaptiveLoadMM`.
     var pocketAdaptiveLoadPercent: Double = 25
     /// How far the pocket's outline is pushed out on each side of its box, mm (0 by default),
     /// for a pocket that runs out through the edge of the part. See `SC.Contour.extendedOutline`.
     var pocketExtension: FacingSides = .none
-    /// Only set while decoding a project saved when the load was in mm; `ToolpathData` converts
+    /// Only set while decoding a project saved when the load was in mm; `OperationData` converts
     /// it with the saved tool's diameter and clears it. Never encoded.
     var legacyAdaptiveLoadMM: Double? = nil
 
@@ -47,12 +47,12 @@ struct OperationSettings: Codable, Hashable {
 
     /// A rest operation: a pocket cut with a smaller tool in the corners of the pocket it is
     /// linked to. Not an operation of the library (it is described to it as an offset pocket,
-    /// see `ToolpathGenerator.makeOperation(from:)`), so it is a pocket with a source.
+    /// see `OperationGenerator.makeOperation(from:)`), so it is a pocket with a source.
     var isRest: Bool {
         kind == .pocket && restSourceID != nil
     }
 
-    /// Name shown for the operation, auto-names of toolpaths included.
+    /// Name shown for the operation, auto-names of operations included.
     var title: String {
         isRest ? "Rest" : kind.title
     }

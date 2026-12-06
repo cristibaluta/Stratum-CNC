@@ -34,14 +34,14 @@ final class STEPDocumentScene: ObservableObject, Identifiable {
     /// surface. Changed through `STEPWorkspace.setPosition`.
     @Published private(set) var positions: [STEP.BodyID: SIMD3<Float>]
     @Published var isModelVisible = true {
-        // Hiding the model drops a plain selection. A toolpath being edited keeps its edges.
+        // Hiding the model drops a plain selection. An operation being edited keeps its edges.
         didSet {
             if !isModelVisible, !isPicking {
                 setSelection([], notify: false)
             }
         }
     }
-    /// A toolpath is open: clicks add and remove edges from it (see `STEPWorkspace.beginPicking`).
+    /// An operation is open: clicks add and remove edges from it (see `STEPWorkspace.beginPicking`).
     private(set) var isPicking = false
     /// Called with the whole selection after every change made by the user while picking.
     var onSelectionChanged: ((Set<STEP.EdgeID>) -> Void)?
@@ -60,7 +60,7 @@ final class STEPDocumentScene: ObservableObject, Identifiable {
         }
         return low.x.isFinite ? (low, high) : nil
     }
-    /// Bounding box of the selected edges in canvas mm, to anchor the "Add toolpath" tooltip.
+    /// Bounding box of the selected edges in canvas mm, to anchor the "Add operation" tooltip.
     @Published private(set) var selectionBox: (min: SIMD3<Float>, max: SIMD3<Float>)?
     @Published private(set) var selectionObjects: [RenderObject] = []
     /// Draw the selected edges flattened onto the z0 plane (orange, dotted), with
@@ -113,7 +113,7 @@ final class STEPDocumentScene: ObservableObject, Identifiable {
                 return
             }
             preferences?.set(displayMode.rawValue, forKey: .stepDisplayMode)
-            // Edges are not drawn, so a plain selection has nothing to show. A toolpath being edited keeps its edges.
+            // Edges are not drawn, so a plain selection has nothing to show. An operation being edited keeps its edges.
             if displayMode == .shaded, !isPicking {
                 setSelection([], notify: true)
             }
@@ -515,7 +515,7 @@ final class STEPDocumentScene: ObservableObject, Identifiable {
     }
 
     /// A click on a face: its edges become the selection. Extending (Shift or Cmd, or the picks
-    /// of an open toolpath) adds them, or takes them out again when they were all selected.
+    /// of an open operation) adds them, or takes them out again when they were all selected.
     func selectFace(_ edges: Set<STEP.EdgeID>, extend: Bool) {
         guard isModelVisible else {
             return
@@ -536,7 +536,7 @@ final class STEPDocumentScene: ObservableObject, Identifiable {
     func select(_ id: STEP.EdgeID?, extend: Bool) {
         guard let id, isModelVisible, !hiddenBodies.contains(id.bodyID),
               content.geometry.bodies.contains(where: { $0.edges.contains(where: { $0.id == id }) }) else {
-            // Like the 2D canvas: an empty click keeps the toolpath's shapes while picking
+            // Like the 2D canvas: an empty click keeps the operation's shapes while picking
             if !isPicking {
                 clearSelection()
             }
@@ -567,7 +567,7 @@ final class STEPDocumentScene: ObservableObject, Identifiable {
     /// The rails of every chamfer picked so far. A selection made only of these is a chamfer.
     private var chamferEdges = Set<STEP.EdgeID>()
 
-    /// The operations "Add toolpath" offers for the selection, most likely first.
+    /// The operations "Add operation" offers for the selection, most likely first.
     var availableOperations: [SC.MachiningOperation.Kind] {
         selectionFeature.map(SC.MachiningOperation.Kind.operations(for:)) ?? []
     }
@@ -624,7 +624,7 @@ final class STEPDocumentScene: ObservableObject, Identifiable {
     /// Double click on an edge: the shortcut for the tooltip's buttons. Holes (selected circles
     /// lying flat) get "Select similar", anything else "Select linked". The first click of the
     /// double click has normally selected `id` already; it is only added here when it is not
-    /// selected (an open toolpath's clicks toggle, so the first one may have taken it out).
+    /// selected (an open operation's clicks toggle, so the first one may have taken it out).
     func expandSelection(from id: STEP.EdgeID) {
         guard isModelVisible, !hiddenBodies.contains(id.bodyID) else {
             return
@@ -654,8 +654,8 @@ final class STEPDocumentScene: ObservableObject, Identifiable {
         }
     }
 
-    /// A toolpath was opened: show its edges as the selection, and from now on every click
-    /// toggles an edge of that toolpath.
+    /// An operation was opened: show its edges as the selection, and from now on every click
+    /// toggles an edge of that operation.
     func beginPicking(selection: Set<STEP.EdgeID>) {
         isPicking = true
         setSelection(selection, notify: false)

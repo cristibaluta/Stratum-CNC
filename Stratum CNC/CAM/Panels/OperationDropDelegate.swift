@@ -1,5 +1,5 @@
 //
-//  ToolpathDropDelegate.swift
+//  OperationDropDelegate.swift
 //  Stratum CNC
 //
 //  Created by Cristian Baluta on 24.08.2026.
@@ -7,26 +7,26 @@
 
 import SwiftUI
 
-struct ToolpathDropDelegate: DropDelegate {
-    let target: ToolpathData
+struct OperationDropDelegate: DropDelegate {
+    let target: OperationData
 
-    @Binding var toolpaths: [ToolpathData]
-    @Binding var draggedToolpath: ToolpathData?
+    @Binding var operations: [OperationData]
+    @Binding var draggedOperation: OperationData?
 
     func dropEntered(info: DropInfo) {
-        guard let draggedToolpath else {
+        guard let draggedOperation else {
             return
         }
 
-        guard draggedToolpath.id != target.id else {
+        guard draggedOperation.id != target.id else {
             return
         }
 
         guard
-            let fromIndex = toolpaths.firstIndex(
-                where: { $0.id == draggedToolpath.id }
+            let fromIndex = operations.firstIndex(
+                where: { $0.id == draggedOperation.id }
             ),
-            let toIndex = toolpaths.firstIndex(
+            let toIndex = operations.firstIndex(
                 where: { $0.id == target.id }
             )
         else {
@@ -34,7 +34,7 @@ struct ToolpathDropDelegate: DropDelegate {
         }
 
         withAnimation(.easeInOut(duration: 0.15)) {
-            toolpaths.move(
+            operations.move(
                 fromOffsets: IndexSet(integer: fromIndex),
                 toOffset: toIndex > fromIndex
                     ? toIndex + 1
@@ -44,7 +44,7 @@ struct ToolpathDropDelegate: DropDelegate {
     }
 
     func performDrop(info: DropInfo) -> Bool {
-        draggedToolpath = nil
+        draggedOperation = nil
         return true
     }
 }

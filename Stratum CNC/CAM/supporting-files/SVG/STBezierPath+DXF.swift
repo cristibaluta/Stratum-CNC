@@ -300,7 +300,7 @@ private func cubicPoint(p0: CGPoint,
 ///
 /// It used to be `ceil(controlPolygonLength / tolerance)` — one segment per 0.01 mm of curve,
 /// regardless of how straight or curved it was — which turned a simple outline into tens of
-/// thousands of entities and the toolpath engine's output into millions of waypoints.
+/// thousands of entities and the operation engine's output into millions of waypoints.
 private func bezierStepCount(from p0: CGPoint,
                              control1 p1: CGPoint,
                              control2 p2: CGPoint,

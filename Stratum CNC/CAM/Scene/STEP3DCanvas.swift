@@ -26,13 +26,13 @@ struct STEP3DCanvas: View {
     let clearColor: SIMD4<Float>
     let isDark: Bool
     let zoomModel: CanvasZoomModel
-    let addToolpathShapeCount: Int
-    let canAddToolpath: Bool
+    let addOperationShapeCount: Int
+    let canAddOperation: Bool
     let fitRequest: Int
     /// What the panels over the canvas cover: the model is framed in the rest
     var fitInsets = CanvasFitInsets()
-    let onAddToolpath: () -> Void
-    let onAddStepToolpath: (SC.MachiningOperation.Kind) -> Void
+    let onAddOperation: () -> Void
+    let onAddStepOperation: (SC.MachiningOperation.Kind) -> Void
     let onEmptyClick: () -> Void
     var onEmptyDoubleClick: () -> Void = {}
 
@@ -62,20 +62,20 @@ struct STEP3DCanvas: View {
             // A file that has just loaded gets the same appearance and projection as the others
             .onChange(of: scenes.map { ObjectIdentifier($0) }) { _, _ in syncSceneSettings() }
             .overlay {
-                AddToolpathTooltipLayer(scene: shapes,
+                AddOperationTooltipLayer(scene: shapes,
                                         zoomModel: zoomModel,
-                                        shapeCount: addToolpathShapeCount,
-                                        onAdd: onAddToolpath)
+                                        shapeCount: addOperationShapeCount,
+                                        onAdd: onAddOperation)
             }
             .overlay {
-                // No callout while a toolpath is open (its details panel is showing)
-                if canAddToolpath {
+                // No callout while an operation is open (its details panel is showing)
+                if canAddOperation {
                     // Only the file with selected edges shows its callout
                     ForEach(scenes) { scene in
-                        STEPAddToolpathTooltipLayer(scene: scene,
+                        STEPAddOperationTooltipLayer(scene: scene,
                                                     zoomModel: zoomModel,
-                                                    canAdd: canAddToolpath,
-                                                    onChoose: onAddStepToolpath)
+                                                    canAdd: canAddOperation,
+                                                    onChoose: onAddStepOperation)
                     }
                 }
             }

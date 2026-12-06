@@ -1,8 +1,8 @@
 //
-//  ToolpathGenerationStore.swift
+//  OperationGenerationStore.swift
 //  Stratum CNC
 //
-//  Split out of CAMModel: runs toolpath generations in the background and keeps their results.
+//  Split out of CAMModel: runs operation generations in the background and keeps their results.
 //  It knows nothing about CAMModel. Everything it needs comes in as a parameter, and it reports
 //  changes through `onGenerationsChanged`.
 //
@@ -13,20 +13,20 @@ import Combine
 import StratumCAM
 
 @MainActor
-final class ToolpathGenerationStore: ObservableObject {
+final class OperationGenerationStore: ObservableObject {
 
-    /// Result of the last "Generate" per toolpath id. Session-only.
-    @Published private(set) var generations: [UUID: ToolpathGeneration] = [:] {
+    /// Result of the last "Generate" per operation id. Session-only.
+    @Published private(set) var generations: [UUID: OperationGeneration] = [:] {
         didSet {
             onGenerationsChanged?()
         }
     }
 
-    /// Toolpaths whose generation is running in the background right now.
+    /// Operations whose generation is running in the background right now.
     @Published private(set) var generatingIDs: Set<UUID> = []
 
     /// How generated toolpaths are drawn and previewed on this canvas: which passes
-    /// of each one. Both canvas presets keep every pass (z layer); the all-toolpaths
+    /// of each one. Both canvas presets keep every pass (z layer); the all-operations
     /// overlay skips passes that repeat an XY line, the scrub slider walks them all,
     /// first pass first. Read when a generation starts, so a change
     /// applies from the next Generate, not to results already on screen.
@@ -35,51 +35,51 @@ final class ToolpathGenerationStore: ObservableObject {
     /// Fired after `generations` changed in any way: a result landed, was removed or marked outdated.
     var onGenerationsChanged: (() -> Void)?
 
-    /// The current toolpath list. Read when a run finishes: a rest toolpath's result depends on
+    /// The current operation list. Read when a run finishes: a rest operation's result depends on
     /// the pocket it is linked to, which may have been edited while the run was in flight.
-    var currentToolpaths: () -> [ToolpathData] = { [] }
+    var currentOperations: () -> [OperationData] = { [] }
 
-    /// Identifies the in-flight run per toolpath. A run only applies its result
+    /// Identifies the in-flight run per operation. A run only applies its result
     /// if its token is still current — otherwise it was superseded, or the
     /// objects changed underneath it and the result would be stale.
     private var tokens: [UUID: UUID] = [:]
 
     // MARK: Running
 
-    /// Runs StratumCAM for `toolpath` and stores the outcome (result or error) in `generations`,
-    /// where the toolpath's cell reads it from.
+    /// Runs StratumCAM for `operation` and stores the outcome (result or error) in `generations`,
+    /// where the operation's cell reads it from.
     ///
     /// The canvas is read here on the main thread, but the engine run and the
     /// overlay path building happen in the background; the UI stays responsive
     /// and the cell shows a spinner until `finish` applies the result.
     ///
     /// - Parameters:
-    ///   - linkedSource: for a rest toolpath, the pocket it is generated from.
-    ///   - makeFrame: the stock as the machine holds it in this toolpath's setup. A throw is
-    ///     reported as the toolpath's result, like any other bad input.
-    func generate(_ toolpath: ToolpathData,
-                  linkedSource: ToolpathData?,
+    ///   - linkedSource: for a rest operation, the pocket it is generated from.
+    ///   - makeFrame: the stock as the machine holds it in this operation's setup. A throw is
+    ///     reported as the operation's result, like any other bad input.
+    func generate(_ operation: OperationData,
+                  linkedSource: OperationData?,
                   frame makeFrame: () throws -> SetupFrame,
                   stock: StockMaterial? = nil,
                   canvasState: D2_CanvasState,
                   stepWorkspace: STEPWorkspace) {
 
-        let id = toolpath.id
+        let id = operation.id
         let requestedAt = PerfLog.now()
-        PerfLog.log("gen", "▶ Generate requested for '\(toolpath.name)' (\(canvasState.objects.count) object(s) on canvas)")
+        PerfLog.log("gen", "▶ Generate requested for '\(operation.name)' (\(canvasState.objects.count) object(s) on canvas)")
 
-        let job: ToolpathGenerator.Job
+        let job: OperationGenerator.Job
         do {
             let frame = try makeFrame()
-            job = try ToolpathGenerator.prepare(for: toolpath,
+            job = try OperationGenerator.prepare(for: operation,
                                                 source: linkedSource,
                                                 canvasState: canvasState,
                                                 frame: frame,
                                                 stock: stock,
                                                 stepContours: { [workspace = stepWorkspace] in
 
-                let chamferEdge: SC.ChamferEdge? = $0.operation.kind == .chamfer
-                    ? ($0.operation.chamferUsesBottomEdge ? .bottom : .top)
+                let chamferEdge: SC.ChamferEdge? = $0.options.kind == .chamfer
+                    ? ($0.options.chamferUsesBottomEdge ? .bottom : .top)
                     : nil
 
                 return try workspace.contours(for: $0.stepTargets,
@@ -88,8 +88,8 @@ final class ToolpathGenerationStore: ObservableObject {
             })
         } catch {
             // Bad input (no shapes, invalid depth…): report it right away.
-            PerfLog.log("gen", "prepare failed: \(ToolpathGenerator.message(for: error))")
-            var failed = ToolpathGeneration(source: toolpath, outcome: .failure(error), previewPath: nil)
+            PerfLog.log("gen", "prepare failed: \(OperationGenerator.message(for: error))")
+            var failed = OperationGeneration(source: operation, outcome: .failure(error), previewPath: nil)
             failed.sourceSnapshot = linkedSource
             generations[id] = failed
             return
@@ -104,7 +104,7 @@ final class ToolpathGenerationStore: ObservableObject {
         Task { [weak self] in
             let computed = await Task.detached(priority: .userInitiated) { () -> ComputedGeneration in
                 do {
-                    let outputs = try ToolpathGenerator.run(job)
+                    let outputs = try OperationGenerator.run(job)
                     let pathStart = PerfLog.now()
                     // The engine ran in the setup's frame, the canvas draws the part's: map the
                     // overlays back. The side faces have no top-down view, so no 2D overlay; their cuts
@@ -119,7 +119,7 @@ final class ToolpathGenerationStore: ObservableObject {
 
                     PerfLog.log("gen", "background work finished; preview path + scrub data took \(PerfLog.fmt(PerfLog.ms(since: pathStart)))")
 
-                    // The same program text the export would write for this toolpath, so the
+                    // The same program text the export would write for this operation, so the
                     // time shown here is the one that ends up in the G-code header.
                     let gcode = GCodeBuilder.motion(for: outputs)
                     let estimatedSeconds = GCodeTimeEstimator.estimateSeconds(of: gcode)
@@ -144,7 +144,7 @@ final class ToolpathGenerationStore: ObservableObject {
 
             self?.finish(id: id,
                          token: token,
-                         source: toolpath,
+                         source: operation,
                          linkedSource: linkedSource,
                          computed: computed,
                          requestedAt: requestedAt)
@@ -153,8 +153,8 @@ final class ToolpathGenerationStore: ObservableObject {
 
     private func finish(id: UUID,
                         token: UUID,
-                        source: ToolpathData,
-                        linkedSource: ToolpathData?,
+                        source: OperationData,
+                        linkedSource: OperationData?,
                         computed: ComputedGeneration,
                         requestedAt: UInt64) {
 
@@ -169,7 +169,7 @@ final class ToolpathGenerationStore: ObservableObject {
         PerfLog.log("gen", "applying result on main thread — \(PerfLog.fmt(PerfLog.ms(since: requestedAt))) after the click")
         let applyStart = PerfLog.now()
         // `onGenerationsChanged` rebuilds the preview, so nothing else to do for it here.
-        var generation = ToolpathGeneration(source: source,
+        var generation = OperationGeneration(source: source,
                                             outcome: computed.outcome,
                                             previewPath: computed.previewPath,
                                             scrub: computed.scrub,
@@ -180,7 +180,7 @@ final class ToolpathGenerationStore: ObservableObject {
         generation.frame = computed.frame
         generations[id] = generation
         // The pocket may have been edited while this was running
-        refreshLinked(toolpaths: currentToolpaths())
+        refreshLinked(operations: currentOperations())
         PerfLog.log("gen", "◼ applied in \(PerfLog.fmt(PerfLog.ms(since: applyStart))) (state update + preview overlay); "
                     + "total click → applied: \(PerfLog.fmt(PerfLog.ms(since: requestedAt)))")
     }
@@ -190,7 +190,7 @@ final class ToolpathGenerationStore: ObservableObject {
     /// Redraws every result with the current `previewOptions` (which passes are drawn), from the
     /// engine output it already has: nothing is generated again, so the G-code, the time and the
     /// outdated state stay as they are. A result replaced meanwhile (a new Generate) is left alone.
-    /// Each rebuilt result is a new `ToolpathGeneration`, so the scrub slider starts again from the end.
+    /// Each rebuilt result is a new `OperationGeneration`, so the scrub slider starts again from the end.
     func rebuildPreviews() {
         let options = previewOptions
         for (id, generation) in generations {
@@ -215,7 +215,7 @@ final class ToolpathGenerationStore: ObservableObject {
         guard let old = generations[id], old.id == oldID else {
             return
         }
-        var new = ToolpathGeneration(source: old.source,
+        var new = OperationGeneration(source: old.source,
                                      outcome: old.outcome,
                                      previewPath: built.previewPath,
                                      scrub: built.scrub,
@@ -230,12 +230,12 @@ final class ToolpathGenerationStore: ObservableObject {
 
     // MARK: Invalidating
 
-    /// A rest toolpath's result is outdated once the pocket it is linked to is edited or deleted.
+    /// A rest operation's result is outdated once the pocket it is linked to is edited or deleted.
     /// The pocket's name is ignored: renaming it changes nothing that is cut.
-    func refreshLinked(toolpaths: [ToolpathData]) {
-        for (id, generation) in generations where generation.source.operation.isRest {
-            let current = generation.source.operation.restSourceID.flatMap { sourceID in
-                toolpaths.first { $0.id == sourceID }
+    func refreshLinked(operations: [OperationData]) {
+        for (id, generation) in generations where generation.source.options.isRest {
+            let current = generation.source.options.restSourceID.flatMap { sourceID in
+                operations.first { $0.id == sourceID }
             }
             let outdated = !Self.sameCut(current, generation.sourceSnapshot)
             if outdated != generation.isLinkedSourceOutdated {
@@ -244,7 +244,7 @@ final class ToolpathGenerationStore: ObservableObject {
         }
     }
 
-    private static func sameCut(_ a: ToolpathData?, _ b: ToolpathData?) -> Bool {
+    private static func sameCut(_ a: OperationData?, _ b: OperationData?) -> Bool {
         guard var a, var b else {
             return a == nil && b == nil
         }
@@ -296,7 +296,7 @@ private struct ComputedGeneration: @unchecked Sendable {
     let frame: SetupFrame
 }
 
-/// A preview redrawn from an existing result (see `ToolpathGenerationStore.rebuildPreviews`).
+/// A preview redrawn from an existing result (see `OperationGenerationStore.rebuildPreviews`).
 private struct RebuiltPreview: @unchecked Sendable {
     let previewPath: CGPath?
     let scrub: ToolpathScrubData?

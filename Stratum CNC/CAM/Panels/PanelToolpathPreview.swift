@@ -2,8 +2,8 @@
 //  PanelToolpathPreview.swift
 //  Stratum CNC
 //
-//  The Generate button, its status and the scrub slider for the open toolpath. Kept out of
-//  `PanelToolpathDetails` so it sits in its own panel that does not scroll with the settings:
+//  The Generate button, its status and the scrub slider for the open operation. Kept out of
+//  `PanelOperationDetails` so it sits in its own panel that does not scroll with the settings:
 //  you change a setting and see its effect without scrolling back to it.
 //
 
@@ -11,32 +11,32 @@ import SwiftUI
 import StratumCAM
 
 struct PanelToolpathPreview: View {
-    let toolpath: ToolpathData
+    let operation: OperationData
 
-    /// Result of the last Generate for this toolpath, if any.
-    var generation: ToolpathGeneration? = nil
+    /// Result of the last Generate for this operation, if any.
+    var generation: OperationGeneration? = nil
     /// True while the generation is running in the background.
     var isGenerating: Bool = false
     /// Draw the corners a pocket's tool couldn't reach on the canvas.
     var showsRestAreas: Binding<Bool> = .constant(true)
-    /// Adds a rest toolpath after this pocket and opens it.
+    /// Adds a rest operation after this pocket and opens it.
     var onCreateRest: () -> Void = {}
-    /// Rebuilds the toolpath from the selected shapes. Opening the panel already does it (see
+    /// Rebuilds the operation from the selected shapes. Opening the panel already does it (see
     /// `CAMModel.generateIfNeeded`), so this is for refreshing the result after an edit.
     var onGenerate: () -> Void = {}
     var onScrub: (Int) -> Void = { _ in }
-    /// Preview only the first and the last pass of each toolpath instead of all of them.
+    /// Preview only the first and the last pass of each operation instead of all of them.
     var showsFirstAndLastPassOnly: Binding<Bool> = .constant(false)
 
     /// Holds the scrub position and the texts under the button.
-    @StateObject private var model = ToolpathDetailsModel()
+    @StateObject private var model = OperationDetailsModel()
 
     /// The panel is one line (the title) when collapsed. Remembered, under the key the section had
     /// when the preview was part of the settings.
     @StoredFlag(.sectionCollapsed("Preview")) private var isCollapsed: Bool
 
     var body: some View {
-        // Laid out like the Objects and Toolpaths panels: title line, divider, content, 12 around.
+        // Laid out like the Objects and Operations panels: title line, divider, content, 12 around.
         VStack(alignment: .leading, spacing: 8) {
             if isCollapsed {
                 collapsedBar
@@ -56,7 +56,7 @@ struct PanelToolpathPreview: View {
         .padding(12)
         .clipShape(RoundedRectangle(cornerRadius: 8))
         .canvasChrome()
-        .onChange(of: toolpath.id) { _, _ in
+        .onChange(of: operation.id) { _, _ in
             model.reset()
         }
         // A new Generate starts its preview from the end again, like the canvas does
@@ -113,7 +113,7 @@ struct PanelToolpathPreview: View {
         .help("Hide preview")
     }
 
-    /// Builds the toolpath from the selected shapes and shows it on the canvas.
+    /// Builds the operation from the selected shapes and shows it on the canvas.
     private var generateButton: some View {
         Button {
             onGenerate()
@@ -132,14 +132,14 @@ struct PanelToolpathPreview: View {
         }
         .buttonStyle(.borderedProminent)
         .controlSize(.small)
-        .disabled(isGenerating || !toolpath.hasGeometry || toolpath.toolCompatibilityWarning != nil)
-        .help(model.previewButtonHelp(for: toolpath))
+        .disabled(isGenerating || !operation.hasGeometry || operation.toolCompatibilityWarning != nil)
+        .help(model.previewButtonHelp(for: operation))
     }
 
     /// How many points the slider walks through; nil while there is no current result to scrub.
     private var scrubTotal: Int? {
         guard let generation,
-              generation.isCurrent(for: toolpath),
+              generation.isCurrent(for: operation),
               let scrub = generation.scrub,
               scrub.stepCount > 0 else {
             return nil
@@ -148,7 +148,7 @@ struct PanelToolpathPreview: View {
     }
 
     /// Generation status on the left, the Preview button on the right. Preview builds the
-    /// toolpath from the selected shapes and shows it on the canvas.
+    /// operation from the selected shapes and shows it on the canvas.
     @ViewBuilder
     private var rowPreview: some View {
         // Without shapes the button is there but disabled; what to do about it is said once,
@@ -163,22 +163,22 @@ struct PanelToolpathPreview: View {
                 Label(model.scrubLabel(total: total) + " points", systemImage: "point.topleft.down.to.point.bottomright.curvepath")
                     .font(.system(size: 11).monospacedDigit())
                     .foregroundStyle(.secondary)
-                    .help("The point the slider is at, out of all the moves of the toolpath")
+                    .help("The point the slider is at, out of all the moves of the operation")
             }
-            if let timeText = model.timeText(for: generation, toolpath: toolpath) {
+            if let timeText = model.timeText(for: generation, operation: operation) {
                 Label(timeText, systemImage: "clock")
                     .font(.system(size: 11))
                     .foregroundStyle(.secondary)
                     .help("Rough estimate from the length of the moves and their feed rates. Acceleration and tool changes aren't included, so the real time is a little longer.")
             }
-            // Warnings don't stop the toolpath, and only matter while the result is current
+            // Warnings don't stop the operation, and only matter while the result is current
             // The app checks the cutting length itself (the library only warns for 3D pockets),
             // always, so it shows with or without a result. The result and its scrubber stay.
-            let cuttingWarning = toolpath.cuttingLengthWarning
+            let cuttingWarning = operation.cuttingLengthWarning
             if let cuttingWarning {
                 InspectorNote(text: cuttingWarning, isWarning: true, isIndented: false)
             }
-            if let generation, generation.isCurrent(for: toolpath) {
+            if let generation, generation.isCurrent(for: operation) {
                 ForEach(generation.warningMessages.filter { $0 != cuttingWarning }, id: \.self) { message in
                     InspectorNote(text: message, isWarning: true, isIndented: false)
                 }
@@ -191,9 +191,9 @@ struct PanelToolpathPreview: View {
     @ViewBuilder
     private var rowRestAreas: some View {
         if let generation,
-           generation.isCurrent(for: toolpath),
-           toolpath.operation.kind == .pocket,
-           !toolpath.operation.isRest,
+           generation.isCurrent(for: operation),
+           operation.options.kind == .pocket,
+           !operation.options.isRest,
            generation.errorMessage == nil,
            !generation.restCorners.isEmpty {
             Divider()
@@ -221,7 +221,7 @@ struct PanelToolpathPreview: View {
             }
             .buttonStyle(.bordered)
             .controlSize(.small)
-            .help("Add a toolpath after this one that cuts these corners with a smaller tool")
+            .help("Add an operation after this one that cuts these corners with a smaller tool")
         }
     }
 
@@ -233,7 +233,7 @@ struct PanelToolpathPreview: View {
                     .foregroundStyle(.red)
                     .font(.system(size: 11))
                     .multilineTextAlignment(.trailing)
-            } else if !generation.isCurrent(for: toolpath) {
+            } else if !generation.isCurrent(for: operation) {
                 Label("Outdated...", systemImage: "arrow.triangle.2.circlepath")
                     .foregroundStyle(.orange)
                     .font(.system(size: 11))
@@ -247,14 +247,14 @@ struct PanelToolpathPreview: View {
         }
     }
 
-    /// Previews the generated toolpath on the canvas: only this toolpath is shown, drawn up
-    /// to the slider with the cutter at that point. One step is one move of the toolpath,
+    /// Previews the generated toolpath on the canvas: only this operation is shown, drawn up
+    /// to the slider with the cutter at that point. One step is one move of the operation,
     /// like one line in the controller's G-code slider. Only offered while the result
     /// matches the settings (see `CAMModel.scrubbableGeneration`).
     @ViewBuilder
     private var rowScrub: some View {
         if let generation,
-           generation.isCurrent(for: toolpath),
+           generation.isCurrent(for: operation),
            let scrub = generation.scrub,
            scrub.stepCount > 0 {
 
@@ -262,7 +262,7 @@ struct PanelToolpathPreview: View {
             Toggle("First & last pass only", isOn: showsFirstAndLastPassOnly)
                 .stCheckboxToggleStyle()
                 .controlSize(.small)
-                .help("Preview only the first and the last pass of each toolpath, instead of every pass. The generated G-code is not affected.")
+                .help("Preview only the first and the last pass of each operation, instead of every pass. The generated G-code is not affected.")
 
             Slider(value: model.scrubBinding(total: total, onScrub: onScrub), in: 0...Double(total))
                 .controlSize(.small)

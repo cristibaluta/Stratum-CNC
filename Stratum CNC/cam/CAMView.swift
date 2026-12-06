@@ -8,7 +8,7 @@
 import SwiftUI
 
 // The main view of the CAM screen.
-// It holds the objects to model and the list of toolpaths
+// It holds the objects to model and the list of operations
 // You can access also the tools lib and stocks lib from the toolbar
 
 /*
@@ -26,8 +26,8 @@ import SwiftUI
     - CAMLayersOverlay                         <- legend over the canvas, bottom-left (shapes, model, stock, toolpaths, anchor, axes): show / hide, plus Z0 projections; the toolpaths row is the All toolpaths switch
     - ObjectsInspectorView                     <- reads/writes D2_CanvasState via CAMModel.canvasState
     - PanelSetupDetails                         <- the selected setup's object and stock (CAMModel.activeStock) + the shared isStockVisible flag
-    - ToolpathListView                         <- left, under the objects panel: select / show-hide / delete toolpaths
-    - ToolpathCellView                         <- right, under the material panel: only while a toolpath is selected
+    - OperationListView                         <- left, under the objects panel: select / show-hide / delete operations
+    - OperationCellView                         <- right, under the material panel: only while an operation is selected
 */
 struct CAMView: View {
 
@@ -52,19 +52,19 @@ struct CAMView: View {
         static let project: CGFloat = 292
         /// The setup details and the object properties, top-right
         static let details: CGFloat = 292 + 32
-        /// The toolpath settings, top-right
-        static let toolpathSettings: CGFloat = 320 + 32
+        /// The operation settings, top-right
+        static let operationSettings: CGFloat = 320 + 32
         /// The toolpath preview, left of the settings, and the gap between them
         static let toolpathPreview: CGFloat = 260
         static let gap: CGFloat = 8
     }
 
-    /// What the panels cover on the right: the stock/setup/object panel, or the toolpath's
+    /// What the panels cover on the right: the stock/setup/object panel, or the operation's
     /// preview and settings.
     private var rightPanelsWidth: CGFloat {
-        selectedToolpath == nil
+        selectedOperation == nil
             ? PanelWidth.details
-            : PanelWidth.toolpathPreview + PanelWidth.gap + PanelWidth.toolpathSettings
+            : PanelWidth.toolpathPreview + PanelWidth.gap + PanelWidth.operationSettings
     }
 
     /// The mouse-icon button opens the Settings window on its Canvas tab, which
@@ -174,8 +174,8 @@ struct CAMView: View {
                            stepWorkspace: camModel.stepWorkspace,
                            startsTopDown: !hasSTEP,
                            partFrame: camModel.activeSetupFrame,
-                           addToolpathShapeCount: camModel.shapesForNewToolpath.count,
-                           canAddToolpathFromEdges: camModel.selectedToolpathID == nil,
+                           addOperationShapeCount: camModel.shapesForNewOperation.count,
+                           canAddOperationFromEdges: camModel.selectedOperationID == nil,
                            fitRequest: fitRequest,
                            fitInsets: CanvasFitInsets(left: PanelWidth.project, right: rightPanelsWidth,
                                                       top: 16, bottom: 16),
@@ -196,23 +196,23 @@ struct CAMView: View {
                                camModel.stepWorkspace.selectedModelID = nil
                            },
                            onEmptyDoubleClick: {
-                               // Closes the open toolpath's details, like its Done button
-                               guard camModel.selectedToolpathID != nil else {
+                               // Closes the open operation's details, like its Done button
+                               guard camModel.selectedOperationID != nil else {
                                    return
                                }
                                projectModel.saveIfNeeded()
                                withAnimation(.easeOut(duration: 0.15)) {
-                                   camModel.selectedToolpathID = nil
+                                   camModel.selectedOperationID = nil
                                }
                            },
-                           onAddToolpath: {
+                           onAddOperation: {
                                withAnimation(.easeOut(duration: 0.15)) {
-                                   camModel.addToolpathFromSelection()
+                                   camModel.addOperationFromSelection()
                                }
                            },
-                           onAddStepToolpath: { operation in
+                           onAddStepOperation: { kind in
                                withAnimation(.easeOut(duration: 0.15)) {
-                                   camModel.addToolpathFromSelection(operation: operation)
+                                   camModel.addOperationFromSelection(kind: kind)
                                }
                            })
                 .id(ObjectIdentifier(camModel.canvasState))
@@ -251,7 +251,7 @@ struct CAMView: View {
             }
 
             // Align inspector to top-left
-            // Align materials and toolpaths to top-right
+            // Align materials and operations to top-right
             HStack(alignment: .top) {
                 // Scrolls when the two panels are taller than the room above the legend, which
                 // stays where it is (bottom-left): the scroll view ends right over it.
@@ -262,12 +262,12 @@ struct CAMView: View {
                             .padding(.vertical, 8)
                         setupsPanel
                     } footer: {
-                        if !camModel.toolpaths.isEmpty {
+                        if !camModel.operations.isEmpty {
                             Divider()
                                 .padding(.vertical, 8)
-                            // Sending is for the active setup: picking only offers its toolpaths
-                            ToolpathSendBar(projectModel: projectModel,
-                                            toolpaths: activeSetupToolpaths,
+                            // Sending is for the active setup: picking only offers its operations
+                            OperationSendBar(projectModel: projectModel,
+                                            operations: activeSetupOperations,
                                             summary: projectSummary)
                         }
                     }
@@ -285,17 +285,17 @@ struct CAMView: View {
 //                    }
                 Spacer()
                 // The scroll view takes the whole height it is given, so it is only there while
-                // a toolpath's settings are open (the column can then be taller than the window).
+                // an operation's settings are open (the column can then be taller than the window).
                 // Without it the stock panel is all there is, and the empty space under it
                 // passes clicks and scrolls to the canvas.
                 // Everything on the right, measured as one: what the fit leaves free on that side
-                // is the width of all of it (the toolpath's preview and settings too, not just
+                // is the width of all of it (the operation's preview and settings too, not just
                 // the stock panel).
                 HStack(alignment: .top) {
-                    if let toolpath = selectedToolpath {
+                    if let operation = selectedOperation {
                         // The preview is not part of the scrolling column: always in view, top-left
                         // of the settings, so a change can be checked without scrolling to it.
-                        toolpathPreviewPanel(for: toolpath)
+                        toolpathPreviewPanel(for: operation)
                             .frame(width: PanelWidth.toolpathPreview)
                             .padding(.top, 16)
                             .frame(maxHeight: .infinity, alignment: .top)
@@ -330,7 +330,7 @@ struct CAMView: View {
                                      workspace: camModel.stepWorkspace,
                                      isStockVisible: stockVisibleBinding,
                                      showsAllToolpaths: $camModel.showsAllToolpaths,
-                                     hasToolpaths: !camModel.toolpaths.isEmpty)
+                                     hasOperations: !camModel.operations.isEmpty)
                     .onGeometryChange(for: CGFloat.self) {
                         $0.size.height
                     } action: {
@@ -344,11 +344,11 @@ struct CAMView: View {
     }
 
     /// The selected setup's details (its object, stock and fixtures) or the selected object's placement,
-    /// and the selected toolpath's settings under it.
+    /// and the selected operation's settings under it.
     private var rightPanels: some View {
         VStack(alignment: .trailing, spacing: 16) {
             // One selection at a time: a setup shows its object, stock and fixtures, an object its face up, position, size
-            if let setup = camModel.setups.first(where: { $0.id == editingSetupID }), selectedToolpath == nil {
+            if let setup = camModel.setups.first(where: { $0.id == editingSetupID }), selectedOperation == nil {
                 let projectStock = camModel.projectStock(for: setup)
                 PanelSetupDetails(setup: setup,
                                   objects: setupObjects,
@@ -395,28 +395,28 @@ struct CAMView: View {
                                       camModel.renameSetup(setup.id, to: name)
                                   })
                 .frame(width: PanelWidth.details - 32)
-            } else if editingObjectID != nil, selectedToolpath == nil {
+            } else if editingObjectID != nil, selectedOperation == nil {
                 objectPropertiesPanel
             }
-            // Only while a toolpath is selected in the list
-            if let toolpath = selectedToolpath {
-                toolpathSettingsPanel(for: toolpath)
+            // Only while an operation is selected in the list
+            if let operation = selectedOperation {
+                operationSettingsPanel(for: operation)
                 .transition(.opacity)
-                .frame(width: PanelWidth.toolpathSettings - 32)
+                .frame(width: PanelWidth.operationSettings - 32)
             }
         }
         .padding(16)
     }
 
-    /// The toolpaths of the active setup: the only ones that can be sent to the controller.
-    private var activeSetupToolpaths: [ToolpathData] {
-        camModel.toolpaths.filter { camModel.setup(for: $0).id == camModel.activeSetupID }
+    /// The operations of the active setup: the only ones that can be sent to the controller.
+    private var activeSetupOperations: [OperationData] {
+        camModel.operations.filter { camModel.setup(for: $0).id == camModel.activeSetupID }
     }
 
-    /// "6 toolpaths", under the send button: what can be sent (the active setup's)
+    /// "6 operations", under the send button: what can be sent (the active setup's)
     private var projectSummary: String {
-        let count = activeSetupToolpaths.count
-        return "\(count) \(count == 1 ? "toolpath" : "toolpaths")"
+        let count = activeSetupOperations.count
+        return "\(count) \(count == 1 ? "operation" : "operations")"
     }
 
     /// The imported objects a setup can cut: everything except the fixtures.
@@ -488,7 +488,7 @@ struct CAMView: View {
             onEditGroup: { sourceID in
                 // All the bodies of the file are selected together: the panel edits them as one
                 editingSetupID = nil
-                camModel.selectedToolpathID = nil
+                camModel.selectedOperationID = nil
                 if let first = camModel.stepWorkspace.groupBodies(ofModel: sourceID).first {
                     camModel.focusObject(first, keepingActiveSetup: false)
                 }
@@ -690,13 +690,13 @@ struct CAMView: View {
         camModel.stepWorkspace.setPosition(position, for: id)
     }
 
-    /// The toolpath open in the settings panel, if any. Looked up by id on every
-    /// render so a toolpath removed behind our back (project reload) just closes the panel.
-    private var selectedToolpath: ToolpathData? {
-        guard let id = camModel.selectedToolpathID else {
+    /// The operation open in the settings panel, if any. Looked up by id on every
+    /// render so an operation removed behind our back (project reload) just closes the panel.
+    private var selectedOperation: OperationData? {
+        guard let id = camModel.selectedOperationID else {
             return nil
         }
-        return camModel.toolpaths.first { $0.id == id }
+        return camModel.operations.first { $0.id == id }
     }
 
     /// The setups, in a panel of their own under the objects. Choosing, adding and removing them is here.
@@ -707,38 +707,38 @@ struct CAMView: View {
             setups: camModel.setups,
             activeSetupID: camModel.activeSetupID,
             editingSetupID: editingSetupID,
-            toolpathCounts: Dictionary(camModel.toolpaths.compactMap { toolpath in
-                toolpath.setupID.map { ($0, 1) }
+            operationCounts: Dictionary(camModel.operations.compactMap { operation in
+                operation.setupID.map { ($0, 1) }
             }, uniquingKeysWith: +),
-            toolpaths: camModel.toolpaths,
-            selectedToolpathID: camModel.selectedToolpathID,
+            operations: camModel.operations,
+            selectedOperationID: camModel.selectedOperationID,
             projectModel: projectModel,
-            onAddToolpath: { setupID, kind in
+            onAddOperation: { setupID, kind in
                 withAnimation(.easeOut(duration: 0.15)) {
-                    // The toolpath goes to the active setup: the one whose + was used becomes it
+                    // The operation goes to the active setup: the one whose + was used becomes it
                     camModel.activateSetup(setupID)
-                    camModel.addToolpath(operation: kind)
+                    camModel.addOperation(kind: kind)
                 }
             },
-            onSelectToolpath: { id in
+            onSelectOperation: { id in
                 editingObjectID = nil
                 withAnimation(.easeOut(duration: 0.15)) {
-                    camModel.toggleToolpathSelection(id)
+                    camModel.toggleOperationSelection(id)
                 }
             },
-            onDeleteToolpath: { id in
+            onDeleteOperation: { id in
                 withAnimation(.easeOut(duration: 0.15)) {
-                    camModel.deleteToolpath(id)
+                    camModel.deleteOperation(id)
                 }
             },
-            onDuplicateToolpath: { id in
+            onDuplicateOperation: { id in
                 editingObjectID = nil
                 withAnimation(.easeOut(duration: 0.15)) {
-                    camModel.duplicateToolpath(id)
+                    camModel.duplicateOperation(id)
                 }
             },
-            onMoveToolpath: { id, index in
-                camModel.moveToolpath(id, toIndexInSetup: index)
+            onMoveOperation: { id, index in
+                camModel.moveOperation(id, toIndexInSetup: index)
             },
             sideFacesAvailable: hasSTEP,
             combinableSelection: camModel.canvasState.objects
@@ -769,8 +769,8 @@ struct CAMView: View {
                 }
             },
             onEditSetup: { id in
-                // An open toolpath gives way: the setup's details only show while none is
-                camModel.selectedToolpathID = nil
+                // An open operation gives way: the setup's details only show while none is
+                camModel.selectedOperationID = nil
                 editingObjectID = nil
                 camModel.canvasState.clearSelection()
                 camModel.stepWorkspace.selectedModelID = nil
@@ -799,7 +799,7 @@ struct CAMView: View {
             },
             onDuplicateSetup: { id in
                 // The copy opens in editing mode: it is made to be given another stock
-                camModel.selectedToolpathID = nil
+                camModel.selectedOperationID = nil
                 editingObjectID = nil
                 camModel.canvasState.clearSelection()
                 camModel.stepWorkspace.selectedModelID = nil
@@ -843,71 +843,71 @@ struct CAMView: View {
         )
     }
 
-    /// Generate, its status and the scrub slider for the open toolpath, in a panel of its own.
-    private func toolpathPreviewPanel(for toolpath: ToolpathData) -> some View {
-        PanelToolpathPreview(toolpath: camModel.toolpaths.first { $0.id == toolpath.id } ?? toolpath,
-                             generation: camModel.generations[toolpath.id],
-                             isGenerating: camModel.generatingIDs.contains(toolpath.id),
+    /// Generate, its status and the scrub slider for the open operation, in a panel of its own.
+    private func toolpathPreviewPanel(for operation: OperationData) -> some View {
+        PanelToolpathPreview(operation: camModel.operations.first { $0.id == operation.id } ?? operation,
+                             generation: camModel.generations[operation.id],
+                             isGenerating: camModel.generatingIDs.contains(operation.id),
                              showsRestAreas: $camModel.showsRestAreas,
                              onCreateRest: {
                                  projectModel.saveIfNeeded()
-                                 camModel.addRestToolpath(from: toolpath.id)
+                                 camModel.addRestOperation(from: operation.id)
                              },
                              onGenerate: {
                                  projectModel.saveIfNeeded()
-                                 camModel.generateToolpaths(for: toolpath.id)
+                                 camModel.generateToolpaths(for: operation.id)
                              },
                              onScrub: { step in
                                  camModel.setToolpathScrubStep(step)
                              },
                              showsFirstAndLastPassOnly: $camModel.showsFirstAndLastPassOnly)
-        .id(toolpath.id)
+        .id(operation.id)
     }
 
-    private func toolpathSettingsPanel(for toolpath: ToolpathData) -> some View {
-        PanelToolpathDetails(toolpath: binding(for: toolpath),
-                             stockMaterial: camModel.stock(for: toolpath).material,
-                             stockThickness: camModel.stock(for: toolpath).thickness,
-                             siblingNames: Set(camModel.toolpaths.filter { $0.id != toolpath.id }.map(\.name)),
-                             isPicking: camModel.pickingToolpathID == toolpath.id,
-                             restSource: toolpath.operation.restSourceID.flatMap { sourceID in
-                                 camModel.toolpaths.first { $0.id == sourceID }
+    private func operationSettingsPanel(for operation: OperationData) -> some View {
+        PanelOperationDetails(operation: binding(for: operation),
+                             stockMaterial: camModel.stock(for: operation).material,
+                             stockThickness: camModel.stock(for: operation).thickness,
+                             siblingNames: Set(camModel.operations.filter { $0.id != operation.id }.map(\.name)),
+                             isPicking: camModel.pickingOperationID == operation.id,
+                             restSource: operation.options.restSourceID.flatMap { sourceID in
+                                 camModel.operations.first { $0.id == sourceID }
                              },
                              onDone: {
                                 projectModel.saveIfNeeded()
                                 withAnimation(.easeOut(duration: 0.15)) {
-                                    camModel.selectedToolpathID = nil
+                                    camModel.selectedOperationID = nil
                                 }
                              },
                              onDelete: {
                                 withAnimation(.easeOut(duration: 0.15)) {
-                                    camModel.deleteToolpath(toolpath.id)
+                                    camModel.deleteOperation(operation.id)
                                 }
                              },
                              targetShapes: {
                                 // Read when asked (the holding tabs popover), not on every redraw
-                                let targets = camModel.toolpaths.first { $0.id == toolpath.id }?.targets ?? []
+                                let targets = camModel.operations.first { $0.id == operation.id }?.targets ?? []
                                 return targets.compactMap { target in
                                     camModel.canvasState.object(withID: target.objectID)?
                                         .worldCGPath(forPathAt: target.pathIndex)
                                 }
                              },
                              shapeDetails: {
-                                camModel.shapeDetails(for: toolpath.id)
+                                camModel.shapeDetails(for: operation.id)
                              }
         )
-        .id(toolpath.id)
+        .id(operation.id)
     }
 
-    /// Edits go straight into `camModel.toolpaths`, looked up by id (not index)
+    /// Edits go straight into `camModel.operations`, looked up by id (not index)
     /// so the binding stays safe if the array changes while a field is being edited.
-    private func binding(for toolpath: ToolpathData) -> Binding<ToolpathData> {
-        let id = toolpath.id
+    private func binding(for operation: OperationData) -> Binding<OperationData> {
+        let id = operation.id
         return Binding(
-            get: { camModel.toolpaths.first { $0.id == id } ?? toolpath },
+            get: { camModel.operations.first { $0.id == id } ?? operation },
             set: { newValue in
-                if let index = camModel.toolpaths.firstIndex(where: { $0.id == id }) {
-                    camModel.toolpaths[index] = newValue
+                if let index = camModel.operations.firstIndex(where: { $0.id == id }) {
+                    camModel.operations[index] = newValue
                 }
             }
         )

@@ -21,15 +21,15 @@ struct GCodeToolpathAnalyzer {
         let tool: Int
     }
 
-    static func analyze(_ lines: [(id: Int, text: String)]) -> [GCodeToolpath] {
-        analyzeAll(lines).toolpaths
+    static func analyze(_ lines: [(id: Int, text: String)]) -> [GCodePass] {
+        analyzeAll(lines).passes
     }
 
-    /// The toolpath sections plus where each tool change happens, from one pass over the lines.
+    /// The pass sections plus where each tool change happens, from one pass over the lines.
     /// Sections only start at the first cutting move after a tool change, so the changes are
     /// what says which tool is in the spindle on the lines in between (the rapids to the start).
-    static func analyzeAll(_ lines: [(id: Int, text: String)]) -> (toolpaths: [GCodeToolpath], toolChanges: [ToolChange]) {
-        var result: [GCodeToolpath] = []
+    static func analyzeAll(_ lines: [(id: Int, text: String)]) -> (passes: [GCodePass], toolChanges: [ToolChange]) {
+        var result: [GCodePass] = []
         var toolChanges: [ToolChange] = []
         var currentTool: Int?
         var pendingTool: Int?
@@ -50,7 +50,7 @@ struct GCodeToolpathAnalyzer {
             }
 
             result.append(
-                GCodeToolpath(
+                GCodePass(
                     toolNumber: currentTool,
                     operation: currentOperation,
                     startLine: start,
@@ -121,7 +121,7 @@ struct GCodeToolpathAnalyzer {
         finishCurrent()
 
         // Rapid-only sections are generally setup/repositioning rather than
-        // toolpaths. Keep them only when there is no cutting/drilling result.
+        // passes. Keep them only when there is no cutting/drilling result.
         let machining = result.filter { $0.operation != "Rapid" }
 
         return (machining.isEmpty ? result : machining, toolChanges)

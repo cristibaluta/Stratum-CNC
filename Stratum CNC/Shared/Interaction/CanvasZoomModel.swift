@@ -43,7 +43,7 @@ final class CanvasZoomModel: ObservableObject {
     /// Fires after every frame the canvas draws, i.e. after any pan, zoom or
     /// resize. Deliberately a plain subject rather than a `@Published`: only
     /// the few views that follow a point on the canvas (see
-    /// `CAM_Metal_View`'s "Add toolpath" tooltip) subscribe, so the rest of
+    /// `CAM_Metal_View`'s "Add operation" tooltip) subscribe, so the rest of
     /// the screen isn't re-evaluated on every pan tick.
     let frameRendered = PassthroughSubject<Void, Never>()
 

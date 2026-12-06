@@ -89,7 +89,7 @@ struct Stratum_CNC_App: App {
         .restorationBehavior(.disabled)
 
         // Browse/edit workspaces: non-modal, resizable, and the canvas stays usable next to them.
-        // Picking a tool or stock still happens in the popovers of the toolpath panels.
+        // Picking a tool or stock still happens in the popovers of the operation panels.
         Window("Tool Library", id: LibraryWindow.toolsID) {
             ToolLibraryWindowContent(appModel: model)
         }

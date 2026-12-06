@@ -3,7 +3,7 @@
 //  Stratum CNC
 //
 //  What a selection of STEP edges is (circles, a closed outline, a line, an open path) and
-//  which operations make sense for it. "Add toolpath" on the canvas offers exactly those.
+//  which operations make sense for it. "Add operation" on the canvas offers exactly those.
 //
 
 import Foundation

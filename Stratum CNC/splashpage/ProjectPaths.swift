@@ -59,8 +59,8 @@ struct ProjectPaths {
         projectDirectory.appendingPathComponent("job.nc")
     }
 
-    var toolpathsFile: URL {
-        projectDirectory.appendingPathComponent("toolpaths.json")
+    var operationsFile: URL {
+        projectDirectory.appendingPathComponent("operations.json")
     }
 
     var assetsDirectory: URL {

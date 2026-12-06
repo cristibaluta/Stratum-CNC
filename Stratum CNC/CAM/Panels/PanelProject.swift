@@ -4,7 +4,7 @@
 //
 //  One card for the left side: the Objects and Setups sections as a single project tree, and the
 //  send-to-controller footer under them. Replaces two separate cards, so the relationship between
-//  objects, setups and toolpaths reads at a glance and less vertical space is spent on chrome.
+//  objects, setups and operations reads at a glance and less vertical space is spent on chrome.
 //
 
 import SwiftUI

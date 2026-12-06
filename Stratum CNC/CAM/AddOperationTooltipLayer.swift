@@ -1,5 +1,5 @@
 //
-//  AddToolpathTooltipLayer.swift
+//  AddOperationTooltipLayer.swift
 //  Stratum CNC
 //
 //  Created by Cristian Baluta on 11.11.2026.
@@ -7,10 +7,10 @@
 
 import SwiftUI
 
-/// Covers the canvas and keeps an "Add toolpath" tooltip on top of the selected
+/// Covers the canvas and keeps an "Add operation" tooltip on top of the selected
 /// shapes, arrow pointing down at them. It follows the shapes through orbit, pan, zoom
 /// and resize by re-reading the camera after every frame the canvas draws.
-struct AddToolpathTooltipLayer: View {
+struct AddOperationTooltipLayer: View {
 
     @ObservedObject var scene: CAMSceneModel
     let zoomModel: CanvasZoomModel
@@ -32,7 +32,7 @@ struct AddToolpathTooltipLayer: View {
         let _ = frameTick
         GeometryReader { proxy in
             if shapeCount > 0, let anchor = anchor(in: proxy.size) {
-                AddToolpathTooltip(shapeCount: shapeCount, onAdd: onAdd)
+                AddOperationTooltip(shapeCount: shapeCount, onAdd: onAdd)
                     .fixedSize()
                     // Zero-size frame bottom-aligned on the anchor: the
                     // tooltip's arrow tip lands exactly on that point.

@@ -47,7 +47,7 @@ class AppModel: ObservableObject {
         recentToolIDs.compactMap { id in toolsStore.tools.first { $0.id == id } }
     }
 
-    /// Call whenever a tool gets assigned to a toolpath. A tool that is new to the list goes
+    /// Call whenever a tool gets assigned to an operation. A tool that is new to the list goes
     /// on top (and the oldest falls off past the limit); one already in it stays where it is,
     /// so the list doesn't shuffle under the user's cursor while they switch between tools.
     func noteToolUsed(_ tool: Tool) {

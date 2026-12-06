@@ -96,7 +96,7 @@ final class D2_Object {
 
     /// Replaces this object's shapes and placement with those of `other`, keeping its identity
     /// (id, name, visibility). Used to rebuild a parametric object when its parameters or the
-    /// stock change. The number and order of paths must stay the same, so toolpaths that point
+    /// stock change. The number and order of paths must stay the same, so operations that point
     /// at them still do.
     func adoptGeometry(of other: D2_Object) {
         paths = other.paths
@@ -172,7 +172,7 @@ final class D2_Object {
     /// (origin-at-0,0, unrotated, 1:1) frame `paths` uses — it never changes
     /// when the object is moved/resized/rotated. G-code generation should
     /// always read `machineEntities`, computed fresh here, and never
-    /// `entities` directly: that guarantees the toolpath always matches
+    /// `entities` directly: that guarantees the operation always matches
     /// whatever is currently drawn on screen, instead of wherever the object
     /// happened to sit at import time.
     var machineEntities: [DXF.Entity] {
@@ -186,7 +186,7 @@ final class D2_Object {
 
     /// The contours behind `paths[index]`, mapped into world/machine space
     /// with this object's *current* position, scale and rotation — the same
-    /// rule as `machineEntities`, so toolpaths always match what's drawn.
+    /// rule as `machineEntities`, so operations always match what's drawn.
     func machineContours(forPathAt index: Int) -> [SC.Contour] {
         guard contours.indices.contains(index) else {
             return []
@@ -230,7 +230,7 @@ extension D2_Object {
 
     /// The outline behind `paths[index]` in world/machine space (y up, like the CNC), with this
     /// object's *current* position, scale and rotation. Same mapping as `machineContours`, so
-    /// it is the shape a toolpath is built from; used to draw it in the panel (see
+    /// it is the shape an operation is built from; used to draw it in the panel (see
     /// `HoldingTabsEditor`).
     func worldCGPath(forPathAt index: Int) -> CGPath? {
         guard paths.indices.contains(index) else {

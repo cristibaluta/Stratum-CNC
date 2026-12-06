@@ -87,9 +87,9 @@ struct MachiningRunSheet: View {
         if lines.isEmpty {
             checks.append(.init(id: "gcode", state: .blocked, title: "No G-code loaded"))
         } else {
-            let count = gCodeModel.document.toolpaths.count
+            let count = gCodeModel.document.passes.count
             checks.append(.init(id: "gcode", state: .ok,
-                                title: "\(lines.count) lines · \(count) toolpath\(count == 1 ? "" : "s")"))
+                                title: "\(lines.count) lines · \(count) pass\(count == 1 ? "" : "s")"))
         }
 
         let machineBusy = connection.isConnected && connection.status?.isBusy == true

@@ -2,7 +2,7 @@
 //  OperationDefaults.swift
 //  Stratum CNC
 //
-//  Starting values for the general toolpath fields (End Z, Stepdown, Stepover) that make
+//  Starting values for the general operation fields (End Z, Stepdown, Stepover) that make
 //  sense for each operation. A value is only offered for a field the operation actually
 //  uses (see `SC.MachiningOperation.requirements`).
 //
@@ -52,11 +52,11 @@ extension SC.MachiningOperation.Kind {
     }
 }
 
-extension ToolpathData {
+extension OperationData {
 
     /// Switches End Z, Stepdown and Stepover from `oldKind`'s defaults to `kind`'s. A field that
     /// isn't at the old default was changed (by the user or a tool preset) and is left alone, and
-    /// so is one `kind` doesn't use. Without an `oldKind` (a new toolpath) every field is set.
+    /// so is one `kind` doesn't use. Without an `oldKind` (a new operation) every field is set.
     mutating func applyDefaults(for kind: SC.MachiningOperation.Kind, replacing oldKind: SC.MachiningOperation.Kind? = nil) {
         let defaults = kind.defaults
         let old = oldKind?.defaults

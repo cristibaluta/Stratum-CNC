@@ -17,7 +17,7 @@ class CAMModel: ObservableObject {
 
     // ---- PERSISTENT DATA (mirrors ProjectData) ----
     /// Bumped whenever something the generated G-code is built from changes: the
-    /// toolpath settings, their generated results, or the setups. The Controller
+    /// operation settings, their generated results, or the setups. The Controller
     /// compares it with the value its program was generated at to know when that
     /// program is out of date (see `GCodeStore.generatedFromCAMRevision`).
     /// Only real changes count: a write of the value that is already there (a form
@@ -56,8 +56,8 @@ class CAMModel: ObservableObject {
     }
 
     /// How the stock is held, in the order the setups are machined (see `Setup`). Never empty:
-    /// a project always has at least the top. `toolpaths` is kept in the same order: all of the
-    /// first setup's toolpaths, then the second's… (see `orderedBySetup`), so the G-code of one
+    /// a project always has at least the top. `operations` is kept in the same order: all of the
+    /// first setup's operations, then the second's… (see `orderedBySetup`), so the G-code of one
     /// setup is a contiguous run of the list.
     @Published private(set) var setups: [Setup] {
         didSet {
@@ -79,16 +79,16 @@ class CAMModel: ObservableObject {
         }
     }
 
-    /// The setup the toolpath list is looking at: "Add toolpath" adds to it, and its toolpaths are
-    /// the ones drawn on the canvas. Opening a toolpath makes its setup the active one.
+    /// The setup the operation list is looking at: "Add operation" adds to it, and its operations are
+    /// the ones drawn on the canvas. Opening an operation makes its setup the active one.
     @Published private(set) var activeSetupID: UUID {
         didSet {
             if oldValue != activeSetupID {
-                // Changing the face closes the open toolpath, unless it belongs to the new face
-                // (opening a toolpath makes its own face the active one, see `selectedToolpathID`)
-                if let id = selectedToolpathID,
-                   toolpaths.first(where: { $0.id == id })?.setupID != activeSetupID {
-                    selectedToolpathID = nil
+                // Changing the face closes the open operation, unless it belongs to the new face
+                // (opening an operation makes its own face the active one, see `selectedOperationID`)
+                if let id = selectedOperationID,
+                   operations.first(where: { $0.id == id })?.setupID != activeSetupID {
+                    selectedOperationID = nil
                 }
                 // Each setup can be cut from another stock: the canvas follows the active one
                 syncCanvasStock()
@@ -112,32 +112,32 @@ class CAMModel: ObservableObject {
     /// CoreAnimation 2D canvas's own `CanvasZoomToolbar`.
     let canvasZoomModel = CanvasZoomModel()
 
-    // ---- TEMPORARY TOOLPATH EDITING ----
-    @Published var toolpaths: [ToolpathData] = [] {
+    // ---- TEMPORARY OPERATION EDITING ----
+    @Published var operations: [OperationData] = [] {
         didSet {
-            if toolpaths != oldValue {
+            if operations != oldValue {
                 revision &+= 1
             }
-            onToolpathsChanged?(toolpaths)
-            // Switching a rest toolpath to another operation starts (or ends) shape picking
+            onOperationsChanged?(operations)
+            // Switching a rest operation to another operation starts (or ends) shape picking
             syncPickingWithSelection()
-            // Editing or deleting a pocket outdates the rest toolpaths linked to it
+            // Editing or deleting a pocket outdates the rest operations linked to it
             refreshLinkedGenerations()
             updateRestRegions()
-            // An edit can make the open toolpath's result outdated, which ends scrubbing
+            // An edit can make the open operation's result outdated, which ends scrubbing
             syncScrub()
             syncHoldingTabs()
         }
     }
 
-    /// The toolpath whose settings are open in the right-hand panel; nil closes the panel.
-    /// Shape picking follows it: while a toolpath is open the canvas is in picking
+    /// The operation whose settings are open in the right-hand panel; nil closes the panel.
+    /// Shape picking follows it: while an operation is open the canvas is in picking
     /// mode for it, and closing the panel ends picking (see `syncPickingWithSelection`).
-    @Published var selectedToolpathID: UUID? {
+    @Published var selectedOperationID: UUID? {
         didSet {
-            // The open toolpath's setup becomes the active one
-            if let id = selectedToolpathID,
-               let setupID = toolpaths.first(where: { $0.id == id })?.setupID,
+            // The open operation's setup becomes the active one
+            if let id = selectedOperationID,
+               let setupID = operations.first(where: { $0.id == id })?.setupID,
                setups.contains(where: { $0.id == setupID }) {
                 activeSetupID = setupID
                 // Its setup is the selection now
@@ -145,17 +145,17 @@ class CAMModel: ObservableObject {
                     isSetupSelected = true
                 }
             }
-            // A toolpath and objects are never selected together
-            if selectedToolpathID != nil, !canvasState.selectedObjectIDs.isEmpty {
+            // An operation and objects are never selected together
+            if selectedOperationID != nil, !canvasState.selectedObjectIDs.isEmpty {
                 canvasState.clearSelection()
             }
             syncPickingWithSelection()
             syncScrub(refreshPreview: false)
             syncHoldingTabs()
-            // While one is open it is the only toolpath on the canvas; with none open the canvas
+            // While one is open it is the only operation on the canvas; with none open the canvas
             // shows none, or all of them (`showsAllToolpaths`). Also refreshes the rest areas.
             updateToolpathPreview()
-            if let id = selectedToolpathID {
+            if let id = selectedOperationID {
                 generateIfNeeded(id)
             } else {
                 generateAllIfNeeded()
@@ -163,30 +163,30 @@ class CAMModel: ObservableObject {
         }
     }
 
-    /// The toolpath currently in "select shapes" mode, if any. While this is
+    /// The operation currently in "select shapes" mode, if any. While this is
     /// non-nil the canvas is in picking mode (canvasState.isPickingPaths) and
-    /// every click on a shape adds/removes it from that toolpath's `targets`.
-    @Published private(set) var pickingToolpathID: UUID?
+    /// every click on a shape adds/removes it from that operation's `targets`.
+    @Published private(set) var pickingOperationID: UUID?
 
-    /// Runs the generations and keeps their results (see `ToolpathGenerationStore`). CAMModel
+    /// Runs the generations and keeps their results (see `OperationGenerationStore`). CAMModel
     /// forwards what the views and the Controller read, and reacts when the results change.
-    private let generationStore = ToolpathGenerationStore()
+    private let generationStore = OperationGenerationStore()
 
     /// Keeps the canvas overlay and the scrub preview in step with the results.
     private let preview = ToolpathPreviewController()
 
-    /// Result of the last "Generate" per toolpath id. Session-only.
-    var generations: [UUID: ToolpathGeneration] {
+    /// Result of the last "Generate" per operation id. Session-only.
+    var generations: [UUID: OperationGeneration] {
         generationStore.generations
     }
 
-    /// Toolpaths whose generation is running in the background right now.
+    /// Operations whose generation is running in the background right now.
     var generatingIDs: Set<UUID> {
         generationStore.generatingIDs
     }
 
     /// How generated toolpaths are drawn and previewed on this canvas (see
-    /// `ToolpathGenerationStore.previewOptions`).
+    /// `OperationGenerationStore.previewOptions`).
     var previewOptions: ToolpathPreviewOptions {
         get {
             generationStore.previewOptions
@@ -196,8 +196,8 @@ class CAMModel: ObservableObject {
         }
     }
 
-    /// The legend's "All toolpaths": with no toolpath open, every toolpath of the active setup is
-    /// calculated (what has no current result yet) and drawn. An open toolpath always wins: then
+    /// The legend's "All toolpaths": with no operation open, every operation of the active setup is
+    /// calculated (what has no current result yet) and drawn. An open operation always wins: then
     /// only that one is shown.
     /// Session-only, like the results.
     @Published var showsAllToolpaths = false {
@@ -221,7 +221,7 @@ class CAMModel: ObservableObject {
         }
     }
 
-    /// Preview only the first and the last pass of each toolpath, on the canvas and in the scrub
+    /// Preview only the first and the last pass of each operation, on the canvas and in the scrub
     /// slider, instead of every pass. Only the preview: the G-code keeps all passes. Applies to
     /// the results already on screen (they are redrawn, not generated again) and to the next ones.
     @Published var showsFirstAndLastPassOnly = false {
@@ -256,9 +256,9 @@ class CAMModel: ObservableObject {
     let supportedFiles: [UTType] = [.svg, .dxf, .init(filenameExtension: "step")!, .init(filenameExtension: "stp")!, .init(filenameExtension: "stl")!, .zip]
 
     // ---- CALLBACKS FOR PERSISTENCE ----
-    var onToolpathsChanged: (([ToolpathData]) -> Void)?
+    var onOperationsChanged: (([OperationData]) -> Void)?
     /// Fired when a setup is added, removed, renamed, reordered or turned. ProjectModel saves them
-    /// with the project (the toolpaths refer to them by id).
+    /// with the project (the operations refer to them by id).
     var onSetupsChanged: (([Setup]) -> Void)?
     /// The groups (virtual objects) changed; saved with the project.
     var onGroupsChanged: (([ObjectGroup]) -> Void)?
@@ -295,9 +295,9 @@ class CAMModel: ObservableObject {
             guard oldValue != isSetupSelected else {
                 return
             }
-            // Toolpaths belong to the selected setup: deselecting it closes the open one
-            if !isSetupSelected, selectedToolpathID != nil {
-                selectedToolpathID = nil
+            // Operations belong to the selected setup: deselecting it closes the open one
+            if !isSetupSelected, selectedOperationID != nil {
+                selectedOperationID = nil
             }
             // Only the selected setup's objects stay on the canvas
             applyActivePlacement()
@@ -307,10 +307,10 @@ class CAMModel: ObservableObject {
 
     /// - Parameters:
     ///   - setups: the project's saved setups. Empty when it has none saved yet: it gets the top,
-    ///     cut from the first stock, and every toolpath goes in it.
+    ///     cut from the first stock, and every operation goes in it.
     ///   - stocks: the project's saved stocks (see `ProjectStocks.migrate` for older projects).
     ///     Empty when it has none: the list starts with `newStock`.
-    init(toolpaths: [ToolpathData],
+    init(operations: [OperationData],
          setups: [Setup] = [],
          stocks: [ProjectStock] = [],
          groups: [ObjectGroup] = [],
@@ -322,7 +322,7 @@ class CAMModel: ObservableObject {
         self.stocks = initialStocks
         self.setups = initialSetups
         self.activeSetupID = initialSetups[0].id
-        self.toolpaths = Self.orderedBySetup(toolpaths, setups: initialSetups)
+        self.operations = Self.orderedBySetup(operations, setups: initialSetups)
         self.canvasState.stock = (initialStocks.first { $0.id == initialSetups[0].stockID } ?? initialStocks[0]).stock
 
         stepWorkspace.onSceneLoaded = { [weak self] _ in
@@ -336,8 +336,8 @@ class CAMModel: ObservableObject {
         generationStore.objectWillChange
             .sink { [weak self] _ in self?.objectWillChange.send() }
             .store(in: &cancellables)
-        generationStore.currentToolpaths = { [weak self] in
-            self?.toolpaths ?? []
+        generationStore.currentOperations = { [weak self] in
+            self?.operations ?? []
         }
         generationStore.onGenerationsChanged = { [weak self] in
             self?.generationsDidChange()
@@ -345,7 +345,7 @@ class CAMModel: ObservableObject {
         stepWorkspace.objectWillChange
             .sink { [weak self] _ in self?.objectWillChange.send() }
             .store(in: &cancellables)
-        // Toolpaths cut from a STEP model's edges follow its position, like an object's
+        // Operations cut from a STEP model's edges follow its position, like an object's
 //        stepWorkspace.onModelMoved = { [weak self] in self?.discardGenerations() }
 
         canvasState.onObjectsChanged = { [weak self] in
@@ -354,7 +354,7 @@ class CAMModel: ObservableObject {
             }
             // An edit of an object the active setup places itself belongs to that setup
             self.routeCanvasEditToActiveSetup()
-            // Toolpaths are built in world space, so moving/scaling/rotating/
+            // Operations are built in world space, so moving/scaling/rotating/
             // removing an object leaves every generated result stale.
             self.discardGenerations()
             // The project file keeps the global placement, never a setup's own
@@ -363,7 +363,7 @@ class CAMModel: ObservableObject {
             }
         }
 
-        // Selecting an object closes the open toolpath
+        // Selecting an object closes the open operation
         canvasState.onObjectSelected = { [weak self] in
             guard let self else {
                 return
@@ -372,13 +372,13 @@ class CAMModel: ObservableObject {
             if self.canvasState.selectedObjectIDs.count == 1, let id = self.canvasState.selectedObjectIDs.first {
                 self.focusObject(id, keepingActiveSetup: true)
             }
-            guard self.selectedToolpathID != nil else {
+            guard self.selectedOperationID != nil else {
                 return
             }
-            self.selectedToolpathID = nil
+            self.selectedOperationID = nil
         }
 
-        // Picks are written into the toolpath live, so the cell's shape count
+        // Picks are written into the operation live, so the cell's shape count
         // updates as the user clicks and nothing is lost when the mode closes.
         canvasState.onPickedPathsChanged = { [weak self] paths in
             self?.applyPickedPaths(paths)
@@ -389,84 +389,84 @@ class CAMModel: ObservableObject {
         applyActivePlacement()
     }
 
-    // MARK: Toolpath list
+    // MARK: Operation list
 
-    func addToolpath(targets: [PathSelection] = [],
+    func addOperation(targets: [PathSelection] = [],
                      stepTargets: [STEPEdgeTarget] = [],
                      setupID: UUID? = nil,
-                     operation: SC.MachiningOperation.Kind? = nil) {
+                     kind: SC.MachiningOperation.Kind? = nil) {
 
         let setupID = setupID.flatMap { id in setups.contains { $0.id == id } ? id : nil } ?? activeSetupID
-        var toolpath = toolpaths.last(where: { $0.setupID == setupID }) ?? toolpaths.last ?? Self.defaultToolpath()
+        var operation = operations.last(where: { $0.setupID == setupID }) ?? operations.last ?? Self.defaultOperation()
 
-        toolpath.id = UUID()
-        toolpath.setupID = setupID
-        // A rest toolpath is tied to its pocket, so a copy of it would be one too: start from
+        operation.id = UUID()
+        operation.setupID = setupID
+        // A rest operation is tied to its pocket, so a copy of it would be one too: start from
         // the pocket's kind of operation instead.
-        if toolpath.operation.isRest {
-            toolpath.operation.restSourceID = nil
+        if operation.options.isRest {
+            operation.options.restSourceID = nil
         }
         // The chosen operation; untouched fields take its defaults, like picking it in the panel.
-        if let operation {
-            let previousKind = toolpath.operation.kind
-            toolpath.operation.kind = operation
-            toolpath.applyDefaults(for: operation, replacing: previousKind)
+        if let kind {
+            let previousKind = operation.options.kind
+            operation.options.kind = kind
+            operation.applyDefaults(for: kind, replacing: previousKind)
         }
         // A fresh copy gets its own auto name for its operation.
-        toolpath.name = toolpath.operation.kind.nextName(among: Set(toolpaths.map(\.name)))
-        toolpath.targets = targets
-        toolpath.stepTargets = stepTargets
+        operation.name = operation.options.kind.nextName(among: Set(operations.map(\.name)))
+        operation.targets = targets
+        operation.stepTargets = stepTargets
         // Cut as deep as the selected edges are below z0. It no longer equals the operation's
         // default depth, so changing the operation later leaves it alone.
-        if let endZ = stepWorkspace.suggestedEndZ(for: stepTargets, frame: frameOrIdentity(for: toolpath)) {
-            toolpath.endZ = endZ
+        if let endZ = stepWorkspace.suggestedEndZ(for: stepTargets, frame: frameOrIdentity(for: operation)) {
+            operation.endZ = endZ
         }
         // A chamfer picked through its two rails (a face): its size and side are measured off the
         // face, and it is cut from its bottom edge (the lower rail, where it meets the wall).
         // Any other selection is single edges, which are top edges (the default).
-        refreshChamferEdgeZ(&toolpath)
-        if toolpath.operation.kind == .chamfer, !stepTargets.isEmpty {
-            if let chamfer = stepWorkspace.chamferSuggestion(for: stepTargets, frame: frameOrIdentity(for: toolpath)) {
-                toolpath.operation.chamferWidth = chamfer.width
+        refreshChamferEdgeZ(&operation)
+        if operation.options.kind == .chamfer, !stepTargets.isEmpty {
+            if let chamfer = stepWorkspace.chamferSuggestion(for: stepTargets, frame: frameOrIdentity(for: operation)) {
+                operation.options.chamferWidth = chamfer.width
                 if let side = chamfer.side {
-                    toolpath.operation.chamferSide = side
+                    operation.options.chamferSide = side
                 }
-                toolpath.operation.chamferUsesBottomEdge = true
+                operation.options.chamferUsesBottomEdge = true
             } else {
-                toolpath.operation.chamferUsesBottomEdge = false
+                operation.options.chamferUsesBottomEdge = false
             }
         }
         // At the end of its setup's run, not of the whole list
-        toolpaths = Self.orderedBySetup(toolpaths + [toolpath], setups: setups)
+        operations = Self.orderedBySetup(operations + [operation], setups: setups)
         // Opening it starts picking, seeded with `targets` (see `beginPicking`),
         // which also clears the plain canvas selection they came from.
-        selectedToolpathID = toolpath.id
+        selectedOperationID = operation.id
     }
 
-    /// "Create rest operation" on a previewed pocket: a new toolpath right after it that cuts the
+    /// "Create rest operation" on a previewed pocket: a new operation right after it that cuts the
     /// corners the pocket's tool couldn't reach, with a smaller tool. Everything else (feeds,
     /// Z levels, entry, direction) is copied from the pocket. Linked, not copied: the corners are
     /// recomputed from the pocket on every Preview (see `OperationSettings.restSourceID`).
-    func addRestToolpath(from sourceID: UUID) {
-        guard let index = toolpaths.firstIndex(where: { $0.id == sourceID }),
-              toolpaths[index].operation.kind == .pocket,
-              !toolpaths[index].operation.isRest else {
+    func addRestOperation(from sourceID: UUID) {
+        guard let index = operations.firstIndex(where: { $0.id == sourceID }),
+              operations[index].options.kind == .pocket,
+              !operations[index].options.isRest else {
             return
         }
-        let source = toolpaths[index]
+        let source = operations[index]
 
         var rest = source
         rest.id = UUID()
         rest.targets = []
-        rest.operation.kind = .pocket
-        rest.operation.restSourceID = sourceID
-        rest.operation.pocketPattern = .offset
-        rest.operation.stockToLeave = 0
-        rest.operation.finishingPass = false
+        rest.options.kind = .pocket
+        rest.options.restSourceID = sourceID
+        rest.options.pocketPattern = .offset
+        rest.options.stockToLeave = 0
+        rest.options.finishingPass = false
         // One plunge to the pocket's End Z: stepdown equals the depth (both editable afterwards).
         rest.endZ = source.endZ
         rest.stepDown = max(abs(source.endZ), 0.01)
-        rest.name = SC.MachiningOperation.Kind.nextName(titled: rest.operation.title, among: Set(toolpaths.map(\.name)))
+        rest.name = SC.MachiningOperation.Kind.nextName(titled: rest.options.title, among: Set(operations.map(\.name)))
 
         // A tool half the pocket's size, to start from; the user picks the real one in the panel.
         // It needs an id of its own: the G-code header numbers tools by id.
@@ -478,114 +478,114 @@ class CAMModel: ObservableObject {
                          type: source.tool.type,
                          tipAngle: source.tool.tipAngle)
 
-        toolpaths.insert(rest, at: index + 1)
-        selectedToolpathID = rest.id
+        operations.insert(rest, at: index + 1)
+        selectedOperationID = rest.id
     }
 
-    /// The shapes selected with the mouse that a new toolpath could be built from.
-    /// Empty while a toolpath is open: the canvas is in picking mode then, and
-    /// clicks edit that toolpath's shapes instead of the plain selection.
-    var shapesForNewToolpath: [PathSelection] {
-        selectedToolpathID == nil ? canvasState.selectedPaths : []
+    /// The shapes selected with the mouse that a new operation could be built from.
+    /// Empty while an operation is open: the canvas is in picking mode then, and
+    /// clicks edit that operation's shapes instead of the plain selection.
+    var shapesForNewOperation: [PathSelection] {
+        selectedOperationID == nil ? canvasState.selectedPaths : []
     }
 
-    /// The STEP edges selected in the 3D canvas that a new toolpath could be built from.
-    /// Empty while a toolpath is open (clicks edit that toolpath's edges then).
-    var stepEdgesForNewToolpath: [STEPEdgeTarget] {
-        guard selectedToolpathID == nil else {
+    /// The STEP edges selected in the 3D canvas that a new operation could be built from.
+    /// Empty while an operation is open (clicks edit that operation's edges then).
+    var stepEdgesForNewOperation: [STEPEdgeTarget] {
+        guard selectedOperationID == nil else {
             return []
         }
-        // Every file on the canvas can hold the selection (a click clears the others, but not an open toolpath's picks)
+        // Every file on the canvas can hold the selection (a click clears the others, but not an open operation's picks)
         return stepWorkspace.loadedScenes.flatMap { scene in
             scene.selectedEdges.sorted { ($0.bodyID.entityID, $0.entityID) < ($1.bodyID.entityID, $1.entityID) }
                 .map(STEPEdgeTarget.init)
         }
     }
 
-    /// "Add toolpath" from the canvas tooltip: a new toolpath that cuts the selected shapes
+    /// "Add operation" from the canvas tooltip: a new operation that cuts the selected shapes
     /// (or, in the 3D canvas, the selected STEP edges).
-    /// - Parameter operation: the operation picked in the tooltip's list, if it offered one.
-    func addToolpathFromSelection(operation: SC.MachiningOperation.Kind? = nil) {
-        let edges = stepEdgesForNewToolpath
+    /// - Parameter kind: the operation picked in the tooltip's list, if it offered one.
+    func addOperationFromSelection(kind: SC.MachiningOperation.Kind? = nil) {
+        let edges = stepEdgesForNewOperation
         if !edges.isEmpty {
-            addToolpath(stepTargets: edges, operation: operation)
+            addOperation(stepTargets: edges, kind: kind)
             return
         }
-        let targets = shapesForNewToolpath
+        let targets = shapesForNewOperation
         guard !targets.isEmpty else {
             return
         }
-        addToolpath(targets: targets, operation: operation)
+        addOperation(targets: targets, kind: kind)
     }
 
-    /// Clicking a toolpath in the list opens it in the settings panel;
+    /// Clicking an operation in the list opens it in the settings panel;
     /// clicking the open one again closes the panel.
-    func toggleToolpathSelection(_ id: UUID) {
-        selectedToolpathID = (selectedToolpathID == id) ? nil : id
+    func toggleOperationSelection(_ id: UUID) {
+        selectedOperationID = (selectedOperationID == id) ? nil : id
     }
 
-    func deleteToolpath(_ id: UUID) {
+    func deleteOperation(_ id: UUID) {
         // Closes the panel and ends picking if it was the open one
-        if selectedToolpathID == id {
-            selectedToolpathID = nil
+        if selectedOperationID == id {
+            selectedOperationID = nil
         }
         // Abandon a generation still running for it
         generationStore.abandonRun(for: id)
 
-        toolpaths.removeAll { $0.id == id }
+        operations.removeAll { $0.id == id }
         // Removing the result also refreshes the canvas overlay (see `generationsDidChange`)
         generationStore.removeResult(for: id)
     }
 
-    /// A copy of a toolpath right after it: the same operation and settings, but no selected shapes
+    /// A copy of an operation right after it: the same operation and settings, but no selected shapes
     /// (the copy is opened to pick the ones it should cut). Its results aren't copied: it is
     /// generated on its own.
-    func duplicateToolpath(_ id: UUID) {
-        guard let index = toolpaths.firstIndex(where: { $0.id == id }) else {
+    func duplicateOperation(_ id: UUID) {
+        guard let index = operations.firstIndex(where: { $0.id == id }) else {
             return
         }
-        var copy = toolpaths[index]
+        var copy = operations[index]
         copy.id = UUID()
         copy.targets = []
         copy.stepTargets = []
-        copy.name = SC.MachiningOperation.Kind.nextName(titled: copy.operation.title,
-                                                        among: Set(toolpaths.map(\.name)))
-        var next = toolpaths
+        copy.name = SC.MachiningOperation.Kind.nextName(titled: copy.options.title,
+                                                        among: Set(operations.map(\.name)))
+        var next = operations
         next.insert(copy, at: index + 1)
-        // Saves the project through `onToolpathsChanged`
-        toolpaths = next
+        // Saves the project through `onOperationsChanged`
+        operations = next
         updateToolpathPreview()
-        // Opening it starts picking, like a new toolpath
-        selectedToolpathID = copy.id
+        // Opening it starts picking, like a new operation
+        selectedOperationID = copy.id
     }
 
-    /// Moves a toolpath to `newIndex` in the list (its index once it has moved). The list
-    /// order is the order the toolpaths are written to the G-code program, so this is how the
-    /// user decides which one is cut first. Results stay attached to their toolpath: they are
+    /// Moves an operation to `newIndex` in the list (its index once it has moved). The list
+    /// order is the order the operations are written to the G-code program, so this is how the
+    /// user decides which one is cut first. Results stay attached to their operation: they are
     /// keyed by id, so nothing needs to be generated again.
-    func moveToolpath(_ id: UUID, to newIndex: Int) {
-        guard let from = toolpaths.firstIndex(where: { $0.id == id }) else {
+    func moveOperation(_ id: UUID, to newIndex: Int) {
+        guard let from = operations.firstIndex(where: { $0.id == id }) else {
             return
         }
-        let to = min(max(newIndex, 0), toolpaths.count - 1)
+        let to = min(max(newIndex, 0), operations.count - 1)
         guard from != to else {
             return
         }
-        var reordered = toolpaths
+        var reordered = operations
         reordered.insert(reordered.remove(at: from), at: to)
-        // Saves the project through `onToolpathsChanged`
-        toolpaths = reordered
+        // Saves the project through `onOperationsChanged`
+        operations = reordered
         // The preview is drawn in list order
         updateToolpathPreview()
     }
 
-    /// Moves a toolpath to `newIndex` among the toolpaths of its own setup. The panel's drag works
+    /// Moves an operation to `newIndex` among the operations of its own setup. The panel's drag works
     /// inside one setup's section, so this is its index there, not in the whole list.
-    func moveToolpath(_ id: UUID, toIndexInSetup newIndex: Int) {
-        guard let setupID = toolpaths.first(where: { $0.id == id })?.setupID else {
+    func moveOperation(_ id: UUID, toIndexInSetup newIndex: Int) {
+        guard let setupID = operations.first(where: { $0.id == id })?.setupID else {
             return
         }
-        let group = toolpaths.filter { $0.setupID == setupID }
+        let group = operations.filter { $0.setupID == setupID }
         guard let from = group.firstIndex(where: { $0.id == id }) else {
             return
         }
@@ -595,37 +595,37 @@ class CAMModel: ObservableObject {
         }
         var reordered = group
         reordered.insert(reordered.remove(at: from), at: to)
-        // The setup's toolpaths go back into the slots they occupied
+        // The setup's operations go back into the slots they occupied
         var next = reordered.makeIterator()
-        var result = toolpaths
+        var result = operations
         for index in result.indices where result[index].setupID == setupID {
-            if let toolpath = next.next() {
-                result[index] = toolpath
+            if let operation = next.next() {
+                result[index] = operation
             }
         }
-        toolpaths = result
+        operations = result
         updateToolpathPreview()
     }
 
-    /// Moves a toolpath to the end of another setup. Its results are outdated by the move (the
-    /// setup is part of what they were generated from), and a pocket takes its rest toolpaths
-    /// along. A rest toolpath can't move alone: it has to stay with its pocket.
-    func moveToolpath(_ id: UUID, toSetup setupID: UUID) {
+    /// Moves an operation to the end of another setup. Its results are outdated by the move (the
+    /// setup is part of what they were generated from), and a pocket takes its rest operations
+    /// along. A rest operation can't move alone: it has to stay with its pocket.
+    func moveOperation(_ id: UUID, toSetup setupID: UUID) {
         guard setups.contains(where: { $0.id == setupID }),
-              let toolpath = toolpaths.first(where: { $0.id == id }),
-              toolpath.setupID != setupID,
-              !toolpath.operation.isRest else {
+              let operation = operations.first(where: { $0.id == id }),
+              operation.setupID != setupID,
+              !operation.options.isRest else {
             return
         }
-        let moving = Set([id] + toolpaths.filter {
-            $0.operation.isRest && $0.operation.restSourceID == id
+        let moving = Set([id] + operations.filter {
+            $0.options.isRest && $0.options.restSourceID == id
         }.map(\.id))
-        var moved = toolpaths.filter { moving.contains($0.id) }
+        var moved = operations.filter { moving.contains($0.id) }
         for index in moved.indices {
             moved[index].setupID = setupID
         }
-        let staying = toolpaths.filter { !moving.contains($0.id) }
-        toolpaths = Self.orderedBySetup(staying + moved, setups: setups)
+        let staying = operations.filter { !moving.contains($0.id) }
+        operations = Self.orderedBySetup(staying + moved, setups: setups)
         updateToolpathPreview()
     }
 
@@ -644,8 +644,8 @@ class CAMModel: ObservableObject {
         projectStock(for: setup).stock
     }
 
-    func stock(for toolpath: ToolpathData) -> StockMaterial {
-        stock(for: setup(for: toolpath))
+    func stock(for operation: OperationData) -> StockMaterial {
+        stock(for: setup(for: operation))
     }
 
     /// The stock entry of the active setup: what the canvas draws and the setup's details edit.
@@ -869,7 +869,7 @@ class CAMModel: ObservableObject {
 
     /// Keeps the canvas objects that draw and cut the fixtures in step with the stocks'
     /// definitions: one object per fixture, built for the stock it is attached to. The ones of
-    /// stocks the active setup isn't on are kept too (their toolpaths still need them) and are
+    /// stocks the active setup isn't on are kept too (their operations still need them) and are
     /// just not shown (see `applyActivePlacement`).
     private func syncFixtureObjects() {
         var wanted: [(fixture: AlignmentPinsData, stock: ProjectStock)] = []
@@ -921,7 +921,7 @@ class CAMModel: ObservableObject {
     /// Whether what a setup cuts depends on the shape and size of its stock: a turned setup is
     /// built from it, and so is a facing of the whole stock.
     private func cutsDependOnStockGeometry(in setup: Setup) -> Bool {
-        setup.angle != 0 || toolpaths.contains { $0.setupID == setup.id && $0.cutsWholeStock }
+        setup.angle != 0 || operations.contains { $0.setupID == setup.id && $0.cutsWholeStock }
     }
 
     /// Whether a setup moved to a stock of another shape or size, which outdates that setup's results.
@@ -952,40 +952,40 @@ class CAMModel: ObservableObject {
         id.flatMap { id in setups.first { $0.id == id } }
     }
 
-    /// The toolpath's setup. A toolpath whose setup is gone (it was saved without setups) is in the first.
-    func setup(for toolpath: ToolpathData) -> Setup {
-        setup(withID: toolpath.setupID) ?? setups[0]
+    /// The operation's setup. An operation whose setup is gone (it was saved without setups) is in the first.
+    func setup(for operation: OperationData) -> Setup {
+        setup(withID: operation.setupID) ?? setups[0]
     }
 
-    func toolpaths(in setupID: UUID) -> [ToolpathData] {
-        toolpaths.filter { $0.setupID == setupID }
+    func operations(in setupID: UUID) -> [OperationData] {
+        operations.filter { $0.setupID == setupID }
     }
 
-    /// The map into the toolpath's setup. Throws a message for the Generate button when this
+    /// The map into the operation's setup. Throws a message for the Generate button when this
     /// stock or angle can't be handled (see `SetupFrame.make`).
-    func setupFrame(for toolpath: ToolpathData) throws -> SetupFrame {
-        let setup = setup(for: toolpath)
+    func setupFrame(for operation: OperationData) throws -> SetupFrame {
+        let setup = setup(for: operation)
         return try SetupFrame.make(setup: setup, stock: stock(for: setup))
     }
 
-    /// Reads the Z of a chamfer's picked STEP edges from the geometry, in the toolpath's setup frame
+    /// Reads the Z of a chamfer's picked STEP edges from the geometry, in the operation's setup frame
     /// (0 = the top of the stock), into its settings. Without STEP edges the Z is cleared, and the
     /// library's default applies (the bevel's top at the top of the stock).
-    private func refreshChamferEdgeZ(_ toolpath: inout ToolpathData) {
-        guard toolpath.operation.kind == .chamfer else {
+    private func refreshChamferEdgeZ(_ operation: inout OperationData) {
+        guard operation.options.kind == .chamfer else {
             return
         }
-        let heights = toolpath.stepTargets.isEmpty
+        let heights = operation.stepTargets.isEmpty
             ? nil
-            : stepWorkspace.chamferEdgeHeights(for: toolpath.stepTargets, frame: frameOrIdentity(for: toolpath))
-        toolpath.operation.chamferUpperEdgeZ = heights?.upper
-        toolpath.operation.chamferLowerEdgeZ = heights?.lower
+            : stepWorkspace.chamferEdgeHeights(for: operation.stepTargets, frame: frameOrIdentity(for: operation))
+        operation.options.chamferUpperEdgeZ = heights?.upper
+        operation.options.chamferLowerEdgeZ = heights?.lower
     }
 
     /// For the places that only need a best guess (the suggested depth): identity when the
     /// frame can't be made, and Generate then reports why.
-    private func frameOrIdentity(for toolpath: ToolpathData) -> SetupFrame {
-        (try? setupFrame(for: toolpath)) ?? .identity
+    private func frameOrIdentity(for operation: OperationData) -> SetupFrame {
+        (try? setupFrame(for: operation)) ?? .identity
     }
 
     /// The map into the active setup, for the 3D canvas to turn the stock and model with:
@@ -1079,9 +1079,9 @@ class CAMModel: ObservableObject {
         return partner.id
     }
 
-    /// A copy of a setup right after it, with copies of its toolpaths (same objects, same stock and
+    /// A copy of a setup right after it, with copies of its operations (same objects, same stock and
     /// fixtures, same cuts). Made to be changed afterwards, e.g. cut from another stock. Becomes
-    /// the active setup. A rest toolpath's copy stays linked to the copy of its pocket.
+    /// the active setup. A rest operation's copy stays linked to the copy of its pocket.
     @discardableResult
     func duplicateSetup(_ id: UUID) -> UUID? {
         guard let index = setups.firstIndex(where: { $0.id == id }) else {
@@ -1102,25 +1102,25 @@ class CAMModel: ObservableObject {
         setups = updated
 
         var newIDs: [UUID: UUID] = [:]
-        var copies = toolpaths(in: id).map { toolpath -> ToolpathData in
-            var duplicate = toolpath
+        var copies = operations(in: id).map { operation -> OperationData in
+            var duplicate = operation
             duplicate.id = UUID()
             duplicate.setupID = copy.id
-            newIDs[toolpath.id] = duplicate.id
+            newIDs[operation.id] = duplicate.id
             return duplicate
         }
         for position in copies.indices {
-            if let source = copies[position].operation.restSourceID, let linked = newIDs[source] {
-                copies[position].operation.restSourceID = linked
+            if let source = copies[position].options.restSourceID, let linked = newIDs[source] {
+                copies[position].options.restSourceID = linked
             }
         }
-        toolpaths = Self.orderedBySetup(toolpaths + copies, setups: setups)
+        operations = Self.orderedBySetup(operations + copies, setups: setups)
         activeSetupID = copy.id
         return copy.id
     }
 
     /// Sets which objects a setup includes. An empty list includes every object. Placements already
-    /// set for objects that stay in are kept. Outdates the setup's toolpaths (see `setups`' `didSet`).
+    /// set for objects that stay in are kept. Outdates the setup's operations (see `setups`' `didSet`).
     func setSetupObjects(_ id: UUID, to objectIDs: [UUID]) {
         guard let index = setups.firstIndex(where: { $0.id == id }) else {
             return
@@ -1166,7 +1166,7 @@ class CAMModel: ObservableObject {
         setups[index].name = trimmed
     }
 
-    /// Turns a setup to another face. Its toolpaths are outdated by it (see `setups`' `didSet`).
+    /// Turns a setup to another face. Its operations are outdated by it (see `setups`' `didSet`).
     /// A name that was just the old face's ("Front 2" included) follows the face.
     func setSetupFace(_ id: UUID, to face: SetupFace, axis: SetupAxis? = nil) {
         let axis = face.hasChoiceOfAxis ? (axis ?? face.axis) : face.axis
@@ -1189,7 +1189,7 @@ class CAMModel: ObservableObject {
     }
 
     /// Which axis a flipped face turns about, i.e. which way its shapes mirror: about X they mirror
-    /// in Y, about Y in X. Only the bottom has a choice. Its toolpaths are outdated by it.
+    /// in Y, about Y in X. Only the bottom has a choice. Its operations are outdated by it.
     func setSetupAxis(_ id: UUID, to axis: SetupAxis) {
         guard let face = setups.first(where: { $0.id == id })?.face, face.hasChoiceOfAxis else {
             return
@@ -1197,7 +1197,7 @@ class CAMModel: ObservableObject {
         setSetupFace(id, to: face, axis: axis)
     }
 
-    /// Moves a setup to `newIndex` in the machining order; its toolpaths go with it.
+    /// Moves a setup to `newIndex` in the machining order; its operations go with it.
     func moveSetup(_ id: UUID, to newIndex: Int) {
         guard let from = setups.firstIndex(where: { $0.id == id }) else {
             return
@@ -1209,17 +1209,17 @@ class CAMModel: ObservableObject {
         var reordered = setups
         reordered.insert(reordered.remove(at: from), at: to)
         setups = reordered
-        toolpaths = Self.orderedBySetup(toolpaths, setups: setups)
+        operations = Self.orderedBySetup(operations, setups: setups)
         updateToolpathPreview()
     }
 
-    /// Deletes a setup and the toolpaths cut in it. The last one can't be deleted.
+    /// Deletes a setup and the operations cut in it. The last one can't be deleted.
     func deleteSetup(_ id: UUID) {
         guard setups.count > 1, setups.contains(where: { $0.id == id }) else {
             return
         }
-        for toolpath in toolpaths(in: id) {
-            deleteToolpath(toolpath.id)
+        for operation in operations(in: id) {
+            deleteOperation(operation.id)
         }
         unlinkOpposite(of: id)
         setups.removeAll { $0.id == id }
@@ -1228,12 +1228,12 @@ class CAMModel: ObservableObject {
         }
     }
 
-    /// Puts saved setups back (a project was opened) and attaches the toolpaths that have none.
+    /// Puts saved setups back (a project was opened) and attaches the operations that have none.
     /// Not a user edit, but it does report through `onSetupsChanged`.
     func restoreSetups(_ saved: [Setup]) {
         setups = saved.isEmpty ? [Setup(face: .top, stockID: stocks[0].id)] : saved
         activeSetupID = setups[0].id
-        toolpaths = Self.orderedBySetup(toolpaths, setups: setups)
+        operations = Self.orderedBySetup(operations, setups: setups)
     }
 
     private static func items(of setups: [Setup]) -> [UUID: [SetupItem]] {
@@ -1244,14 +1244,14 @@ class CAMModel: ObservableObject {
         Dictionary(setups.map { ($0.id, $0.orientation) }, uniquingKeysWith: { first, _ in first })
     }
 
-    /// Every toolpath in a setup that exists (the first when it has none or its setup is gone), and
-    /// the list in setup order, each setup keeping the toolpaths' own order.
-    private static func orderedBySetup(_ toolpaths: [ToolpathData], setups: [Setup]) -> [ToolpathData] {
+    /// Every operation in a setup that exists (the first when it has none or its setup is gone), and
+    /// the list in setup order, each setup keeping the operations' own order.
+    private static func orderedBySetup(_ operations: [OperationData], setups: [Setup]) -> [OperationData] {
         guard let first = setups.first else {
-            return toolpaths
+            return operations
         }
         let rank = Dictionary(setups.enumerated().map { ($0.element.id, $0.offset) }, uniquingKeysWith: { a, _ in a })
-        var list = toolpaths
+        var list = operations
         for index in list.indices where list[index].setupID.flatMap({ rank[$0] }) == nil {
             list[index].setupID = first.id
         }
@@ -1262,8 +1262,8 @@ class CAMModel: ObservableObject {
         }.map(\.element)
     }
 
-    private static func defaultToolpath() -> ToolpathData {
-        var toolpath = ToolpathData(id: UUID(),
+    private static func defaultOperation() -> OperationData {
+        var operation = OperationData(id: UUID(),
                                     name: "Contour 1",
                                     tool: Tool(id: UUID(),
                                                name: "3.175mm",
@@ -1287,42 +1287,42 @@ class CAMModel: ObservableObject {
                                     stepDown: 0.1,
                                     stepOverPercent: 40,
                                     safeZ: 3)
-        toolpath.applyDefaults(for: toolpath.operation.kind)
-        return toolpath
+        operation.applyDefaults(for: operation.options.kind)
+        return operation
     }
 
     // MARK: Holding tabs preview
 
-    /// Keeps the canvas's holding tabs in step with the open toolpath: they are drawn while a
-    /// contour toolpath with tabs and shapes is open, and not otherwise. A no-op while nothing
+    /// Keeps the canvas's holding tabs in step with the open operation: they are drawn while a
+    /// contour operation with tabs and shapes is open, and not otherwise. A no-op while nothing
     /// changed, so it is cheap to call after any edit.
     private func syncHoldingTabs() {
-        guard let id = selectedToolpathID,
-              let toolpath = toolpaths.first(where: { $0.id == id }),
-              toolpath.operation.kind == .contour,
-              !toolpath.operation.contourTabs.isEmpty,
-              !toolpath.targets.isEmpty else {
+        guard let id = selectedOperationID,
+              let operation = operations.first(where: { $0.id == id }),
+              operation.options.kind == .contour,
+              !operation.options.contourTabs.isEmpty,
+              !operation.targets.isEmpty else {
             canvasState.setHoldingTabs(nil)
             return
         }
-        canvasState.setHoldingTabs(D2_CanvasState.HoldingTabsOverlay(targets: toolpath.targets,
-                                                                     tabs: toolpath.operation.contourTabs))
+        canvasState.setHoldingTabs(D2_CanvasState.HoldingTabsOverlay(targets: operation.targets,
+                                                                     tabs: operation.options.contourTabs))
     }
 
     // MARK: Shape picking
 
-    /// Keeps the canvas's picking mode in step with the open toolpath: opening
+    /// Keeps the canvas's picking mode in step with the open operation: opening
     /// one starts picking shapes for it, switching moves picking over to the new
     /// one, closing it stops picking.
     private func syncPickingWithSelection() {
-        // A rest toolpath has no shapes of its own, so nothing is picked while one is open
-        let wanted = selectedToolpathID.flatMap { id in
-            toolpaths.first { $0.id == id }?.operation.isRest == true ? nil : id
+        // A rest operation has no shapes of its own, so nothing is picked while one is open
+        let wanted = selectedOperationID.flatMap { id in
+            operations.first { $0.id == id }?.options.isRest == true ? nil : id
         }
-        guard pickingToolpathID != wanted else {
+        guard pickingOperationID != wanted else {
             return
         }
-        if pickingToolpathID != nil {
+        if pickingOperationID != nil {
             endPicking()
         }
         if let wanted {
@@ -1331,37 +1331,37 @@ class CAMModel: ObservableObject {
     }
 
     private func beginPicking(for id: UUID) {
-        guard let toolpath = toolpaths.first(where: { $0.id == id }) else {
+        guard let operation = operations.first(where: { $0.id == id }) else {
             return
         }
-        // A rest toolpath has no shapes of its own: it is linked to a pocket
-        guard !toolpath.operation.isRest else {
+        // A rest operation has no shapes of its own: it is linked to a pocket
+        guard !operation.options.isRest else {
             return
         }
         // Set before seeding the canvas: seeding can prune stale targets and
         // report that back through applyPickedPaths, which needs this id.
-        pickingToolpathID = id
-        canvasState.beginPickingPaths(initial: toolpath.targets)
-        // The same toolpath is picked in the 3D canvas, where the shapes are STEP edges
-        stepWorkspace.beginPicking(targets: toolpath.stepTargets) { [weak self] importID, edges in
+        pickingOperationID = id
+        canvasState.beginPickingPaths(initial: operation.targets)
+        // The same operation is picked in the 3D canvas, where the shapes are STEP edges
+        stepWorkspace.beginPicking(targets: operation.stepTargets) { [weak self] importID, edges in
             self?.applyPickedSTEPEdges(importID: importID, edges: edges)
         }
     }
 
     private func endPicking() {
-        pickingToolpathID = nil
+        pickingOperationID = nil
         canvasState.endPickingPaths()
         stepWorkspace.endPicking()
     }
 
-    /// The edges of one model were clicked while a toolpath is open: they are written into
-    /// the toolpath live, like picked shapes. The edges of other models stay as they were.
+    /// The edges of one model were clicked while an operation is open: they are written into
+    /// the operation live, like picked shapes. The edges of other models stay as they were.
     private func applyPickedSTEPEdges(importID: UUID, edges: Set<STEP.EdgeID>) {
-        guard let id = pickingToolpathID,
-              let index = toolpaths.firstIndex(where: { $0.id == id }) else {
+        guard let id = pickingOperationID,
+              let index = operations.firstIndex(where: { $0.id == id }) else {
             return
         }
-        let old = toolpaths[index].stepTargets
+        let old = operations[index].stepTargets
         let oldOfModel = Set(old.filter { $0.importID == importID }.map(\.edgeID))
         var updated = old.filter { $0.importID != importID || edges.contains($0.edgeID) }
         updated += edges.subtracting(oldOfModel)
@@ -1371,50 +1371,50 @@ class CAMModel: ObservableObject {
             return
         }
 
-        var toolpath = toolpaths[index]
-        toolpath.stepTargets = updated
-        refreshChamferEdgeZ(&toolpath)
+        var operation = operations[index]
+        operation.stepTargets = updated
+        refreshChamferEdgeZ(&operation)
         // End Z follows the selection until it is set by hand: it still equals the depth of
         // the previous selection, or (no previous one) the operation's default depth.
-        let frame = frameOrIdentity(for: toolpath)
+        let frame = frameOrIdentity(for: operation)
         if let depth = stepWorkspace.suggestedEndZ(for: updated, frame: frame) {
             let previous = stepWorkspace.suggestedEndZ(for: old, frame: frame)
-            let reference = previous ?? toolpath.operation.kind.defaults.endZ
-            let followsSelection = reference.map { abs(toolpath.endZ - $0) < 1e-6 } ?? true
+            let reference = previous ?? operation.options.kind.defaults.endZ
+            let followsSelection = reference.map { abs(operation.endZ - $0) < 1e-6 } ?? true
             if followsSelection {
-                toolpath.endZ = depth
+                operation.endZ = depth
             }
         }
-        toolpaths[index] = toolpath
+        operations[index] = operation
     }
 
     // MARK: Toolpath generation
 
-    /// Opening a toolpath calculates it, so its preview is there without pressing Generate (which
-    /// stays for refreshing it after an edit). Skipped when the toolpath can't be generated yet
+    /// Opening an operation calculates it, so its preview is there without pressing Generate (which
+    /// stays for refreshing it after an edit). Skipped when the operation can't be generated yet
     /// (no shapes, a tool that can't do the operation: the same conditions that disable the
     /// button, so opening one doesn't open on an error) and when its result is still current.
     private func generateIfNeeded(_ id: UUID?) {
         guard let id,
-              let toolpath = toolpaths.first(where: { $0.id == id }),
-              toolpath.hasGeometry,
-              toolpath.toolCompatibilityWarning == nil else {
+              let operation = operations.first(where: { $0.id == id }),
+              operation.hasGeometry,
+              operation.toolCompatibilityWarning == nil else {
             return
         }
-        if let generation = generations[id], generation.isCurrent(for: toolpath) {
+        if let generation = generations[id], generation.isCurrent(for: operation) {
             return
         }
         generateToolpaths(for: id)
     }
 
-    /// "All toolpaths" is on and none is open: calculates every toolpath that has no current
+    /// "All toolpaths" is on and none is open: calculates every operation that has no current
     /// result (the others come from the cache). Each one is generated in its own setup's frame.
     private func generateAllIfNeeded() {
-        guard showsAllToolpaths, selectedToolpathID == nil else {
+        guard showsAllToolpaths, selectedOperationID == nil else {
             return
         }
-        for toolpath in toolpaths where setup(for: toolpath).id == activeSetupID {
-            generateIfNeeded(toolpath.id)
+        for operation in operations where setup(for: operation).id == activeSetupID {
+            generateIfNeeded(operation.id)
         }
     }
 
@@ -1422,7 +1422,7 @@ class CAMModel: ObservableObject {
 
     /// Same as `generateAllIfNeeded`, a moment later and once for a burst of changes: dragging an
     /// object discards every result over and over, and they should be calculated after it settles.
-    private func scheduleAllToolpathsRefresh() {
+    private func scheduleAllOperationsRefresh() {
         guard showsAllToolpaths else {
             return
         }
@@ -1436,29 +1436,29 @@ class CAMModel: ObservableObject {
         }
     }
 
-    /// Runs StratumCAM for the toolpath `id`; the outcome lands in `generations`, where the
-    /// toolpath's cell reads it from. The work itself is `ToolpathGenerationStore`'s.
+    /// Runs StratumCAM for the operation `id`; the outcome lands in `generations`, where the
+    /// operation's cell reads it from. The work itself is `OperationGenerationStore`'s.
     func generateToolpaths(for id: UUID) {
-        guard let index = toolpaths.firstIndex(where: { $0.id == id }), !generatingIDs.contains(id) else {
+        guard let index = operations.firstIndex(where: { $0.id == id }), !generatingIDs.contains(id) else {
             return
         }
         // The edge's Z is read from the geometry in the setup's current frame, which may have
         // changed since the edges were picked.
-        var refreshed = toolpaths[index]
+        var refreshed = operations[index]
         refreshChamferEdgeZ(&refreshed)
-        if refreshed.operation != toolpaths[index].operation {
-            toolpaths[index] = refreshed
+        if refreshed.options != operations[index].options {
+            operations[index] = refreshed
         }
-        let toolpath = toolpaths[index]
+        let operation = operations[index]
 
-        // A rest toolpath is generated from the pocket it is linked to
-        let linkedSource = toolpath.operation.restSourceID.flatMap { sourceID in
-            toolpaths.first { $0.id == sourceID }
+        // A rest operation is generated from the pocket it is linked to
+        let linkedSource = operation.options.restSourceID.flatMap { sourceID in
+            operations.first { $0.id == sourceID }
         }
-        generationStore.generate(toolpath,
+        generationStore.generate(operation,
                                  linkedSource: linkedSource,
-                                 frame: { try self.setupFrame(for: toolpath) },
-                                 stock: stock(for: toolpath),
+                                 frame: { try self.setupFrame(for: operation) },
+                                 stock: stock(for: operation),
                                  canvasState: canvasState,
                                  stepWorkspace: stepWorkspace)
     }
@@ -1474,22 +1474,22 @@ class CAMModel: ObservableObject {
     /// Drops every result and abandons runs in flight (their tokens no longer match).
     func discardGenerations() {
         generationStore.discardAll()
-        scheduleAllToolpathsRefresh()
+        scheduleAllOperationsRefresh()
     }
 
-    /// A rest toolpath's result is outdated once the pocket it is linked to is edited or deleted.
+    /// A rest operation's result is outdated once the pocket it is linked to is edited or deleted.
     private func refreshLinkedGenerations() {
-        generationStore.refreshLinked(toolpaths: toolpaths)
+        generationStore.refreshLinked(operations: operations)
     }
 
     /// The snapshot of the state the canvas overlay is built from.
     private var previewInput: ToolpathPreviewInput {
         ToolpathPreviewInput(canvasState: canvasState,
-                             toolpaths: toolpaths,
+                             operations: operations,
                              setups: setups,
                              stocks: stocks,
                              activeSetupID: activeSetupID,
-                             selectedToolpathID: selectedToolpathID,
+                             selectedOperationID: selectedOperationID,
                              showsAllToolpaths: showsAllToolpaths,
                              isSetupSelected: isSetupSelected,
                              showsRestAreas: showsRestAreas,
@@ -1505,23 +1505,23 @@ class CAMModel: ObservableObject {
         preview.updateRestRegions(previewInput)
     }
 
-    /// Keeps the canvas's scrub preview in step with the open toolpath (see
+    /// Keeps the canvas's scrub preview in step with the open operation (see
     /// `ToolpathPreviewController.syncScrub`). Cheap to call after any edit.
     private func syncScrub(refreshPreview: Bool = true) {
         preview.syncScrub(previewInput, refreshPreview: refreshPreview)
     }
 
-    /// The scrub slider in the toolpath panel moved. Called on every tick of a drag.
+    /// The scrub slider in the operation panel moved. Called on every tick of a drag.
     func setToolpathScrubStep(_ step: Int) {
         canvasState.setToolpathScrubStep(step)
     }
 
     private func applyPickedPaths(_ paths: [PathSelection]) {
-        guard let id = pickingToolpathID,
-              let index = toolpaths.firstIndex(where: { $0.id == id }) else {
+        guard let id = pickingOperationID,
+              let index = operations.firstIndex(where: { $0.id == id }) else {
             return
         }
-        toolpaths[index].targets = paths
+        operations[index].targets = paths
     }
 
     @discardableResult
@@ -1575,8 +1575,8 @@ class CAMModel: ObservableObject {
         endPicking()
         discardGenerations()
         canvasState.removeAll()
-        selectedToolpathID = nil
-        toolpaths.removeAll()
+        selectedOperationID = nil
+        operations.removeAll()
         // Back to a lone top setup (the next project restores its own, see `restoreSetups`)
         stocks = [ProjectStock(stock: .defaultWorkpiece)]
         setups = [Setup(face: .top, stockID: stocks[0].id)]

@@ -6,7 +6,7 @@
 import SwiftUI
 import StratumCAM
 
-/// Chooses what the toolpath does. Same look as `ToolPicker`.
+/// Chooses what the operation does. Same look as `ToolPicker`.
 struct OperationPicker: View {
     @Binding var kind: SC.MachiningOperation.Kind
     /// Shown as a rest operation (see `OperationSettings.isRest`); the picker is disabled then.
@@ -40,7 +40,7 @@ struct OperationPicker: View {
         .buttonStyle(.plain)
         .help(isCompact
               ? [kind.summary, kind.selectionHint].compactMap { $0 }.joined(separator: "\n")
-              : (kind.selectionHint ?? "What this toolpath does"))
+              : (kind.selectionHint ?? "What this operation does"))
         .popover(isPresented: $isPresented, attachmentAnchor: .rect(.bounds), arrowEdge: .leading) {
             OperationGridPickerTwoColumns(selected: kind) { option in
                 kind = option
@@ -52,8 +52,8 @@ struct OperationPicker: View {
 
 /// The tooltip-style popover content: every operation, laid out as a grid of
 /// 3D icon + label tiles instead of `Menu`'s single vertical list.
-/// Used by the operation field (`selected` is the current one) and by the toolpath list's "+"
-/// (nothing is selected there, the choice makes a new toolpath). The owner closes its popover in `onSelect`.
+/// Used by the operation field (`selected` is the current one) and by the operation list's "+"
+/// (nothing is selected there, the choice makes a new operation). The owner closes its popover in `onSelect`.
 struct OperationGridPicker: View {
     var selected: SC.MachiningOperation.Kind?
     var onSelect: (SC.MachiningOperation.Kind) -> Void

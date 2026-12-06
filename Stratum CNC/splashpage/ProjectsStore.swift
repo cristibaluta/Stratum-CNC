@@ -422,7 +422,7 @@ final class ProjectsStore: ObservableObject {
                 // Access stays open: the load is asynchronous.
                 _ = gcodeURL.startAccessingSecurityScopedResource()
                 model.gCodeStore.document.load(from: gcodeURL)
-                model.gCodeStore.selectedToolpathID = nil
+                model.gCodeStore.selectedPassID = nil
                 model.gCodeStore.requestedLine = nil
                 model.gCodeStore.analyzedLineCount = -1
                 history.recordGCode(url: gcodeURL)

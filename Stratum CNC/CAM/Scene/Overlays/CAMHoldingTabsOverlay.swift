@@ -2,7 +2,7 @@
 //  CAMHoldingTabsOverlay.swift
 //  Stratum CNC
 //
-//  The open contour toolpath's holding tabs, drawn on the canvas along the shapes it cuts:
+//  The open contour operation's holding tabs, drawn on the canvas along the shapes it cuts:
 //  for each tab a short stretch of the outline as wide as the tab (three parallel lines, so it
 //  reads thicker than the outline itself) with a tick across each end.
 //
@@ -23,7 +23,7 @@ enum CAMHoldingTabsOverlay {
     /// Length of the tick across each end of a tab, mm.
     private static let tickLength: CGFloat = 1.6
 
-    /// One `RenderObject` with every tab on every shape the toolpath cuts, or none when there is
+    /// One `RenderObject` with every tab on every shape the operation cuts, or none when there is
     /// nothing to draw. Each tab is drawn on each of those shapes, like the engine cuts them.
     static func renderObjects(for overlay: D2_CanvasState.HoldingTabsOverlay,
                               paths: [D2_RenderPath],

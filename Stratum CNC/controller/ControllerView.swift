@@ -19,7 +19,7 @@ import StratumLink
 /// says it is (its machine X/Y), not where the typed anchor and offset say
 /// the work origin should be: if the two disagree, the tool visibly leaves
 /// the stock. The scene draws the tool at its position *plus the work
-/// origin* (like the toolpath it follows), so the XY handed over is the
+/// origin* (like the operation it follows), so the XY handed over is the
 /// machine position minus that origin. Z stays the work Z, since the canvas
 /// only maps X and Y to machine coordinates. `workOrigin` changing (another
 /// anchor, an edited offset) re-sends the position for the same reason.
@@ -321,7 +321,7 @@ struct ControllerView: View {
                     if let url = urls.first {
                         OpenHistory.shared.recordGCode(url: url)
                         gCodeModel.document.load(from: url)
-                        gCodeModel.selectedToolpathID = nil
+                        gCodeModel.selectedPassID = nil
                         gCodeModel.requestedLine = nil
                         gCodeModel.analyzedLineCount = -1
                     }
@@ -363,7 +363,7 @@ struct ControllerView: View {
             switch result {
                 case .success(let text):
                     gCodeModel.document.load(from: text, name: file.name)
-                    gCodeModel.selectedToolpathID = nil
+                    gCodeModel.selectedPassID = nil
                     gCodeModel.requestedLine = nil
                     gCodeModel.analyzedLineCount = -1
                     // It came from the machine, so it's already there to run.
@@ -379,7 +379,7 @@ struct ControllerView: View {
         }
     }
 
-    /// A CAM-generated program whose source toolpaths (or stock) changed since.
+    /// A CAM-generated program whose source operations (or stock) changed since.
     private var isProgramOutdated: Bool {
         hasCAM &&
         !gCodeModel.document.isLoading &&
@@ -388,7 +388,7 @@ struct ControllerView: View {
     }
 
     private func regenerateFromCAM() {
-        // Generates whatever toolpaths aren't ready yet (progress shows in a popover on the
+        // Generates whatever operations aren't ready yet (progress shows in a popover on the
         // button that was pressed), then builds the program from them.
         gCodeModel.generateGCode(using: camModel)
     }
@@ -409,9 +409,9 @@ struct ControllerView: View {
             Image(systemName: "exclamationmark.arrow.triangle.2.circlepath")
                 .font(.system(size: 36))
                 .foregroundStyle(.secondary)
-            Text("CAM toolpaths changed")
+            Text("CAM operations changed")
                 .font(.headline)
-            Text("This G-code was generated from an earlier version of your toolpaths. Refresh to regenerate it from CAM before running.")
+            Text("This G-code was generated from an earlier version of your operations. Refresh to regenerate it from CAM before running.")
                 .font(.callout)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
@@ -559,7 +559,7 @@ struct ControllerView: View {
             HStack(spacing: 16) {
                 if hasCAM {
                     VStack {
-                        Text("Generate G-code from CAM toolpaths")
+                        Text("Generate G-code from CAM operations")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                         Button {
@@ -1138,7 +1138,7 @@ private struct CanvasSection: View {
             // what the heightmap should have been carved with — e.g.
             // picking a bigger end mill widens every cut — and the tool
             // drawn on the canvas — and how far the job's bounding box
-            // reaches past the toolpath.
+            // reaches past the operation.
             scene.updateTool(gCodeModel.spindleTool)
             refreshBoundingBox()
             forceHeightmapRefresh()

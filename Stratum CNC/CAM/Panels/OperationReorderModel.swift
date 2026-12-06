@@ -1,19 +1,19 @@
 //
-//  ToolpathReorderModel.swift
+//  OperationReorderModel.swift
 //  Stratum CNC
 //
-//  Drag-to-reorder state and maths for `PanelToolpaths`.
+//  Drag-to-reorder state and maths for `PanelOperations`.
 //
 
 import SwiftUI
 
-/// Owns everything about dragging a row of the toolpath list: which row is lifted, which
+/// Owns everything about dragging a row of the operation list: which row is lifted, which
 /// slot it would drop into, how far it is from its own slot, and the commit/settle sequence.
 /// The view only forwards the gesture and reads offsets back.
-final class ToolpathReorderModel: ObservableObject, @unchecked Sendable {
+final class OperationReorderModel: ObservableObject, @unchecked Sendable {
 
     static let rowSpacing: CGFloat = 2
-    static let listSpace = "toolpathList"
+    static let listSpace = "operationList"
 
     /// The row being dragged, or settling into its new place after the drop.
     @Published private(set) var draggingID: UUID?

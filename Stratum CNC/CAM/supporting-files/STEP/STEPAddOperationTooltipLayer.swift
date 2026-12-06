@@ -1,5 +1,5 @@
 //
-//  STEPAddToolpathTooltipLayer.swift
+//  STEPAddOperationTooltipLayer.swift
 //  Stratum CNC
 //
 //  Created by Cristian Baluta on 08.11.2026.
@@ -9,17 +9,17 @@ import SwiftUI
 import SwiftSTEP
 import StratumCAM
 
-/// The callout over the selected STEP edges: "Select linked" and "Add toolpath" on top, always
+/// The callout over the selected STEP edges: "Select linked" and "Add operation" on top, always
 /// there (disabled when they do not apply), and under them one line with what is selected.
-/// "Add toolpath" first lists the operations that fit the selection; the toolpath is only created
+/// "Add operation" first lists the operations that fit the selection; the operation is only created
 /// once one is chosen. It sits above the selected feature, at the top of the model, and follows
 /// as the camera orbits, pans and zooms.
-struct STEPAddToolpathTooltipLayer: View {
+struct STEPAddOperationTooltipLayer: View {
 
     @ObservedObject var scene: STEPDocumentScene
     let zoomModel: CanvasZoomModel
     let canAdd: Bool
-    /// An operation was chosen from the list: create the toolpath with it.
+    /// An operation was chosen from the list: create the operation with it.
     let onChoose: (SC.MachiningOperation.Kind) -> Void
 
     @State private var frameTick = 0
@@ -157,7 +157,7 @@ private struct STEPSelectionCallout: View {
     let onSelectSimilar: () -> Void
     let onChoose: (SC.MachiningOperation.Kind) -> Void
 
-    /// "Add toolpath" was pressed: the list of operations replaces the buttons.
+    /// "Add operation" was pressed: the list of operations replaces the buttons.
     @State private var isChoosing = false
 
     private static let arrowSize = CGSize(width: 16, height: 8)
@@ -214,7 +214,7 @@ private struct STEPSelectionCallout: View {
                 .buttonStyle(.bordered)
                 .help(kind.summary)
             }
-            // Any other operation: the toolpath opens with the first one, to change in its details.
+            // Any other operation: the operation opens with the first one, to change in its details.
             if let first = operations.first {
                 Button {
                     isChoosing = false
@@ -224,7 +224,7 @@ private struct STEPSelectionCallout: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .buttonStyle(.bordered)
-                .help("Create the toolpath and choose its operation in the details")
+                .help("Create the operation and choose its operation in the details")
             }
             Button("Cancel") { isChoosing = false }
                 .buttonStyle(.borderless)
@@ -256,7 +256,7 @@ private struct STEPSelectionCallout: View {
                       ? "Also select the holes with the same diameter and depth as the selected ones"
                       : "Select a hole's circle to find the holes like it")
                 Button { isChoosing = true } label: {
-                    Label("Add toolpath…", systemImage: "plus")
+                    Label("Add operation…", systemImage: "plus")
                 }
                 .buttonStyle(.borderedProminent)
                 .disabled(!canAdd || operations.isEmpty)

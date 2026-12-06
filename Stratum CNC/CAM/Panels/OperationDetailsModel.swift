@@ -1,26 +1,26 @@
 //
-//  ToolpathDetailsModel.swift
+//  OperationDetailsModel.swift
 //  Stratum CNC
 //
-//  Logic behind `PanelToolpathDetails`: bindings that translate between what the fields
+//  Logic behind `PanelOperationDetails`: bindings that translate between what the fields
 //  show and what is stored, tool presets, the preview slider and the status texts.
 //
 
 import SwiftUI
 import StratumCAM
 
-final class ToolpathDetailsModel: ObservableObject {
+final class OperationDetailsModel: ObservableObject {
 
     /// What the last tool pick (or stock material change) did to the cutting values, shown under
-    /// the tool. Cleared by the next change of operation and when another toolpath is opened.
+    /// the tool. Cleared by the next change of operation and when another operation is opened.
     @Published var presetNote: String?
 
-    /// Where the preview slider is; nil = at the end (the whole toolpath), which is where a
-    /// new result starts. Kept here rather than in the toolpath model so a drag only redraws
+    /// Where the preview slider is; nil = at the end (the whole operation), which is where a
+    /// new result starts. Kept here rather than in the operation model so a drag only redraws
     /// the panel.
     @Published var scrubStep: Int?
 
-    /// Forgets per-toolpath UI state, when another toolpath is opened.
+    /// Forgets per-operation UI state, when another operation is opened.
     func reset() {
         presetNote = nil
         scrubStep = nil
@@ -34,19 +34,19 @@ final class ToolpathDetailsModel: ObservableObject {
 
     // MARK: Header / operation
 
-    /// The name the last operation change replaced, for this open toolpath only. A title
+    /// The name the last operation change replaced, for this open operation only. A title
     /// field that was still being edited shows that old text and writes it back when it ends
     /// editing, which would undo the rename.
     private var replacedName: String?
 
     /// What is typed in the title is written as it is. The name is only touched again when
     /// the operation changes (see `operationKindBinding`); nothing is flagged or saved.
-    func nameBinding(_ toolpath: Binding<ToolpathData>) -> Binding<String> {
+    func nameBinding(_ operation: Binding<OperationData>) -> Binding<String> {
         Binding(
-            get: { toolpath.wrappedValue.name },
+            get: { operation.wrappedValue.name },
             set: { [weak self] newValue in
                 // A TextField can write its binding on focus/commit with unchanged text.
-                guard newValue != toolpath.wrappedValue.name else {
+                guard newValue != operation.wrappedValue.name else {
                     return
                 }
                 // The stale text of a field that missed the automatic rename.
@@ -54,34 +54,34 @@ final class ToolpathDetailsModel: ObservableObject {
                     return
                 }
                 self?.replacedName = nil
-                toolpath.wrappedValue.name = newValue
+                operation.wrappedValue.name = newValue
             }
         )
     }
 
-    /// Changing the operation always renames the toolpath to match -- "Contour 1" ->
+    /// Changing the operation always renames the operation to match -- "Contour 1" ->
     /// "Pocket 1" -- whatever its name was. Editing the name never triggers this, only
     /// picking an operation does.
-    func operationKindBinding(_ toolpath: Binding<ToolpathData>,
+    func operationKindBinding(_ operation: Binding<OperationData>,
                               siblingNames: Set<String>,
-                              adaptTool: ((Binding<ToolpathData>) -> Void)? = nil) -> Binding<SC.MachiningOperation.Kind> {
+                              adaptTool: ((Binding<OperationData>) -> Void)? = nil) -> Binding<SC.MachiningOperation.Kind> {
         Binding(
-            get: { toolpath.wrappedValue.operation.kind },
+            get: { operation.wrappedValue.options.kind },
             set: { [weak self] newKind in
                 // The pick's note is about the pick, not about the operation that follows it
                 self?.presetNote = nil
-                let oldKind = toolpath.wrappedValue.operation.kind
-                toolpath.wrappedValue.operation.kind = newKind
+                let oldKind = operation.wrappedValue.options.kind
+                operation.wrappedValue.options.kind = newKind
                 // Fields still at the old operation's defaults take the new one's; the rest stay.
-                toolpath.wrappedValue.applyDefaults(for: newKind, replacing: oldKind)
-                let oldName = toolpath.wrappedValue.name
+                operation.wrappedValue.applyDefaults(for: newKind, replacing: oldKind)
+                let oldName = operation.wrappedValue.name
                 let newName = newKind.nextName(among: siblingNames)
                 if newName != oldName {
                     self?.replacedName = oldName
-                    toolpath.wrappedValue.name = newName
+                    operation.wrappedValue.name = newName
                 }
                 // A tool the new operation can't use is swapped for one it can
-                adaptTool?(toolpath)
+                adaptTool?(operation)
             }
         )
     }
@@ -94,17 +94,17 @@ final class ToolpathDetailsModel: ObservableObject {
     /// (`library`; for an end mill operation the 3.175 mm flat end mill when there is one).
     /// A tool the operation can use is left alone. Returns the tool it switched to, if any.
     @discardableResult
-    func replaceIncompatibleTool(of toolpath: Binding<ToolpathData>,
+    func replaceIncompatibleTool(of operation: Binding<OperationData>,
                                  recent: [Tool],
                                  library: [Tool],
                                  stockMaterial: StockMaterialType) -> Tool? {
-        let current = toolpath.wrappedValue
+        let current = operation.wrappedValue
         guard current.toolTypeWarning != nil else {
             return nil
         }
-        // A rest toolpath cuts with an end mill, like the pocket it comes from
-        let needsEndMill = current.operation.isRest || ![.drilling, .threadMilling, .chamfer, .engrave]
-            .contains(current.operation.kind)
+        // A rest operation cuts with an end mill, like the pocket it comes from
+        let needsEndMill = current.options.isRest || ![.drilling, .threadMilling, .chamfer, .engrave]
+            .contains(current.options.kind)
 
         func suits(_ tool: Tool) -> Bool {
             var probe = current
@@ -132,25 +132,25 @@ final class ToolpathDetailsModel: ObservableObject {
         guard let replacement else {
             return nil
         }
-        toolpath.wrappedValue.tool = replacement
-        applyPreset(of: replacement, to: toolpath, stockMaterial: stockMaterial)
+        operation.wrappedValue.tool = replacement
+        applyPreset(of: replacement, to: operation, stockMaterial: stockMaterial)
         return replacement
     }
 
     /// Which of the general fields (End Z, Stepdown, Stepover) the operation reads, as the
     /// library defines it for the operation's current values.
-    func requirements(for toolpath: ToolpathData) -> SC.OperationRequirements {
-        toolpath.machiningOperation.requirements
+    func requirements(for operation: OperationData) -> SC.OperationRequirements {
+        operation.machiningOperation.requirements
     }
 
     // MARK: Tool
 
     /// Fills spindle speed, feeds, stepdown and ramp angle from the picked tool's
     /// preset for the current stock. Only runs on an explicit pick, so opening a
-    /// toolpath never overwrites its values.
-    func applyPreset(of tool: Tool, to toolpath: Binding<ToolpathData>, stockMaterial: StockMaterialType) {
+    /// operation never overwrites its values.
+    func applyPreset(of tool: Tool, to operation: Binding<OperationData>, stockMaterial: StockMaterialType) {
         if let preset = tool.preset(for: stockMaterial) {
-            toolpath.wrappedValue.apply(preset)
+            operation.wrappedValue.apply(preset)
             presetNote = "Applied the \"\(preset.name)\" preset"
         } else if tool.presets.isEmpty {
             presetNote = "This tool has no presets; values unchanged"
@@ -159,8 +159,8 @@ final class ToolpathDetailsModel: ObservableObject {
         }
     }
 
-    func plungeFeedHelp(for toolpath: ToolpathData) -> String {
-        toolpath.ramping.enabled && toolpath.ramping.type != .none
+    func plungeFeedHelp(for operation: OperationData) -> String {
+        operation.ramping.enabled && operation.ramping.type != .none
             ? "Feed rate going down into the material, also along the ramp or helix entry."
             : "Feed rate going down into the material."
     }
@@ -169,10 +169,10 @@ final class ToolpathDetailsModel: ObservableObject {
 
     /// End Z is typed as a positive depth below the top (the "−" is shown in front of the
     /// field), but stored and sent on as the negative Z value. A minus typed anyway is ignored.
-    func endDepth(_ toolpath: Binding<ToolpathData>) -> Binding<Double> {
+    func endDepth(_ operation: Binding<OperationData>) -> Binding<Double> {
         Binding(
-            get: { -toolpath.wrappedValue.endZ },
-            set: { toolpath.wrappedValue.endZ = -abs($0) }
+            get: { -operation.wrappedValue.endZ },
+            set: { operation.wrappedValue.endZ = -abs($0) }
         )
     }
 
@@ -182,31 +182,31 @@ final class ToolpathDetailsModel: ObservableObject {
     /// A counterbore's depth, shown as its End Z: typed as a positive depth below the top with
     /// the "−" in front, like every other operation's End Z. It is stored as the positive
     /// `counterboreDepth` the library takes, so nothing about saved projects changes.
-    func counterboreEndDepth(_ toolpath: Binding<ToolpathData>) -> Binding<Double> {
+    func counterboreEndDepth(_ operation: Binding<OperationData>) -> Binding<Double> {
         Binding(
-            get: { toolpath.wrappedValue.operation.counterboreDepth },
-            set: { toolpath.wrappedValue.operation.counterboreDepth = ToolpathData.clampedCounterboreDepth(abs($0)) }
+            get: { operation.wrappedValue.options.counterboreDepth },
+            set: { operation.wrappedValue.options.counterboreDepth = OperationData.clampedCounterboreDepth(abs($0)) }
         )
     }
 
-    func slotDepthPerPass(_ toolpath: Binding<ToolpathData>) -> Binding<Double> {
+    func slotDepthPerPass(_ operation: Binding<OperationData>) -> Binding<Double> {
         Binding(
-            get: { toolpath.wrappedValue.operation.slotDepthPerPass },
-            set: { toolpath.wrappedValue.operation.slotDepthPerPass = ToolpathData.clampedDepthPerPass(abs($0)) }
+            get: { operation.wrappedValue.options.slotDepthPerPass },
+            set: { operation.wrappedValue.options.slotDepthPerPass = OperationData.clampedDepthPerPass(abs($0)) }
         )
     }
 
-    func drillPeckDepth(_ toolpath: Binding<ToolpathData>) -> Binding<Double> {
+    func drillPeckDepth(_ operation: Binding<OperationData>) -> Binding<Double> {
         Binding(
-            get: { toolpath.wrappedValue.operation.drillPeckDepth },
-            set: { toolpath.wrappedValue.operation.drillPeckDepth = ToolpathData.clampedDepthPerPass(abs($0)) }
+            get: { operation.wrappedValue.options.drillPeckDepth },
+            set: { operation.wrappedValue.options.drillPeckDepth = OperationData.clampedDepthPerPass(abs($0)) }
         )
     }
 
     /// Drill, bore and thread mill make holes, which usually go all the way through; so does a
     /// contour, which cuts the part free of the stock.
-    func offersThroughStock(_ toolpath: ToolpathData) -> Bool {
-        switch toolpath.operation.kind {
+    func offersThroughStock(_ operation: OperationData) -> Bool {
+        switch operation.options.kind {
             case .drilling, .boring, .threadMilling, .contour:
                 return true
             default:
@@ -219,31 +219,31 @@ final class ToolpathDetailsModel: ObservableObject {
     static let contourOvercut: Double = 0.2
 
     /// The overcut `applyThroughStock` adds for this operation.
-    func overcut(for toolpath: ToolpathData) -> Double {
-        toolpath.operation.kind == .contour ? Self.contourOvercut : 0
+    func overcut(for operation: OperationData) -> Double {
+        operation.options.kind == .contour ? Self.contourOvercut : 0
     }
 
     /// The Z the "Through stock" helper sets: the underside of the stock, plus the overcut.
-    func throughStockZ(for toolpath: ToolpathData, thickness: Double) -> Double {
-        -(thickness + overcut(for: toolpath))
+    func throughStockZ(for operation: OperationData, thickness: Double) -> Double {
+        -(thickness + overcut(for: operation))
     }
 
-    func isThroughStock(_ toolpath: ToolpathData, thickness: Double) -> Bool {
-        abs(toolpath.endZ - throughStockZ(for: toolpath, thickness: thickness)) < 1e-6
+    func isThroughStock(_ operation: OperationData, thickness: Double) -> Bool {
+        abs(operation.endZ - throughStockZ(for: operation, thickness: thickness)) < 1e-6
     }
 
     /// Sets End Z to the bottom of the stock (a contour a little below it, see `overcut`). A hole's
     /// tip stops exactly at the underside, so add a little extra by hand if it must clear the spoilboard.
-    func applyThroughStock(to toolpath: Binding<ToolpathData>, thickness: Double) {
-        toolpath.wrappedValue.endZ = throughStockZ(for: toolpath.wrappedValue, thickness: thickness)
+    func applyThroughStock(to operation: Binding<OperationData>, thickness: Double) {
+        operation.wrappedValue.endZ = throughStockZ(for: operation.wrappedValue, thickness: thickness)
     }
 
-    func throughStockHelp(for toolpath: ToolpathData, thickness: Double) -> String {
+    func throughStockHelp(for operation: OperationData, thickness: Double) -> String {
         let format = FloatingPointFormatStyle<Double>.number
             .precision(.fractionLength(0...2))
             .locale(Locale(identifier: "en_US"))
-        let z = throughStockZ(for: toolpath, thickness: thickness).formatted(format)
-        let extra = overcut(for: toolpath)
+        let z = throughStockZ(for: operation, thickness: thickness).formatted(format)
+        let extra = overcut(for: operation)
         guard extra > 0 else {
             return "Set End Z to the bottom of the stock (\(z) mm)"
         }
@@ -262,32 +262,32 @@ final class ToolpathDetailsModel: ObservableObject {
     /// The passes from the top of the cut down to End Z in steps of `stepdown`, the last one
     /// shorter when the depth isn't a multiple of it. The top of the cut is Start Z, or Z0 when
     /// Start Z is above it (the library starts at the top of the stock, see
-    /// `ToolpathGenerator.droppingPasses`). A counterbore cuts down to its own depth, not End Z.
+    /// `OperationGenerator.droppingPasses`). A counterbore cuts down to its own depth, not End Z.
     /// `nil` when the stepdown isn't usable (the field's own clamp deals with it).
-    func passesNote(for toolpath: ToolpathData, stepdown: Double) -> PassesNote? {
+    func passesNote(for operation: OperationData, stepdown: Double) -> PassesNote? {
         guard stepdown > 0 else {
             return nil
         }
-        var top = min(toolpath.startZ, 0)
+        var top = min(operation.startZ, 0)
         let bottom: Double
         // The Z the last pass reaches, named in the note. Differs from `bottom` only for a chamfer
         // with a tip offset: the tool tip goes below the bevel's bottom.
         var reached: Double?
-        switch toolpath.operation.kind {
+        switch operation.options.kind {
             case .counterbore:
-                bottom = -toolpath.operation.counterboreDepth
+                bottom = -operation.options.counterboreDepth
             case .chamfer:
                 // A chamfer has no Start Z or End Z: the passes step down the bevel, from its top
                 // to its bottom, and the tool tip ends `tipOffset` below that. Without a tip
                 // angle the depth is unknown (the tool is flagged instead).
-                guard let range = toolpath.chamferZRange else {
+                guard let range = operation.chamferZRange else {
                     return nil
                 }
                 top = range.start
                 bottom = range.bevelBottom
                 reached = range.end
             default:
-                bottom = toolpath.endZ
+                bottom = operation.endZ
         }
         let depth = top - bottom
         guard depth > 1e-9 else {
@@ -310,18 +310,18 @@ final class ToolpathDetailsModel: ObservableObject {
 
     // MARK: Preview
 
-    func previewButtonHelp(for toolpath: ToolpathData) -> String {
-        if toolpath.operation.isRest {
+    func previewButtonHelp(for operation: OperationData) -> String {
+        if operation.options.isRest {
             return "Cut the corners of the linked pocket with this tool and preview it on the canvas"
         }
-        if !toolpath.hasGeometry {
+        if !operation.hasGeometry {
             return "Click shapes on the canvas first: there is nothing to preview yet."
         }
         // The same problem the Tool section flags; the library would only refuse it at Generate
-        if let warning = toolpath.toolCompatibilityWarning {
+        if let warning = operation.toolCompatibilityWarning {
             return warning
         }
-        return "Build the toolpath for the selected shapes and preview it on the canvas"
+        return "Build the operation for the selected shapes and preview it on the canvas"
     }
 
     /// The slider's position as a binding over the step count; moving it reports the new
@@ -349,16 +349,16 @@ final class ToolpathDetailsModel: ObservableObject {
         "\(scrubStep ?? total) / \(total)"
     }
 
-    func successText(for generation: ToolpathGeneration) -> String {
-        let toolpaths = generation.outputCount
+    func successText(for generation: OperationGeneration) -> String {
+        let operations = generation.outputCount
         let passes = generation.passCount
-        return "\(toolpaths) toolpath\(toolpaths == 1 ? "" : "s") · \(passes) pass\(passes == 1 ? "" : "es")"
+        return "\(operations) operation\(operations == 1 ? "" : "s") · \(passes) pass\(passes == 1 ? "" : "es")"
     }
 
     /// "Estimated time: 4 min" for the current result; nil while there is none or it is outdated.
-    func timeText(for generation: ToolpathGeneration?, toolpath: ToolpathData) -> String? {
+    func timeText(for generation: OperationGeneration?, operation: OperationData) -> String? {
         guard let generation,
-              generation.isCurrent(for: toolpath),
+              generation.isCurrent(for: operation),
               let seconds = generation.estimatedSeconds,
               seconds > 0 else {
             return nil
@@ -368,13 +368,13 @@ final class ToolpathDetailsModel: ObservableObject {
 
     // MARK: Shapes
 
-    func shapesTitle(for toolpath: ToolpathData) -> String {
-        if toolpath.cutsWholeStock {
-            let ignored = toolpath.targets.count + toolpath.stepTargets.count
+    func shapesTitle(for operation: OperationData) -> String {
+        if operation.cutsWholeStock {
+            let ignored = operation.targets.count + operation.stepTargets.count
             return ignored == 0
                 ? "Whole stock"
                 : "Whole stock (\(ignored) selected shape\(ignored == 1 ? "" : "s") ignored)"
         }
-        return toolpath.selectionSummary
+        return operation.selectionSummary
     }
 }

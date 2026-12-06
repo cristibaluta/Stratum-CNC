@@ -19,7 +19,7 @@ class GCodeStore: ObservableObject {
         }
     }
 
-    @Published var selectedToolpathID: UUID?
+    @Published var selectedPassID: UUID?
     @Published var requestedLine: Int?
     @Published var analyzedLineCount = -1
 
@@ -192,7 +192,7 @@ class GCodeStore: ObservableObject {
     /// `ToolChipsView` uses this to highlight the matching chip.
     var activeToolNumber: Int? {
         document.toolNumber(atLine: scrubLine)
-            ?? document.lastToolpath(startingAtOrBefore: scrubLine)?.toolNumber
+            ?? document.lastPass(startingAtOrBefore: scrubLine)?.toolNumber
     }
 
     /// The tool to draw on the canvas: the tool actually in the spindle
@@ -219,13 +219,13 @@ class GCodeStore: ObservableObject {
         let fallback = activeTool.map { ToolFootprint.radius(for: $0.geometry) } ?? 0
         var radii = [Float](repeating: fallback, count: document.lines.count + 1)
 
-        for toolpath in document.toolpaths {
-            guard let number = toolpath.toolNumber else {
+        for pass in document.passes {
+            guard let number = pass.toolNumber else {
                 continue
             }
             let radius = toolAssignments[number].map { ToolFootprint.radius(for: $0.geometry) } ?? 0
-            let first = max(toolpath.startLine, 0)
-            let last = min(toolpath.endLine, radii.count - 1)
+            let first = max(pass.startLine, 0)
+            let last = min(pass.endLine, radii.count - 1)
             guard first <= last else {
                 continue
             }
@@ -256,13 +256,13 @@ class GCodeStore: ObservableObject {
         return nil
     }
 
-    // MARK: - G-code from CAM toolpaths
+    // MARK: - G-code from CAM operations
 
-    /// True while the engine is turning CAM toolpaths into G-code (drives the button's spinner).
+    /// True while the engine is turning CAM operations into G-code (drives the button's spinner).
     @Published private(set) var isGeneratingFromCAM = false
 
     /// Something the person needs to know about the last "Use from CAM": either why nothing was
-    /// generated, or which toolpaths were left out of a program that was. `ControllerView` shows
+    /// generated, or which operations were left out of a program that was. `ControllerView` shows
     /// it in an alert and clears it.
     @Published var camImportMessage: String?
 
@@ -272,7 +272,7 @@ class GCodeStore: ObservableObject {
 
     // MARK: Generation progress
 
-    /// One row of the progress popover: a CAM toolpath and where it is in getting generated.
+    /// One row of the progress popover: a CAM operation and where it is in getting generated.
     struct CAMProgressItem: Identifiable, Equatable {
 
         enum State: Equatable {
@@ -299,31 +299,31 @@ class GCodeStore: ObservableObject {
         var state: State
     }
 
-    /// Every toolpath of the project and its generation state, while "Use from CAM" / "Refresh
+    /// Every operation of the project and its generation state, while "Use from CAM" / "Refresh
     /// from CAM" is generating the ones that weren't ready. Empty otherwise.
     @Published private(set) var camProgress: [CAMProgressItem] = []
 
     /// Drives the progress popover on the button that started the import.
     @Published var isShowingCAMProgress = false
 
-    /// True once every toolpath is done and the engine is turning them into G-code.
+    /// True once every operation is done and the engine is turning them into G-code.
     @Published private(set) var isBuildingCAMGCode = false
 
     // MARK: Importing
 
-    /// Builds a G-code program from the toolpaths of the CAM project's active setup (face) and loads it as the current
+    /// Builds a G-code program from the operations of the CAM project's active setup (face) and loads it as the current
     /// document, exactly as if it had been opened from a file (canvas, heightmap, tool list and
     /// the uploader all follow from `document`).
     ///
-    /// Toolpaths that were never generated, or were edited since, are generated first — the
+    /// Operations that were never generated, or were edited since, are generated first — the
     /// same as pressing Generate on each of them in CAM — with the progress shown in a popover.
-    /// Toolpaths that still can't make it into the program (no shapes, an engine error…) are
+    /// Operations that still can't make it into the program (no shapes, an engine error…) are
     /// reported in `camImportMessage` afterwards.
     ///
-    /// `toolpaths` limits the program to those toolpaths (the user's picks, in list order); nil
-    /// takes every toolpath of the active setup. They are still generated and judged through
+    /// `operations` limits the program to those operations (the user's picks, in list order); nil
+    /// takes every operation of the active setup. They are still generated and judged through
     /// `camModel`, which owns the generations.
-    func generateGCode(using camModel: CAMModel, toolpaths picked: [ToolpathData]? = nil) {
+    func generateGCode(using camModel: CAMModel, operations picked: [OperationData]? = nil) {
         guard !isGeneratingFromCAM else {
             return
         }
@@ -335,30 +335,30 @@ class GCodeStore: ObservableObject {
         }
     }
 
-    private func importFromCAM(_ camModel: CAMModel, picked: [ToolpathData]?) async {
+    private func importFromCAM(_ camModel: CAMModel, picked: [OperationData]?) async {
 
-        // A program is one setup (the stock is turned between setups), so only the toolpaths of the
+        // A program is one setup (the stock is turned between setups), so only the operations of the
         // face active in CAM are generated and posted. The others are left alone.
         let activeSetup = camModel.setup(withID: camModel.activeSetupID) ?? camModel.setups[0]
         let pickedIDs = picked.map { Set($0.map(\.id)) }
-        // The setup's toolpaths as they are now, narrowed to the user's picks when there are any
-        func listed() -> [ToolpathData] {
-            camModel.toolpaths.filter {
+        // The setup's operations as they are now, narrowed to the user's picks when there are any
+        func listed() -> [OperationData] {
+            camModel.operations.filter {
                 camModel.setup(for: $0).id == activeSetup.id && (pickedIDs?.contains($0.id) ?? true)
             }
         }
-        let toolpaths = listed()
+        let operations = listed()
 
-        let pending = toolpaths.filter { Self.needsGeneration($0, in: camModel) }
+        let pending = operations.filter { Self.needsGeneration($0, in: camModel) }
         if !pending.isEmpty {
-            await generate(pending, of: toolpaths, in: camModel)
+            await generate(pending, of: operations, in: camModel)
         }
 
         // Read after the generations above: they are what the program is built from, and they
         // bump `camModel.revision`, which must not make the fresh program look outdated.
-        // Re-read the setup's toolpaths: they may have been edited or removed while generating.
+        // Re-read the setup's operations: they may have been edited or removed while generating.
         let current = listed()
-        let plan = GCodeBuilder.plan(toolpaths: current, generations: camModel.generations)
+        let plan = GCodeBuilder.plan(operations: current, generations: camModel.generations)
         guard !plan.sections.isEmpty else {
             endCAMImport()
             camImportMessage = plan.nothingToGenerateMessage
@@ -382,32 +382,32 @@ class GCodeStore: ObservableObject {
 
     /// Generates `pending` one after the other, updating the popover as each one starts and ends.
     /// One at a time keeps the progress readable and the engine from competing with itself.
-    /// `listed` is what the popover shows: the toolpaths of the setup being generated.
-    private func generate(_ pending: [ToolpathData], of listed: [ToolpathData], in camModel: CAMModel) async {
+    /// `listed` is what the popover shows: the operations of the setup being generated.
+    private func generate(_ pending: [OperationData], of listed: [OperationData], in camModel: CAMModel) async {
 
         let pendingIDs = Set(pending.map(\.id))
-        camProgress = listed.map { toolpath in
-            CAMProgressItem(id: toolpath.id,
-                            name: toolpath.name,
-                            state: pendingIDs.contains(toolpath.id) ? .waiting : Self.state(of: toolpath, in: camModel))
+        camProgress = listed.map { operation in
+            CAMProgressItem(id: operation.id,
+                            name: operation.name,
+                            state: pendingIDs.contains(operation.id) ? .waiting : Self.state(of: operation, in: camModel))
         }
         isShowingCAMProgress = true
 
-        for toolpath in pending {
-            setProgress(.generating, for: toolpath.id)
-            camModel.generateToolpaths(for: toolpath.id)
+        for operation in pending {
+            setProgress(.generating, for: operation.id)
+            camModel.generateToolpaths(for: operation.id)
 
             // `generatingIDs` also empties when the run is abandoned (a canvas object changed,
-            // the toolpath was deleted), so this can't wait forever.
-            while camModel.generatingIDs.contains(toolpath.id) {
+            // the operation was deleted), so this can't wait forever.
+            while camModel.generatingIDs.contains(operation.id) {
                 try? await Task.sleep(for: .milliseconds(40))
             }
 
             // Judge it as it is now: it may have been edited or removed while it ran.
-            if let current = camModel.toolpaths.first(where: { $0.id == toolpath.id }) {
-                setProgress(Self.state(of: current, in: camModel), for: toolpath.id)
+            if let current = camModel.operations.first(where: { $0.id == operation.id }) {
+                setProgress(Self.state(of: current, in: camModel), for: operation.id)
             } else {
-                setProgress(.skipped("Removed while generating."), for: toolpath.id)
+                setProgress(.skipped("Removed while generating."), for: operation.id)
             }
         }
     }
@@ -419,31 +419,31 @@ class GCodeStore: ObservableObject {
         camProgress[index].state = state
     }
 
-    /// Whether "Generate" has to run before the toolpath can be posted: it has shapes, and has
-    /// either never been generated or was edited since. A toolpath whose current settings
+    /// Whether "Generate" has to run before the operation can be posted: it has shapes, and has
+    /// either never been generated or was edited since. An operation whose current settings
     /// already failed is left alone — running it again would fail the same way.
-    private static func needsGeneration(_ toolpath: ToolpathData, in camModel: CAMModel) -> Bool {
-        guard toolpath.hasSelectedTargets else {
+    private static func needsGeneration(_ operation: OperationData, in camModel: CAMModel) -> Bool {
+        guard operation.hasSelectedTargets else {
             return false
         }
-        guard let generation = camModel.generations[toolpath.id] else {
+        guard let generation = camModel.generations[operation.id] else {
             return true
         }
-        return !generation.isCurrent(for: toolpath)
+        return !generation.isCurrent(for: operation)
     }
 
-    /// Where a toolpath stands right now, judged the same way `ToolpathGCodeBuilder.plan` will.
-    private static func state(of toolpath: ToolpathData, in camModel: CAMModel) -> CAMProgressItem.State {
-        guard toolpath.hasSelectedTargets else {
+    /// Where an operation stands right now, judged the same way `GCodeBuilder.plan` will.
+    private static func state(of operation: OperationData, in camModel: CAMModel) -> CAMProgressItem.State {
+        guard operation.hasSelectedTargets else {
             return .skipped("No shapes selected.")
         }
-        guard let generation = camModel.generations[toolpath.id] else {
+        guard let generation = camModel.generations[operation.id] else {
             return .skipped("Discarded, the project changed while generating.")
         }
         if case .failure = generation.outcome {
             return .failed(generation.errorMessage ?? "Generation failed.")
         }
-        guard generation.isCurrent(for: toolpath) else {
+        guard generation.isCurrent(for: operation) else {
             return .skipped("Changed while generating.")
         }
         return generation.passCount > 0 ? .ready : .skipped("No cutting passes.")
@@ -471,7 +471,7 @@ class GCodeStore: ObservableObject {
         endCAMImport()
         generatedFromCAMRevision = camRevision
         // Same reset the file importer does when a new program replaces the old one.
-        selectedToolpathID = nil
+        selectedPassID = nil
         requestedLine = nil
         analyzedLineCount = -1
 
@@ -480,7 +480,7 @@ class GCodeStore: ObservableObject {
         }
     }
 
-    /// Builds a plain-data `RenderObject` for a toolpath (or any point path).
+    /// Builds a plain-data `RenderObject` for an operation (or any point path).
     /// No `MTLDevice` involved — GCodeStore never touches Metal. MetalRenderer
     /// turns this into a GPU buffer once it reaches the canvas.
     func renderObject(forPoints points: [SIMD3<Float>],

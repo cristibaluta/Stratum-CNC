@@ -28,19 +28,19 @@ struct CAM_Metal_View: View {
     /// The active setup's map: the canvas turns the stock and model with it so that setup's
     /// face is the one facing up, with the origin where it was.
     let partFrame: SetupFrame
-    /// How many shapes an "Add toolpath" tooltip would use; 0 hides the tooltip.
-    /// The owner decides when it is allowed (e.g. not while a toolpath is open).
-    let addToolpathShapeCount: Int
-    /// The selected STEP edges can become a toolpath (false while a toolpath is open, which
+    /// How many shapes an "Add operation" tooltip would use; 0 hides the tooltip.
+    /// The owner decides when it is allowed (e.g. not while an operation is open).
+    let addOperationShapeCount: Int
+    /// The selected STEP edges can become an operation (false while an operation is open, which
     /// also hides their callout).
-    let canAddToolpathFromEdges: Bool
+    let canAddOperationFromEdges: Bool
     /// Bumped by the owner to frame the whole scene again.
     let fitRequest: Int
     /// What the panels over the canvas cover (left, right, top, bottom): a fit centres the model in the rest.
     let fitInsets: CanvasFitInsets
-    let onAddToolpath: () -> Void
-    /// An operation was picked in the STEP edges' "Add toolpath" list.
-    let onAddStepToolpath: (SC.MachiningOperation.Kind) -> Void
+    let onAddOperation: () -> Void
+    /// An operation was picked in the STEP edges' "Add operation" list.
+    let onAddStepOperation: (SC.MachiningOperation.Kind) -> Void
     /// The STEP model selected in the objects list. It gets a box
     /// and a handle like a selected shape, and dragging the handle moves it.
     let selectedStepModelID: UUID?
@@ -50,7 +50,7 @@ struct CAM_Metal_View: View {
     let onMoveStepModel: (UUID, CGFloat, CGFloat) -> Void
     /// A click on empty canvas: the selected STEP model is deselected, like a selected shape.
     let onDeselectStepModel: () -> Void
-    /// A double click on empty canvas: closes the open toolpath's details (the selection is cleared too).
+    /// A double click on empty canvas: closes the open operation's details (the selection is cleared too).
     let onEmptyDoubleClick: () -> Void
     /// Asked when the frame changes: true shows the new face at once instead of flipping the stock.
     let skipsFlip: () -> Bool
@@ -61,8 +61,8 @@ struct CAM_Metal_View: View {
          stepWorkspace: STEPWorkspace,
          startsTopDown: Bool = true,
          partFrame: SetupFrame = .identity,
-         addToolpathShapeCount: Int = 0,
-         canAddToolpathFromEdges: Bool = false,
+         addOperationShapeCount: Int = 0,
+         canAddOperationFromEdges: Bool = false,
          fitRequest: Int = 0,
          fitInsets: CanvasFitInsets = CanvasFitInsets(),
          skipsFlip: @escaping () -> Bool = { false },
@@ -71,8 +71,8 @@ struct CAM_Metal_View: View {
          onMoveStepModel: @escaping (UUID, CGFloat, CGFloat) -> Void = { _, _, _ in },
          onDeselectStepModel: @escaping () -> Void = {},
          onEmptyDoubleClick: @escaping () -> Void = {},
-         onAddToolpath: @escaping () -> Void = {},
-         onAddStepToolpath: @escaping (SC.MachiningOperation.Kind) -> Void = { _ in }) {
+         onAddOperation: @escaping () -> Void = {},
+         onAddStepOperation: @escaping (SC.MachiningOperation.Kind) -> Void = { _ in }) {
 
         _scene = StateObject(wrappedValue: CAMSceneModel(canvasState: canvasState))
         _flip = StateObject(wrappedValue: SetupFlipAnimator(initial: partFrame))
@@ -81,8 +81,8 @@ struct CAM_Metal_View: View {
         _stepWorkspace = ObservedObject(wrappedValue: stepWorkspace)
         self.startsTopDown = startsTopDown
         self.partFrame = partFrame
-        self.addToolpathShapeCount = addToolpathShapeCount
-        self.canAddToolpathFromEdges = canAddToolpathFromEdges
+        self.addOperationShapeCount = addOperationShapeCount
+        self.canAddOperationFromEdges = canAddOperationFromEdges
         self.fitRequest = fitRequest
         self.fitInsets = fitInsets
         self.selectedStepModelID = selectedStepModelID
@@ -91,8 +91,8 @@ struct CAM_Metal_View: View {
         self.onDeselectStepModel = onDeselectStepModel
         self.onEmptyDoubleClick = onEmptyDoubleClick
         self.skipsFlip = skipsFlip
-        self.onAddToolpath = onAddToolpath
-        self.onAddStepToolpath = onAddStepToolpath
+        self.onAddOperation = onAddOperation
+        self.onAddStepOperation = onAddStepOperation
     }
 
     var body: some View {
@@ -191,12 +191,12 @@ struct CAM_Metal_View: View {
                          projectionFrame: partFrame,
                          clearColor: scene.backgroundColor, isDark: colorScheme == .dark,
                          zoomModel: zoomModel,
-                         addToolpathShapeCount: addToolpathShapeCount,
-                         canAddToolpath: canAddToolpathFromEdges,
+                         addOperationShapeCount: addOperationShapeCount,
+                         canAddOperation: canAddOperationFromEdges,
                          fitRequest: fitRequest,
                          fitInsets: fitInsets,
-                         onAddToolpath: onAddToolpath,
-                         onAddStepToolpath: onAddStepToolpath,
+                         onAddOperation: onAddOperation,
+                         onAddStepOperation: onAddStepOperation,
                          onEmptyClick: onDeselectStepModel,
                          onEmptyDoubleClick: onEmptyDoubleClick)
         } else {
@@ -216,10 +216,10 @@ struct CAM_Metal_View: View {
                             fitRequest: fitRequest,
                             fitInsets: fitInsets)
                 .overlay {
-                    AddToolpathTooltipLayer(scene: scene,
+                    AddOperationTooltipLayer(scene: scene,
                                             zoomModel: zoomModel,
-                                            shapeCount: addToolpathShapeCount,
-                                            onAdd: onAddToolpath)
+                                            shapeCount: addOperationShapeCount,
+                                            onAdd: onAddOperation)
                 }
         }
     }
@@ -227,10 +227,10 @@ struct CAM_Metal_View: View {
     /// Resolves a click on the canvas: a flat shape wins (it lies on the stock's top face, in
     /// front of the model's edges), then a STEP edge, then a flat face of the shaded model (its
     /// edges), then empty space. Shapes and edges are never
-    /// selected together, except as the picks of an open toolpath.
+    /// selected together, except as the picks of an open operation.
     /// With several files on the canvas (`steps`), the nearest chamfer or face wins across all of
     /// them, and a pick selects in the file it landed on and clears the selection in the others
-    /// (an open toolpath keeps collecting picks from every file).
+    /// (an open operation keeps collecting picks from every file).
     /// A double click on a STEP edge also expands the selection (see `expandSelection(from:)`).
     static func route(_ click: CanvasClick,
                       shapes: CAMCanvasInteraction,
@@ -305,7 +305,7 @@ struct CAM_Metal_View: View {
             return
         }
         // A double click on empty space leaves whatever is open: the selected object, and the
-        // toolpath's details (which a single click keeps, since its picks are worth keeping)
+        // operation's details (which a single click keeps, since its picks are worth keeping)
         if click.isDoubleClick, !extend {
             if !picking {
                 shapes.select(nil, extend: false)
@@ -315,7 +315,7 @@ struct CAM_Metal_View: View {
             onEmptyDoubleClick()
             return
         }
-        // Empty space: keeps a toolpath's picks, and a multi-select's selection
+        // Empty space: keeps an operation's picks, and a multi-select's selection
         guard !picking, !extend else {
             return
         }

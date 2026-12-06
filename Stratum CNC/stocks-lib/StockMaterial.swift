@@ -93,7 +93,7 @@ extension StockMaterial {
     }
 
     /// A closed rectangle around the stock's footprint, from the origin (0, 0) -- the bottom-left
-    /// corner of the stock in machine coordinates -- to (width, height). What a facing toolpath
+    /// corner of the stock in machine coordinates -- to (width, height). What a facing operation
     /// set to "Whole stock" cuts instead of the selected shapes.
     var footprintContour: SC.Contour {
         let size = footprintSize

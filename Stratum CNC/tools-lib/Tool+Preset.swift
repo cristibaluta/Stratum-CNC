@@ -7,9 +7,9 @@
 
 import Foundation
 
-extension ToolpathData {
+extension OperationData {
 
-    /// Copies the preset's cutting values into the toolpath. Values the preset doesn't
+    /// Copies the preset's cutting values into the operation. Values the preset doesn't
     /// have are left as they are.
     mutating func apply(_ preset: ToolPreset) {
         if let rpm = preset.spindleRPM {
@@ -30,8 +30,8 @@ extension ToolpathData {
     }
 }
 
-/// Where a toolpath's cutting values are not the ones of its tool's preset.
-struct ToolpathPresetMismatch {
+/// Where an operation's cutting values are not the ones of its tool's preset.
+struct OperationPresetMismatch {
     let presetName: String
     /// The values that differ, named for the user: "feed rate", "stepdown"…
     let fields: [String]
@@ -41,12 +41,12 @@ struct ToolpathPresetMismatch {
     }
 }
 
-extension ToolpathData {
+extension OperationData {
 
     /// Compares the values `apply(_:)` copies with the tool's preset for `stock`. `nil` when the
-    /// tool has no preset for it or every value the preset has is the toolpath's. Nothing is
+    /// tool has no preset for it or every value the preset has is the operation's. Nothing is
     /// stored for this, so editing a value back to the preset's makes the difference go away.
-    func presetMismatch(for stock: StockMaterialType) -> ToolpathPresetMismatch? {
+    func presetMismatch(for stock: StockMaterialType) -> OperationPresetMismatch? {
         guard let preset = tool.preset(for: stock) else {
             return nil
         }
@@ -70,6 +70,6 @@ extension ToolpathData {
         if ramping.enabled, ramping.type != .none, differs(ramping.angle, preset.rampAngle) {
             fields.append("entry angle")
         }
-        return fields.isEmpty ? nil : ToolpathPresetMismatch(presetName: preset.name, fields: fields)
+        return fields.isEmpty ? nil : OperationPresetMismatch(presetName: preset.name, fields: fields)
     }
 }

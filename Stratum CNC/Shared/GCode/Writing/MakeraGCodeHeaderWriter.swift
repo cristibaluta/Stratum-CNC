@@ -33,7 +33,7 @@ enum MakeraGCodeHeaderWriter {
         static let z1 = Machine(id: "Z1", name: "Makera Z1")
     }
 
-    /// What the header says about the job besides the toolpaths themselves.
+    /// What the header says about the job besides the operations themselves.
     struct JobInfo: Sendable {
         var machine: Machine = .z1
         /// `nil` → no MATERIAL / STOCK lines.
@@ -44,10 +44,10 @@ enum MakeraGCodeHeaderWriter {
 
     /// `;@MKR|BEGIN` … `;@MKR|END`, one line each.
     /// - Parameter tools: the tools used, in order of first use, with their `T<n>`.
-    /// - Parameter toolpaths: every toolpath in program order, with the `T<n>` it cuts with.
+    /// - Parameter operations: every operation in program order, with the `T<n>` it cuts with.
     static func header(job: JobInfo,
                        tools: [(tool: Tool, number: Int)],
-                       toolpaths: [(name: String, toolNumber: Int)],
+                       operations: [(name: String, toolNumber: Int)],
                        estimatedSeconds: Double) -> [String] {
 
         var lines: [String] = []
@@ -70,10 +70,10 @@ enum MakeraGCodeHeaderWriter {
 
         lines.append(record("TIME", [("seconds", String(estimatedSeconds.roundedInt))]))
 
-        for (index, toolpath) in toolpaths.enumerated() {
+        for (index, operation) in operations.enumerated() {
             lines.append(record("TOOLPATH", [("number", String(index + 1)),
-                                             ("tool_number", String(toolpath.toolNumber)),
-                                             ("name", toolpath.name)]))
+                                             ("tool_number", String(operation.toolNumber)),
+                                             ("name", operation.name)]))
         }
         lines.append(";@MKR|END")
         return lines

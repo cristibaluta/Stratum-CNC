@@ -10,8 +10,8 @@ import simd
 import StratumCAM
 import SwiftSTEP
 
-/// A STEP edge a toolpath cuts. Same identity as the viewer's `STEP.EdgeID`, in a form
-/// that is saved with the toolpath. Stable as long as the source file is unchanged.
+/// A STEP edge an operation cuts. Same identity as the viewer's `STEP.EdgeID`, in a form
+/// that is saved with the operation. Stable as long as the source file is unchanged.
 struct STEPEdgeTarget: Codable, Hashable, Sendable {
     let importID: UUID
     let representationID: Int
@@ -114,12 +114,12 @@ extension STEPWorkspace {
         return targets.map(\.importID).uniqued()
     }
 
-    /// The contours of the edges, for the toolpath engine. Throws when a model or an edge
+    /// The contours of the edges, for the operation engine. Throws when a model or an edge
     /// is gone (the source was removed, or replaced by a different file).
-    /// - Parameter frame: the setup the toolpath is cut in. The edges are mapped into it first,
+    /// - Parameter frame: the setup the operation is cut in. The edges are mapped into it first,
     ///   so the contours are what the machine sees when the stock is turned that way.
     /// - Parameter chamferEdge: set for a chamfer. When the edges are a chamfer's two rails (at two
-    ///   heights) the one the toolpath follows is the rail that is the bevel's `.bottom` edge (where
+    ///   heights) the one the operation follows is the rail that is the bevel's `.bottom` edge (where
     ///   the chamfer meets its wall, the lower rail) or its `.top` edge (the upper rail). With edges
     ///   at one height (a single edge picked as it is) nothing changes.
     func contours(for targets: [STEPEdgeTarget],
@@ -133,18 +133,18 @@ extension STEPWorkspace {
         return STEPContourBuilder.contours(from: edges)
     }
 
-    /// The sampled edges as polylines in the toolpath's frame.
+    /// The sampled edges as polylines in the operation's frame.
     private func polylines(for targets: [STEPEdgeTarget], frame: SetupFrame) throws -> [[SIMD3<Double>]] {
         try sampledEdges(for: targets, frame: frame).map(\.points)
     }
 
-    /// The sampled edges in the toolpath's frame, each marked when it is a circle or an arc.
+    /// The sampled edges in the operation's frame, each marked when it is a circle or an arc.
     private func sampledEdges(for targets: [STEPEdgeTarget], frame: SetupFrame) throws -> [STEPContourBuilder.Edge] {
 
         var edges: [STEPContourBuilder.Edge] = []
         for importID in importIDs(in: targets) {
             guard let scene = documents[importID] else {
-                throw ToolpathGenerator.GenerationError.objectNotFound
+                throw OperationGenerator.GenerationError.objectNotFound
             }
             let group = targets.filter { $0.importID == importID }
             let ids = Set(group.map(\.edgeID))
@@ -152,7 +152,7 @@ extension STEPWorkspace {
             let circular = scene.circularEdges(among: ids)
             for target in group {
                 guard let edge = points[target.edgeID] else {
-                    throw ToolpathGenerator.GenerationError.shapeNotFound
+                    throw OperationGenerator.GenerationError.shapeNotFound
                 }
                 edges.append(STEPContourBuilder.Edge(
                     points: edge.map { frame.map(SIMD3<Double>(Double($0.x), Double($0.y), Double($0.z))) },
@@ -162,8 +162,8 @@ extension STEPWorkspace {
         return edges
     }
 
-    /// One entry per picked edge for the toolpath panel's "Selected" list: its size and its
-    /// height from Z0, read from the geometry in the toolpath's frame.
+    /// One entry per picked edge for the operation panel's "Selected" list: its size and its
+    /// height from Z0, read from the geometry in the operation's frame.
     func shapeDetails(for targets: [STEPEdgeTarget], frame: SetupFrame = .identity) -> [ShapeDetail] {
         guard !targets.isEmpty, let all = try? polylines(for: targets, frame: frame) else {
             return []
@@ -197,7 +197,7 @@ extension STEPWorkspace {
         return (upper, lower)
     }
 
-    /// The Z of the picked edges, read from the geometry in the toolpath's frame (0 = the top of
+    /// The Z of the picked edges, read from the geometry in the operation's frame (0 = the top of
     /// the stock): a chamfer's selected edge sits at this height, wherever it is on the part.
     /// For a chamfer's two rails `upper` and `lower` are the heights of the two rails, so the
     /// bevel can be cut from either; for edges at one height (a single edge) they are the same.
@@ -218,7 +218,7 @@ extension STEPWorkspace {
         return (z, z)
     }
 
-    /// What picking a chamfer through its rails says about the chamfer, to start the toolpath's
+    /// What picking a chamfer through its rails says about the chamfer, to start the operation's
     /// settings from: the width (how far the face runs sideways), the depth (how far it drops),
     /// and, when the sharp edge is a closed outline, which side of it the chamfer is on:
     /// `.inside` when the upper rail is inside the lower one (the edge of a part or a boss),
@@ -295,7 +295,7 @@ extension STEPWorkspace {
     /// of its points; edges at or above z0 have no depth to cut and are ignored. The circle
     /// at the top of a hole counts as the circle at its bottom, so a hole is cut to its depth.
     /// `nil` when none of them is below z0.
-    /// - Parameter frame: the setup the toolpath is cut in: depth is measured from that setup's z0.
+    /// - Parameter frame: the setup the operation is cut in: depth is measured from that setup's z0.
     func suggestedEndZ(for targets: [STEPEdgeTarget], frame: SetupFrame = .identity) -> Double? {
         var depths: [Double] = []
         for importID in importIDs(in: targets) {

@@ -2,7 +2,7 @@
 //  InspectorStyle.swift
 //  Stratum CNC
 //
-//  The building blocks of the toolpath inspector, modelled on Xcode's right sidebar:
+//  The building blocks of the operation inspector, modelled on Xcode's right sidebar:
 //  a section is a muted bold header with a hairline above it, and every setting is a row
 //  with a right-aligned label on the left and its control on the right, all controls
 //  starting on the same vertical edge.
@@ -81,7 +81,7 @@ struct InspectorWarningButton: View {
 ///
 /// With `collapsible` the header is a button with a chevron at its top right that hides
 /// the rows. The state is remembered per title, so the sections stay as the user left
-/// them when another toolpath is opened. A section without a title has no header to
+/// them when another operation is opened. A section without a title has no header to
 /// click and is always open.
 ///
 /// While collapsed the section shows its `compact` layout, if it has one: the same
@@ -171,7 +171,7 @@ struct InspectorSection<Content: View, Compact: View>: View {
 // MARK: - Disclosure chevron
 
 /// The chevron that shows whether something is open: pointing down while it is collapsed,
-/// up while it is open. Every expandable panel (the stock, each toolpath section) uses this
+/// up while it is open. Every expandable panel (the stock, each operation section) uses this
 /// one glyph so they all turn the same way.
 struct InspectorChevron: View {
     let isExpanded: Bool
@@ -231,7 +231,7 @@ extension InspectorSection where Compact == EmptyView {
 /// A label on the left, the control on the right.
 struct InspectorRow<Content: View>: View {
     let label: String
-    /// Width and alignment of the label column. The defaults suit the toolpath inspector;
+    /// Width and alignment of the label column. The defaults suit the operation inspector;
     /// the objects panel uses a narrow, left-aligned column to give the fields more room.
     var labelWidth: CGFloat = Inspector.labelWidth
     var labelAlignment: Alignment = .trailing

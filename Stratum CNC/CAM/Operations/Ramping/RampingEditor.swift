@@ -12,7 +12,7 @@ import SwiftUI
 struct RampingEditor: View {
 
     @Binding var ramping: RampingSettings
-    /// The feed rate of the entry move (the toolpath's plunge rate).
+    /// The feed rate of the entry move (the operation's plunge rate).
     @Binding var feedRate: Double
     let stepdown: Double
     let toolDiameter: Double

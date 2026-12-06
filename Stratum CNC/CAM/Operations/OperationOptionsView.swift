@@ -13,9 +13,9 @@ import StratumCAM
 
 struct OperationOptionsView: View {
 
-    @Binding var toolpath: ToolpathData
+    @Binding var operation: OperationData
 
-    /// The selected shapes' outlines (see `PanelToolpathDetails.targetShapes`), for the holding
+    /// The selected shapes' outlines (see `PanelOperationDetails.targetShapes`), for the holding
     /// tabs drawing and the facing's sides drawing.
     var targetShapes: () -> [CGPath] = { [] }
 
@@ -28,17 +28,17 @@ struct OperationOptionsView: View {
     @State private var showLeadOutEditor = false
 
     private var kind: SC.MachiningOperation.Kind {
-        toolpath.operation.kind
+        operation.options.kind
     }
 
     private var isRest: Bool {
-        toolpath.operation.isRest
+        operation.options.isRest
     }
 
     /// What the library says the operation takes and accepts; every optional row below is
     /// shown because of it, not because of the operation's kind.
     private var requirements: SC.OperationRequirements {
-        toolpath.machiningOperation.requirements
+        operation.machiningOperation.requirements
     }
 
     /// The patterns to offer in the pattern row: the pocket's. A slot has patterns of its own
@@ -103,32 +103,32 @@ struct OperationOptionsView: View {
     ]
 
     /// Whether the "Z axis" section has fields of the operation's own (see `zFieldIDs`).
-    static func hasDepthFields(for toolpath: ToolpathData) -> Bool {
-        toolpath.operation.kind == .boring
+    static func hasDepthFields(for operation: OperationData) -> Bool {
+        operation.options.kind == .boring
     }
 
-    /// Whether the "Z axis" section has a holding tabs row for this toolpath.
-    static func hasTabs(for toolpath: ToolpathData) -> Bool {
-        toolpath.operation.kind == .contour
+    /// Whether the "Z axis" section has a holding tabs row for this operation.
+    static func hasTabs(for operation: OperationData) -> Bool {
+        operation.options.kind == .contour
     }
 
-    /// Whether the "Entry" section has a lead-in and lead-out for this toolpath.
-    static func hasLeadInOut(for toolpath: ToolpathData) -> Bool {
-        toolpath.operation.kind == .contour
+    /// Whether the "Entry" section has a lead-in and lead-out for this operation.
+    static func hasLeadInOut(for operation: OperationData) -> Bool {
+        operation.options.kind == .contour
     }
 
-    /// Whether the "Entry" section has an entry row for this toolpath.
-    static func hasEntry(for toolpath: ToolpathData) -> Bool {
+    /// Whether the "Entry" section has an entry row for this operation.
+    static func hasEntry(for operation: OperationData) -> Bool {
         // A rest pass always plunges in the middle of a corner's two wall ends.
-        !toolpath.operation.isRest && toolpath.machiningOperation.requirements.usesEntry
+        !operation.options.isRest && operation.machiningOperation.requirements.usesEntry
     }
 
     /// The library's own fields of the operation, as the "operation" section shows them: not
     /// a direction or a depth (those sit in the XY plane and Z axis sections) and not something
     /// the app draws with a control of its own.
-    private static func operationFields(of toolpath: ToolpathData) -> [SC.ParameterField] {
-        let kind = toolpath.operation.kind
-        let fields = displayedFields(of: toolpath.machiningOperation.formFields(onChange: { _ in }), kind: kind)
+    private static func operationFields(of operation: OperationData) -> [SC.ParameterField] {
+        let kind = operation.options.kind
+        let fields = displayedFields(of: operation.machiningOperation.formFields(onChange: { _ in }), kind: kind)
         let hiddenIDs = hiddenOperationFieldIDs(for: kind)
         return fields.filter { !hiddenIDs.contains($0.id) }
     }
@@ -139,15 +139,15 @@ struct OperationOptionsView: View {
     }
 
     /// Whether the operation has settings of its own to show under its type.
-    static func hasOperationFields(for toolpath: ToolpathData) -> Bool {
-        switch toolpath.operation.kind {
+    static func hasOperationFields(for operation: OperationData) -> Bool {
+        switch operation.options.kind {
             case .contour, .chamfer:
                 return true   // the side
             default:
                 break
         }
-        return !toolpath.machiningOperation.requirements.pocketPatterns.isEmpty
-            || !operationFields(of: toolpath).isEmpty
+        return !operation.machiningOperation.requirements.pocketPatterns.isEmpty
+            || !operationFields(of: operation).isEmpty
     }
 
     var body: some View {
@@ -168,10 +168,10 @@ struct OperationOptionsView: View {
     // MARK: Form
 
     private var formFields: [SC.ParameterField] {
-        toolpath.machiningOperation.formFields(
-            threadIsCustom: toolpath.operation.threadIsCustom,
-            onThreadCustomChange: { toolpath.operation.threadIsCustom = $0 },
-            onChange: { toolpath.machiningOperation = $0 }
+        operation.machiningOperation.formFields(
+            threadIsCustom: operation.options.threadIsCustom,
+            onThreadCustomChange: { operation.options.threadIsCustom = $0 },
+            onChange: { operation.machiningOperation = $0 }
         )
     }
 
@@ -181,10 +181,10 @@ struct OperationOptionsView: View {
     private var shapesPart: some View {
         VStack(alignment: .leading, spacing: Inspector.rowSpacing) {
             if kind == .slotting {
-                EnumMenuPicker(title: "Selection is", selection: $toolpath.operation.slotSource)
+                EnumMenuPicker(title: "Selection is", selection: $operation.options.slotSource)
                 // The engine only accepts an outline exactly as wide as the tool; say so here
-                // instead of at Preview (see `ToolpathGenerator.run`).
-                if toolpath.operation.slotSource == .outline {
+                // instead of at Preview (see `OperationGenerator.run`).
+                if operation.options.slotSource == .outline {
                     InspectorNote(text: slotOutlineNote)
                 }
             }
@@ -203,9 +203,9 @@ struct OperationOptionsView: View {
             // Which side of the boundary the tool follows -- same glyph-based picker
             // for both, since `ContourPicker` is generic over `CutSideOption`.
             if kind == .contour {
-                ContourPicker(selection: $toolpath.contour, title: "Side")
+                ContourPicker(selection: $operation.contour, title: "Side")
             } else if kind == .chamfer {
-                ContourPicker(selection: $toolpath.operation.chamferSide)
+                ContourPicker(selection: $operation.options.chamferSide)
             }
 
             if !fields.isEmpty {
@@ -220,7 +220,7 @@ struct OperationOptionsView: View {
             // The clearing pattern keeps its own dedicated picker (icon glyphs, same as
             // `ContourTypeGlyph`), followed by its one extra control: it shapes how the area is cleared.
             if !offeredPatterns.isEmpty {
-                PatternPicker(pattern: $toolpath.operation.pocketPattern, available: offeredPatterns)
+                PatternPicker(pattern: $operation.options.pocketPattern, available: offeredPatterns)
                 patternDetail
             }
         }
@@ -239,16 +239,16 @@ struct OperationOptionsView: View {
             }
         } else {
             if kind == .contour {
-                ContourPicker(selection: $toolpath.contour, title: "Side", isCompact: true)
+                ContourPicker(selection: $operation.contour, title: "Side", isCompact: true)
             } else if kind == .chamfer {
-                ContourPicker(selection: $toolpath.operation.chamferSide, isCompact: true)
+                ContourPicker(selection: $operation.options.chamferSide, isCompact: true)
             }
             let hiddenIDs = Self.hiddenOperationFieldIDs(for: kind)
             ForEach(Self.leafFields(in: displayedFields(of: formFields)).filter { !hiddenIDs.contains($0.id) }) { field in
                 compactField(field)
             }
             if !offeredPatterns.isEmpty {
-                PatternPicker(pattern: $toolpath.operation.pocketPattern, available: offeredPatterns, isCompact: true)
+                PatternPicker(pattern: $operation.options.pocketPattern, available: offeredPatterns, isCompact: true)
             }
         }
     }
@@ -365,8 +365,8 @@ struct OperationOptionsView: View {
             }
 
             // Feed rate of the cutting moves in the plane (the entry's own feed is in the Entry section)
-            InspectorNumberField(title: "Feed rate", value: $toolpath.feedRate, suffix: "mm/min") {
-                FeedCalculatorButton(toolpath: $toolpath,
+            InspectorNumberField(title: "Feed rate", value: $operation.feedRate, suffix: "mm/min") {
+                FeedCalculatorButton(operation: $operation,
                                      direction: cutDirectionBinding?.wrappedValue ?? .climb,
                                      usesStepover: usesStepover,
                                      stockMaterial: stockMaterial)
@@ -404,9 +404,9 @@ struct OperationOptionsView: View {
                 DirectionPicker(direction: direction, isCompact: true)
             }
             InspectorCompactNumberField(tag: "Feed",
-                                        value: $toolpath.feedRate,
+                                        value: $operation.feedRate,
                                         help: "Feed rate: how fast the tool moves while cutting in the XY plane (mm/min).")
-            FeedCalculatorButton(toolpath: $toolpath,
+            FeedCalculatorButton(operation: $operation,
                                  direction: cutDirectionBinding?.wrappedValue ?? .climb,
                                  usesStepover: usesStepover,
                                  stockMaterial: stockMaterial)
@@ -419,9 +419,9 @@ struct OperationOptionsView: View {
                                             help: "Stepover: distance between neighbouring passes, as a percentage of the tool diameter and in mm. Changing one updates the other. \(stepOverNote)")
             }
             if kind == .facing {
-                if !toolpath.operation.facingWholeStock {
+                if !operation.options.facingWholeStock {
                     facingSidesButton
-                        .help("Extension: how far the passes run past each side of the selection (\(toolpath.operation.facingSides.summary)). Click to set each side.")
+                        .help("Extension: how far the passes run past each side of the selection (\(operation.options.facingSides.summary)). Click to set each side.")
                 }
                 InspectorCompactNumberField(tag: "Angle",
                                             value: facingAngle,
@@ -435,11 +435,11 @@ struct OperationOptionsView: View {
             if requirements.usesAllowance, !isRest {
                 InspectorCompactNumberField(tag: "Leave",
                                             value: stockToLeave,
-                                            help: toolpath.operation.stockToLeave > 0
+                                            help: operation.options.stockToLeave > 0
                                                 ? "Stock to leave (mm). \(stockToLeaveNote)"
                                                 : "Stock to leave (mm): material left standing by the roughing. 0 cuts straight to size.")
             }
-            if toolpath.stockToLeaveExceedsDepth {
+            if operation.stockToLeaveExceedsDepth {
                 InspectorWarningButton(message: stockToLeaveNote)
             }
         }
@@ -459,14 +459,14 @@ struct OperationOptionsView: View {
     private var entryCompactPart: some View {
         HStack(spacing: 6) {
             if requirements.usesEntry {
-                RampingButton(ramping: $toolpath.ramping, available: availableRampTypes, isCompact: true) {
+                RampingButton(ramping: $operation.ramping, available: availableRampTypes, isCompact: true) {
                     showRampEditor = true
                 }
                 .popover(isPresented: $showRampEditor, attachmentAnchor: .rect(.bounds), arrowEdge: .leading) {
                     rampingEditor
                 }
-                if toolpath.ramping.type != .none {
-                    InspectorCompactNumberField(tag: "Angle", value: $toolpath.ramping.angle, suffix: "°",
+                if operation.ramping.type != .none {
+                    InspectorCompactNumberField(tag: "Angle", value: $operation.ramping.angle, suffix: "°",
                                                 help: "Entry angle (degrees).")
                 }
             }
@@ -484,11 +484,11 @@ struct OperationOptionsView: View {
             if kind == .contour {
                 leadInOutRow(title: "Lead-In",
                              role: .leadIn,
-                             binding: $toolpath.operation.contourLeadIn,
+                             binding: $operation.options.contourLeadIn,
                              isPresented: $showLeadInEditor)
                 leadInOutRow(title: "Lead-Out",
                              role: .leadOut,
-                             binding: $toolpath.operation.contourLeadOut,
+                             binding: $operation.options.contourLeadOut,
                              isPresented: $showLeadOutEditor)
             }
         }
@@ -511,12 +511,12 @@ struct OperationOptionsView: View {
     /// A summary row that opens the editor in a popover.
     @ViewBuilder
     private var tabsPart: some View {
-        if Self.hasTabs(for: toolpath) {
-            HoldingTabsButton(tabs: toolpath.operation.contourTabs) {
+        if Self.hasTabs(for: operation) {
+            HoldingTabsButton(tabs: operation.options.contourTabs) {
                 showTabsEditor = true
             }
             .popover(isPresented: $showTabsEditor, attachmentAnchor: .rect(.bounds), arrowEdge: .leading) {
-                HoldingTabsEditor(tabs: $toolpath.operation.contourTabs, shapes: targetShapes)
+                HoldingTabsEditor(tabs: $operation.options.contourTabs, shapes: targetShapes)
                     .frame(width: 400)
             }
         }
@@ -562,13 +562,13 @@ struct OperationOptionsView: View {
     /// A tool without a tip angle is flagged under the tool instead (`toolCompatibilityWarning`).
     @ViewBuilder
     private var chamferDepthNote: some View {
-        if let depth = toolpath.chamferResolvedDepth, let angle = toolpath.toolTipAngle {
+        if let depth = operation.chamferResolvedDepth, let angle = operation.toolTipAngle {
             InspectorNote(text: String(format: "Depth = %.2f mm for a %.0f° bit.", depth, angle))
         }
     }
 
     private var slotOutlineNote: String {
-        let diameter = Double(toolpath.tool.toolDiameter)
+        let diameter = Double(operation.tool.toolDiameter)
         guard diameter > 0 else {
             return "The outline must be a straight-sided rectangle as wide as the tool. Pick a tool to see the width."
         }
@@ -586,8 +586,8 @@ struct OperationOptionsView: View {
         .popover(isPresented: isPresented, attachmentAnchor: .rect(.bounds), arrowEdge: .leading) {
             LeadInOutEditor(role: role,
                             leadInOut: binding,
-                            side: toolpath.contour,
-                            toolDiameter: Double(toolpath.tool.toolDiameter))
+                            side: operation.contour,
+                            toolDiameter: Double(operation.tool.toolDiameter))
                 .frame(width: 400)
         }
     }
@@ -595,7 +595,7 @@ struct OperationOptionsView: View {
     /// Stepover, typed as a percentage of the tool diameter; what that comes to in mm is in
     /// the same field, since that's what the machine actually steps. Editing either value
     /// updates the other. What it comes to for the picked tool is in the help.
-    /// The only clamp is `ToolpathData.stepOverRange`.
+    /// The only clamp is `OperationData.stepOverRange`.
     private var stepOverRow: some View {
         InspectorNumberField(title: "Stepover", value: stepOverPercent, suffix: "% of tool Ø",
                              secondary: stepOverMMBinding, secondarySuffix: "mm")
@@ -605,12 +605,12 @@ struct OperationOptionsView: View {
     /// The stepover in mm. It is the same value as the percentage (`stepOverPercent` is what
     /// is stored), so a mm typed here becomes a percentage of the tool diameter, clamped like it.
     private var stepOverMMBinding: Binding<Double>? {
-        let diameter = Double(toolpath.tool.toolDiameter)
+        let diameter = Double(operation.tool.toolDiameter)
         guard diameter > 0 else {
             return nil
         }
         return Binding(
-            get: { toolpath.stepOverMM },
+            get: { operation.stepOverMM },
             set: { mm in
                 stepOverPercent.wrappedValue = mm / diameter * 100
             }
@@ -624,23 +624,23 @@ struct OperationOptionsView: View {
 
     private var stepOverPercent: Binding<Double> {
         Binding(
-            get: { toolpath.stepOverPercent },
+            get: { operation.stepOverPercent },
             set: { newValue in
-                let clamped = ToolpathData.clampedStepOver(newValue)
-                guard clamped != toolpath.stepOverPercent else {
+                let clamped = OperationData.clampedStepOver(newValue)
+                guard clamped != operation.stepOverPercent else {
                     return
                 }
-                toolpath.stepOverPercent = clamped
+                operation.stepOverPercent = clamped
             }
         )
     }
 
     private var stepOverNote: String {
-        let diameter = Double(toolpath.tool.toolDiameter)
+        let diameter = Double(operation.tool.toolDiameter)
         guard diameter > 0 else {
             return "Pick a tool to see the stepover in mm."
         }
-        return String(format: "= %.2f mm for a Ø%.2f mm tool", toolpath.stepOverMM, diameter)
+        return String(format: "= %.2f mm for a Ø%.2f mm tool", operation.stepOverMM, diameter)
     }
 
     // MARK: Facing extension
@@ -652,8 +652,8 @@ struct OperationOptionsView: View {
 
     private var facingAngle: Binding<Double> {
         Binding(
-            get: { toolpath.operation.facingAngle },
-            set: { toolpath.operation.facingAngle = min(max($0, Self.facingAngleRange.lowerBound),
+            get: { operation.options.facingAngle },
+            set: { operation.options.facingAngle = min(max($0, Self.facingAngleRange.lowerBound),
                                                          Self.facingAngleRange.upperBound) }
         )
     }
@@ -671,25 +671,25 @@ struct OperationOptionsView: View {
     /// The icon that opens the popover where the extension of each side is set. A facing of the
     /// whole stock has no selection to extend past, so it has no sides.
     private var facingSidesButton: some View {
-        FacingSidesButton(sides: $toolpath.operation.facingSides,
+        FacingSidesButton(sides: $operation.options.facingSides,
                           shapes: targetShapes)
     }
 
     /// The icon that opens the popover where a pocket's extension of each side is set.
     private var pocketSidesButton: some View {
-        FacingSidesButton(sides: $toolpath.operation.pocketExtension,
+        FacingSidesButton(sides: $operation.options.pocketExtension,
                           shapes: targetShapes,
                           purpose: .pocket)
-            .help("Extension: how far the pocket runs out past each side of its box (\(toolpath.operation.pocketExtension.summary)). Click to set each side.")
+            .help("Extension: how far the pocket runs out past each side of its box (\(operation.options.pocketExtension.summary)). Click to set each side.")
     }
 
     /// The pocket's extension row: what each side is set to, and the button that opens the editor.
     private var pocketExtensionRow: some View {
         InspectorRow(label: "Extension") {
             HStack(spacing: 6) {
-                Text(toolpath.operation.pocketExtension.summary)
+                Text(operation.options.pocketExtension.summary)
                     .font(.system(size: 12))
-                    .foregroundStyle(toolpath.operation.pocketExtension.isNone ? .secondary : .primary)
+                    .foregroundStyle(operation.options.pocketExtension.isNone ? .secondary : .primary)
                     .lineLimit(1)
                     .truncationMode(.tail)
                 Spacer(minLength: 0)
@@ -703,12 +703,12 @@ struct OperationOptionsView: View {
     /// The extension row: what each side is set to, and the button that opens the editor.
     @ViewBuilder
     private var facingExtensionRows: some View {
-        if !toolpath.operation.facingWholeStock {
+        if !operation.options.facingWholeStock {
             InspectorRow(label: "Extension") {
                 HStack(spacing: 6) {
-                    Text(toolpath.operation.facingSides.summary)
+                    Text(operation.options.facingSides.summary)
                         .font(.system(size: 12))
-                        .foregroundStyle(toolpath.operation.facingSides.isNone ? .secondary : .primary)
+                        .foregroundStyle(operation.options.facingSides.isNone ? .secondary : .primary)
                         .lineLimit(1)
                         .truncationMode(.tail)
                     Spacer(minLength: 0)
@@ -721,41 +721,41 @@ struct OperationOptionsView: View {
 
     /// Stock to leave and the finishing pass. The roughing stays `stockToLeave` away from the
     /// walls (and from a pocket's floor); the finishing pass, when on, cuts that stock away.
-    /// The only clamp is `ToolpathData.stockToLeaveRange`.
+    /// The only clamp is `OperationData.stockToLeaveRange`.
     @ViewBuilder
     private var stockToLeaveRows: some View {
         InspectorNumberField(title: "Stock to leave", value: stockToLeave, suffix: "mm")
             .help(kind == .pocket
                   ? "Material left standing on the walls and the floor by the roughing. 0 cuts straight to size."
                   : "Material left standing on the wall by the roughing. 0 cuts straight to size.")
-        if toolpath.operation.stockToLeave > 0 {
+        if operation.options.stockToLeave > 0 {
             ToggleField(title: "Finishing pass",
-                        isOn: $toolpath.operation.finishingPass,
+                        isOn: $operation.options.finishingPass,
                         help: kind == .pocket
                             ? "After the roughing, cuts the floor and then the walls to size. Uses the same stepdown."
                             : "After the roughing, cuts the contour again at its true size, with the same entry, lead-in/out and tabs. Uses the same stepdown.")
-            InspectorNote(text: stockToLeaveNote, isWarning: toolpath.stockToLeaveExceedsDepth)
+            InspectorNote(text: stockToLeaveNote, isWarning: operation.stockToLeaveExceedsDepth)
         }
     }
 
     private var stockToLeave: Binding<Double> {
         Binding(
-            get: { toolpath.operation.stockToLeave },
-            set: { toolpath.operation.stockToLeave = ToolpathData.clampedStockToLeave($0) }
+            get: { operation.options.stockToLeave },
+            set: { operation.options.stockToLeave = OperationData.clampedStockToLeave($0) }
         )
     }
 
     private var stockToLeaveNote: String {
-        let stock = toolpath.operation.stockToLeave
-        if toolpath.stockToLeaveExceedsDepth {
-            return String(format: "The stock to leave must be less than the depth (%.2f mm): the floor is left too.", abs(toolpath.endZ))
+        let stock = operation.options.stockToLeave
+        if operation.stockToLeaveExceedsDepth {
+            return String(format: "The stock to leave must be less than the depth (%.2f mm): the floor is left too.", abs(operation.endZ))
         }
         let amount = stock.fixed(2)
         let place = kind == .pocket ? "the walls and the floor" : "the wall"
-        if toolpath.operation.finishingPass {
+        if operation.options.finishingPass {
             return "Roughing leaves \(amount) mm on \(place); the finishing pass cuts it to size."
         }
-        return "Leaves \(amount) mm on \(place). Turn on Finishing pass to cut it, or finish it with another toolpath."
+        return "Leaves \(amount) mm on \(place). Turn on Finishing pass to cut it, or finish it with another operation."
     }
 
     /// The ramp types the operation accepts, taken from the entry strategies the library
@@ -779,26 +779,26 @@ struct OperationOptionsView: View {
         let available = availableRampTypes
         guard requirements.usesEntry,
               !available.isEmpty,
-              !available.contains(toolpath.ramping.type) else {
+              !available.contains(operation.ramping.type) else {
             return
         }
-        toolpath.ramping.type = available.contains(.linear) ? .linear : .none
+        operation.ramping.type = available.contains(.linear) ? .linear : .none
     }
 
     /// Ramping gets its own rows, since it applies across very different operations.
     /// Once a method (anything other than "None") is chosen, its angle sits right
-    /// below the button -- bound to the same `toolpath.ramping.angle` the popover
+    /// below the button -- bound to the same `operation.ramping.angle` the popover
     /// edits, so the two always agree.
     @ViewBuilder
     private var rampingRow: some View {
         rampingButton
-        if toolpath.ramping.type != .none {
-            InspectorNumberField(title: "Entry angle", value: $toolpath.ramping.angle, suffix: "°")
+        if operation.ramping.type != .none {
+            InspectorNumberField(title: "Entry angle", value: $operation.ramping.angle, suffix: "°")
         }
     }
 
     private var rampingButton: some View {
-        RampingButton(ramping: $toolpath.ramping, available: availableRampTypes) {
+        RampingButton(ramping: $operation.ramping, available: availableRampTypes) {
             showRampEditor = true
         }
         .popover(isPresented: $showRampEditor, attachmentAnchor: .rect(.bounds), arrowEdge: .leading) {
@@ -808,10 +808,10 @@ struct OperationOptionsView: View {
 
     private var rampingEditor: some View {
         // A slot steps down by its own depth-per-pass, not by the general stepdown.
-        RampingEditor(ramping: $toolpath.ramping,
-                      feedRate: $toolpath.plungeRate,
-                      stepdown: kind == .slotting ? toolpath.operation.slotDepthPerPass : toolpath.stepDown,
-                      toolDiameter: Double(toolpath.tool.toolDiameter),
+        RampingEditor(ramping: $operation.ramping,
+                      feedRate: $operation.plungeRate,
+                      stepdown: kind == .slotting ? operation.options.slotDepthPerPass : operation.stepDown,
+                      toolDiameter: Double(operation.tool.toolDiameter),
                       available: availableRampTypes)
             .frame(width: 400)
     }
@@ -819,24 +819,24 @@ struct OperationOptionsView: View {
     /// Clamped to what the library accepts, like the stepover, instead of failing at Preview.
     private var trochoidalPitch: Binding<Double> {
         Binding(
-            get: { toolpath.operation.pocketTrochoidalPitch },
-            set: { toolpath.operation.pocketTrochoidalPitch = ToolpathData.clampedTrochoidalPitch($0) }
+            get: { operation.options.pocketTrochoidalPitch },
+            set: { operation.options.pocketTrochoidalPitch = OperationData.clampedTrochoidalPitch($0) }
         )
     }
 
     private var adaptiveLoad: Binding<Double> {
         Binding(
-            get: { toolpath.operation.pocketAdaptiveLoadPercent },
-            set: { toolpath.operation.pocketAdaptiveLoadPercent = ToolpathData.clampedAdaptiveLoad($0) }
+            get: { operation.options.pocketAdaptiveLoadPercent },
+            set: { operation.options.pocketAdaptiveLoadPercent = OperationData.clampedAdaptiveLoad($0) }
         )
     }
 
     private var adaptiveLoadNote: String {
-        let diameter = Double(toolpath.tool.toolDiameter)
+        let diameter = Double(operation.tool.toolDiameter)
         guard diameter > 0 else {
             return "Pick a tool to see the load in mm."
         }
-        return String(format: "= %.2f mm radial engagement (tool Ø%.2f mm)", toolpath.adaptiveLoadMM, diameter)
+        return String(format: "= %.2f mm radial engagement (tool Ø%.2f mm)", operation.adaptiveLoadMM, diameter)
     }
 
     /// The one extra control a pattern needs, if any -- which way a spiral winds in,
@@ -845,9 +845,9 @@ struct OperationOptionsView: View {
     /// `OperationSettings`, not exposed by the generic form once `pattern` is hidden.
     @ViewBuilder
     private var patternDetail: some View {
-        switch toolpath.operation.pocketPattern {
+        switch operation.options.pocketPattern {
             case .spiral, .concentric:
-                EnumMenuPicker(title: "Spiral direction", selection: $toolpath.operation.pocketSpiral)
+                EnumMenuPicker(title: "Spiral direction", selection: $operation.options.pocketSpiral)
             case .trochoidal:
                 // TODO: check if cam is using diameter or radius
                 InspectorNumberField(title: "Loop pitch", value: trochoidalPitch, suffix: "% of tool Ø")
@@ -867,7 +867,7 @@ struct OperationOptionsView: View {
 private extension SC.MachiningOperation.Kind {
 
     /// `formFields` describes everything the engine can take. These parts have no home in
-    /// `ToolpathData` yet, or are covered by another control.
+    /// `OperationData` yet, or are covered by another control.
     var hiddenFieldIDs: Set<String> {
         switch self {
         case .contour:
@@ -890,7 +890,7 @@ private extension SC.MachiningOperation.Kind {
             // vertical / angled / horizontal presets (`facingAngleRow`).
             return ["facing.extensionLength", "facing.angle"]
         case .drilling:
-            // The peck depth is edited in the Z axis section (`PanelToolpathDetails.rowDepth`).
+            // The peck depth is edited in the Z axis section (`PanelOperationDetails.rowDepth`).
             return ["drilling.peckDepth"]
         case .counterbore:
             // The depth is edited in the Z axis section, as the End Z.

@@ -3,8 +3,8 @@
 //  Stratum CNC
 //
 //  A small calculator icon after the feed rate field. It opens a popover with the formula
-//  feed = chip load × flutes × RPM, filled in from the tool and the toolpath where they have
-//  the values. Every value can be edited there to see what feed it gives; the toolpath's feed
+//  feed = chip load × flutes × RPM, filled in from the tool and the operation where they have
+//  the values. Every value can be edited there to see what feed it gives; the operation's feed
 //  rate only changes when "Use value" is pressed.
 //
 //  The popover also draws the cut with the glyph of the direction picker, at the real chip
@@ -17,7 +17,7 @@ import StratumCAM
 
 struct FeedCalculatorButton: View {
 
-    @Binding var toolpath: ToolpathData
+    @Binding var operation: OperationData
     /// The cut direction the glyph shows. Operations that have no climb / conventional choice
     /// leave it at climb.
     var direction: SC.CutDirection = .climb
@@ -34,9 +34,9 @@ struct FeedCalculatorButton: View {
     /// chip load for wood.
     private var preset: ToolPreset? {
         guard let stockMaterial else {
-            return toolpath.tool.presets.first { ($0.feedPerTooth ?? 0) > 0 }
+            return operation.tool.presets.first { ($0.feedPerTooth ?? 0) > 0 }
         }
-        return toolpath.tool.preset(for: stockMaterial)
+        return operation.tool.preset(for: stockMaterial)
     }
 
     /// The preset's chip load (mm per tooth). A preset that only has a feed and a spindle speed
@@ -48,7 +48,7 @@ struct FeedCalculatorButton: View {
         if let chipLoad = preset.feedPerTooth, chipLoad > 0 {
             return chipLoad
         }
-        let flutes = Double(toolpath.tool.numberOfFlutes ?? 0)
+        let flutes = Double(operation.tool.numberOfFlutes ?? 0)
         if let feed = preset.feedRate, let rpm = preset.spindleRPM, feed > 0, rpm > 0, flutes > 0 {
             return (feed / (flutes * Double(rpm)) * 10_000).rounded() / 10_000
         }
@@ -76,19 +76,19 @@ struct FeedCalculatorButton: View {
         .popover(isPresented: $isPresented, arrowEdge: .leading) {
             FeedCalculatorView(
                 chipLoad: initialChipLoad,
-                flutes: toolpath.tool.numberOfFlutes ?? 0,
-                rpm: toolpath.spindleRPM,
-                stepOver: toolpath.stepOverPercent,
+                flutes: operation.tool.numberOfFlutes ?? 0,
+                rpm: operation.spindleRPM,
+                stepOver: operation.stepOverPercent,
                 usesStepover: usesStepover,
-                toolDiameter: Double(toolpath.tool.toolDiameter),
-                stepDown: toolpath.stepDown,
+                toolDiameter: Double(operation.tool.toolDiameter),
+                stepDown: operation.stepDown,
                 direction: direction,
                 recommendedChipLoad: presetChipLoad,
                 recommendedSurfaceSpeed: presetSurfaceSpeed,
-                currentFeed: toolpath.feedRate,
-                toolHasFlutes: (toolpath.tool.numberOfFlutes ?? 0) > 0
+                currentFeed: operation.feedRate,
+                toolHasFlutes: (operation.tool.numberOfFlutes ?? 0) > 0
             ) { feed in
-                toolpath.feedRate = feed
+                operation.feedRate = feed
                 isPresented = false
             }
         }
@@ -100,10 +100,10 @@ struct FeedCalculatorButton: View {
         if let presetChipLoad {
             return presetChipLoad
         }
-        let flutes = Double(toolpath.tool.numberOfFlutes ?? 0)
-        let rpm = Double(toolpath.spindleRPM)
-        if flutes > 0, rpm > 0, toolpath.feedRate > 0 {
-            return (toolpath.feedRate / (flutes * rpm) * 10_000).rounded() / 10_000
+        let flutes = Double(operation.tool.numberOfFlutes ?? 0)
+        let rpm = Double(operation.spindleRPM)
+        if flutes > 0, rpm > 0, operation.feedRate > 0 {
+            return (operation.feedRate / (flutes * rpm) * 10_000).rounded() / 10_000
         }
         return 0
     }

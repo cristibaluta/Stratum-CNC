@@ -17,8 +17,8 @@ final class CAMSceneModel: ObservableObject {
     @Published private(set) var renderObjects: [RenderObject] = []
 
     /// World-space bounding box of the shapes selected with the mouse (the plain
-    /// selection, not the shapes picked for a toolpath), or nil when none are.
-    /// What the "Add toolpath" tooltip points at.
+    /// selection, not the shapes picked for an operation), or nil when none are.
+    /// What the "Add operation" tooltip points at.
     @Published private(set) var selectionWorldBounds: CGRect?
 
     /// Window-background color (appearance-aware) for `MetalCanvasView.clearColor`.
@@ -249,7 +249,7 @@ final class CAMSceneModel: ObservableObject {
                                                                              handleColor: handleColor))
             }
 
-            // The open contour toolpath's holding tabs, drawn along the shapes it cuts
+            // The open contour operation's holding tabs, drawn along the shapes it cuts
             if showsToolpaths, let tabs = canvasState.holdingTabs {
                 overlay.append(contentsOf: CAMHoldingTabsOverlay.renderObjects(for: tabs,
                                                                                paths: paths,
@@ -341,7 +341,7 @@ final class CAMSceneModel: ObservableObject {
             return object
         }
 
-        // Hidden shapes can't be clicked, and the "Add toolpath" tooltip has nothing to point at
+        // Hidden shapes can't be clicked, and the "Add operation" tooltip has nothing to point at
         let hitPaths = showsShapes ? paths : []
         var selectionBounds: CGRect?
         if !canvasState.isPickingPaths, !canvasState.selectedPaths.isEmpty {

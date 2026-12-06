@@ -61,7 +61,7 @@ final class ControllerPreferences: ObservableObject {
         }
     }
 
-    /// Height of the toolpaths / macros list in the G-code panel.
+    /// Height of the operations / macros list in the G-code panel.
     @Published var gcodeListHeight: Double {
         didSet {
             store.set(gcodeListHeight, forKey: .gcodeListHeight)

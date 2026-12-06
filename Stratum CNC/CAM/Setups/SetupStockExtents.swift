@@ -23,7 +23,7 @@ struct SetupStockExtents {
 extension StockMaterial {
 
     /// ASSUMPTION to check: the stock sits with its front-left corner at X = 0, Y = 0 and its top at
-    /// Z = 0 (the same z0 the toolpaths are cut from), so its centre lines are at `x / 2` and `y / 2`. If the canvas
+    /// Z = 0 (the same z0 the operations are cut from), so its centre lines are at `x / 2` and `y / 2`. If the canvas
     /// centres the stock on the origin instead, return 0 for `centerX` and `centerY`: it is the only
     /// place that knows.
     var setupExtents: SetupStockExtents {

@@ -15,9 +15,9 @@
 //      left     Y     90      −X
 //      right    Y     270     +X
 //
-//  Toolpaths are generated in the setup's own frame (`SetupFrame`): the part is rotated by
+//  Operations are generated in the setup's own frame (`SetupFrame`): the part is rotated by
 //  −angle about the axis through the stock's centre, and z0 is the stock's surface that is now
-//  facing up. Every Z field of a toolpath therefore keeps meaning "depth below this setup's z0".
+//  facing up. Every Z field of an operation therefore keeps meaning "depth below this setup's z0".
 //  A side face stands the stock on its edge, so its footprint is another size: it is slid back
 //  to the origin, with its corner at X = 0, Y = 0, like the top's.
 //

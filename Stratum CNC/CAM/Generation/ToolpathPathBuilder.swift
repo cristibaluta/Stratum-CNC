@@ -12,7 +12,7 @@ import StratumCAM
 
 /// Which passes of each generated toolpath a canvas preview draws.
 ///
-/// A toolpath is a stack of passes, one per stepdown. Both canvases draw every
+/// An operation is a stack of passes, one per stepdown. Both canvases draw every
 /// one of them, so what changes from layer to layer (holding tabs, ramps and
 /// entries, a thread's radial passes) shows. Passes that land on exactly the same
 /// XY line are drawn once in the overlay (see `ToolpathPathBuilder.path`).
@@ -20,11 +20,11 @@ import StratumCAM
 enum ToolpathPassSelection: Sendable {
     /// Every pass.
     case all
-    /// The shallowest pass of each toolpath.
+    /// The shallowest pass of each operation.
     case first
-    /// The deepest pass of each toolpath: the one that leaves the finished shape.
+    /// The deepest pass of each operation: the one that leaves the finished shape.
     case last
-    /// The shallowest and the deepest pass of each toolpath (one, when it has only one pass).
+    /// The shallowest and the deepest pass of each operation (one, when it has only one pass).
     case firstAndLast
 
     /// The passes of `output` this selection keeps, in machining order.
@@ -55,7 +55,7 @@ struct ToolpathPreviewOptions: Sendable {
 
     var passes: ToolpathPassSelection
 
-    /// CAM's top-down canvas: every pass (z layer) of each toolpath. The scrub slider walks
+    /// CAM's top-down canvas: every pass (z layer) of each operation. The scrub slider walks
     /// them in machining order, first pass first, and ends with all of them drawn.
     static let canvas2D = ToolpathPreviewOptions(passes: .all)
     /// For the 3D scene: every pass, so the depth shows.
@@ -74,7 +74,7 @@ enum ToolpathPathBuilder {
     /// on a curve is well below a micron.
     private static let minSegment: Double = 0.02
 
-    /// The passes `options` selects of every toolpath, as one path. Only cutting
+    /// The passes `options` selects of every operation, as one path. Only cutting
     /// moves are drawn: rapids are skipped, and so are pure Z moves
     /// (plunges/retracts), which have no XY extent. Returns nil if there's
     /// nothing to draw.
@@ -307,7 +307,7 @@ enum ToolpathPathBuilder {
 // MARK: - Scrubbing
 
 /// One generated toolpath, flattened for the CAM scrub slider (see
-/// `PanelToolpathDetails`). Built once, off the main thread, together with the
+/// `PanelOperationDetails`). Built once, off the main thread, together with the
 /// preview path; scrubbing then only moves two numbers through it.
 ///
 /// A *step* is one waypoint of the engine output — the CAM counterpart of one

@@ -62,17 +62,17 @@ struct SetupFrame: Sendable, Equatable {
             return .identity
         }
         guard let stock else {
-            throw ToolpathGenerator.GenerationError.invalidOption("This setup needs a stock to turn. Choose a material first.")
+            throw OperationGenerator.GenerationError.invalidOption("This setup needs a stock to turn. Choose a material first.")
         }
         let quarter = normalized / 90
         guard abs(quarter - quarter.rounded()) < 1e-9 else {
-            throw ToolpathGenerator.GenerationError.invalidOption("Setups between the four faces need a rotary axis, which isn't supported yet.")
+            throw OperationGenerator.GenerationError.invalidOption("Setups between the four faces need a rotary axis, which isn't supported yet.")
         }
         let turns = quarter.roundedInt % 4
         let extents = stock.setupExtents
         // A cylinder or disk is held flat: it can be flipped over, not stood on its side.
         if turns % 2 == 1, !extents.isBox {
-            throw ToolpathGenerator.GenerationError.invalidOption("The front, back, left and right setups need a rectangular stock.")
+            throw OperationGenerator.GenerationError.invalidOption("The front, back, left and right setups need a rectangular stock.")
         }
         let across = axis == .x ? extents.y : extents.x
         let up = turns % 2 == 0 ? extents.z : across
@@ -159,7 +159,7 @@ struct SetupFrame: Sendable, Equatable {
     }
 
     /// Where this setup's z0 plane is in the *part's* frame: the part's top face for the top setup,
-    /// the stock's thickness below it for the bottom (whose z0 is the part's underside). A toolpath
+    /// the stock's thickness below it for the bottom (whose z0 is the part's underside). An operation
     /// preview, flat at z0 and mapped back to the part's XY, is placed at this height.
     var z0InPartFrame: Double {
         quarterTurns == 2 ? -2 * surfaceDistance : 0
@@ -277,7 +277,7 @@ struct SetupFrame: Sendable, Equatable {
     }
 
     /// A 2D canvas shape laid on this setup's face (the one that is up), as the engine needs it.
-    /// Shapes are flat, so only X and Y matter; depth comes from the toolpath's Start Z / End Z,
+    /// Shapes are flat, so only X and Y matter; depth comes from the operation's Start Z / End Z,
     /// measured from this face.
     ///  - top and sides: the shape stays where it is drawn. The side faces are laid out like the
     ///    setup's own top-down view, with their corner at the origin, so the shape sits on the
@@ -306,7 +306,7 @@ struct SetupFrame: Sendable, Equatable {
         return placed
     }
 
-    /// The rectangle a facing toolpath covers when it faces the whole stock: the stock's footprint
+    /// The rectangle a facing operation covers when it faces the whole stock: the stock's footprint
     /// for the top and the bottom, the face that is up for the front, back, left and right.
     /// Same rectangle as `StockMaterial.footprintContour` for the first two.
     func wholeFaceContour(of stock: StockMaterial) -> SC.Contour {

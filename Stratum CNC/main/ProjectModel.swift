@@ -25,7 +25,7 @@ ProjectModel (owns ProjectData)
     │   CAMModel.stocks = projectData.stocks (the project's stocks, with their fixtures)
     │   CAMModel.setups = projectData.setups (each points at one of the stocks by id)
     │   CAMModel.canvasState = parse assets from projectData.assets
-    │   CAMModel.toolpaths = load from toolpaths.json, each tool looked up by id in tools.json
+    │   CAMModel.operations = load from operations.json, each tool looked up by id in tools.json
     │
     ├─→ Edit phase:
     │   User edits in CAMView subviews
@@ -79,7 +79,7 @@ class ProjectModel: ObservableObject {
             hasUnsavedChanges = true
         }
     }
-    @Published var toolpaths: [ToolpathData]?
+    @Published var operations: [OperationData]?
 
     /// True from an edit until the debounced save has written it to disk.
     @Published private(set) var hasUnsavedChanges = false
@@ -87,21 +87,21 @@ class ProjectModel: ObservableObject {
     @Published private(set) var lastSavedAt: Date?
     /// Why the last save failed; `nil` after a save that worked. Shown in the subtitle.
     @Published private(set) var saveError: String?
-    /// Set when `project.json`, `tools.json` or `toolpaths.json` exists but couldn't be read. Saving that
+    /// Set when `project.json`, `tools.json` or `operations.json` exists but couldn't be read. Saving that
     /// file is then off, so the unreadable one is never overwritten. Shown in the subtitle.
     @Published private(set) var loadProblem: String?
     private var projectFileUnreadable = false
     private var toolsFileUnreadable = false
-    private var toolpathsFileUnreadable = false
+    private var operationsFileUnreadable = false
 
     /// What `tools.json` holds on disk. The project keeps its own copy of every tool it uses, so
     /// it opens the same on a computer whose tool library has other tools or other ids. A tool
-    /// joins it as soon as a toolpath uses it (see `saveToolsIfNew`).
+    /// joins it as soon as an operation uses it (see `saveToolsIfNew`).
     private var storedTools: [Tool] = []
 
-    /// `tools.json`, next to `toolpaths.json`.
+    /// `tools.json`, next to `operations.json`.
     private var toolsFile: URL {
-        paths.toolpathsFile.deletingLastPathComponent().appendingPathComponent("tools.json")
+        paths.operationsFile.deletingLastPathComponent().appendingPathComponent("tools.json")
     }
 
     /// What the subtitle shows instead of the save date, when something is wrong with the files.
@@ -121,13 +121,13 @@ class ProjectModel: ObservableObject {
 
     @Published var gCodeStore = GCodeStore()
 
-    /// The Toolpaths panel's "send to controller" mode: rows show checkboxes, and the program
+    /// The Operations panel's "send to controller" mode: rows show checkboxes, and the program
     /// is built from the checked ones. Kept here, not in the panel, so it lives as long as the
     /// project is open and is never written to the project file.
-    @Published var isChoosingToolpathsToSend = false
-    /// The toolpaths the user unticked. Stored the other way round so that every toolpath is
+    @Published var isChoosingOperationsToSend = false
+    /// The operations the user unticked. Stored the other way round so that every operation is
     /// ticked by default, new ones included.
-    @Published var uncheckedToolpathIDs: Set<UUID> = []
+    @Published var uncheckedOperationIDs: Set<UUID> = []
     @Published var joystickStore = GameControllerStore()
 
     private let encoder: JSONEncoder
@@ -142,7 +142,7 @@ class ProjectModel: ObservableObject {
 
     // Rapid-fire edits (dragging an object, nudging it, live-typing in the inspector) only mark
     // the project as having unsaved changes. They reach the disk on a timer (`autosaveInterval`),
-    // on the key actions of the toolpath panel (`saveIfNeeded`), and when the project closes.
+    // on the key actions of the operation panel (`saveIfNeeded`), and when the project closes.
     private static let autosaveInterval: TimeInterval = 30
     private var cancellables = Set<AnyCancellable>()
     private var loadedAssetNames = Set<String>()
@@ -195,7 +195,7 @@ class ProjectModel: ObservableObject {
                                              stocks: projectData.stocks ?? [],
                                              legacyStock: projectData.legacyStock,
                                              legacyPins: projectData.alignmentPins ?? [])
-        camModel = CAMModel(toolpaths: [],
+        camModel = CAMModel(operations: [],
                             setups: migrated.setups,
                             stocks: migrated.stocks,
                             groups: projectData.objectGroups ?? [],
@@ -237,8 +237,8 @@ class ProjectModel: ObservableObject {
             self?.projectData.stocks = stocks
         }
 
-        camModel.onToolpathsChanged = { [weak self] toolpaths in
-            self?.toolpaths = toolpaths
+        camModel.onOperationsChanged = { [weak self] operations in
+            self?.operations = operations
             self?.hasUnsavedChanges = true
             self?.saveToolsIfNew()
         }
@@ -272,7 +272,7 @@ class ProjectModel: ObservableObject {
             }
             .store(in: &cancellables)
 
-        // Upgrade legacy assets before a new toolpath can reference their IDs.
+        // Upgrade legacy assets before a new operation can reference their IDs.
         updateAssetTransforms(from: camModel.canvasState.objects)
 
         // A project converted to stocks as a list is written in the new shape by the next save.
@@ -316,7 +316,7 @@ class ProjectModel: ObservableObject {
         // The fixtures (alignment pins) are not loaded here: they are part of the stocks, and
         // `CAMModel` builds their objects from them.
 
-        // 2. Load the project's tools; the toolpaths below only know them by id
+        // 2. Load the project's tools; the operations below only know them by id
         let toolsUrl = toolsFile
         do {
             let data = try Data(contentsOf: toolsUrl)
@@ -331,21 +331,21 @@ class ProjectModel: ObservableObject {
         decoder.userInfo[.projectTools] = Dictionary(storedTools.map { ($0.id, $0) },
                                                      uniquingKeysWith: { first, _ in first })
 
-        // 3. Load toolpaths and display in CAM
-        let toolpaths: [ToolpathData]
-        let toolpathsUrl = paths.toolpathsFile
+        // 3. Load operations and display in CAM
+        let operations: [OperationData]
+        let operationsUrl = paths.operationsFile
         do {
-            let data = try Data(contentsOf: toolpathsUrl)
-            toolpaths = try decoder.decode([ToolpathData].self, from: data)
+            let data = try Data(contentsOf: operationsUrl)
+            operations = try decoder.decode([OperationData].self, from: data)
         } catch {
-            print("Failed to load toolpaths: \(error)")
-            toolpaths = []
-            if FileManager.default.fileExists(atPath: toolpathsUrl.path) {
-                markUnreadable(toolpathsUrl, error: error)
+            print("Failed to load operations: \(error)")
+            operations = []
+            if FileManager.default.fileExists(atPath: operationsUrl.path) {
+                markUnreadable(operationsUrl, error: error)
             }
         }
-        self.toolpaths = toolpaths
-        camModel.toolpaths = toolpaths
+        self.operations = operations
+        camModel.operations = operations
 
         // Only the active setup's objects are shown, and it is the first setup (the top):
         // `ensureDefaultSetups` selects it once everything has loaded
@@ -361,7 +361,7 @@ class ProjectModel: ObservableObject {
         } else if url == toolsFile {
             toolsFileUnreadable = true
         } else {
-            toolpathsFileUnreadable = true
+            operationsFileUnreadable = true
         }
         let backup = backUpUnreadableFile(at: url, beginAccess: beginFolderAccess, endAccess: endFolderAccess)
         let kept = backup.map { ", copy kept as \($0.lastPathComponent)" } ?? ""
@@ -539,7 +539,7 @@ class ProjectModel: ObservableObject {
     /// Flush pending edits before closing or quitting; debounce alone can lose
     /// the final edit when this model is released before its timer fires.
     /// Writes the project if something changed since the last save. Called by the timer and by
-    /// the key actions (Done, Preview, new toolpath).
+    /// the key actions (Done, Preview, new operation).
     func saveIfNeeded() {
         guard hasUnsavedChanges else {
             return
@@ -552,7 +552,7 @@ class ProjectModel: ObservableObject {
     func save() throws {
         do {
             try saveProjectMetadata()
-            try saveToolpaths()
+            try saveOperations()
             hasUnsavedChanges = false
             saveError = nil
         } catch {
@@ -574,15 +574,15 @@ class ProjectModel: ObservableObject {
         lastSavedAt = Date()
     }
 
-    /// Writes `tools.json`: the full data of every tool the toolpaths use. With `pruning` the tools
+    /// Writes `tools.json`: the full data of every tool the operations use. With `pruning` the tools
     /// nothing uses any more are dropped; without it the ones already in the file stay, because
-    /// `toolpaths.json` on disk may still refer to them until the next full save.
+    /// `operations.json` on disk may still refer to them until the next full save.
     private func saveTools(pruning: Bool) throws {
         if toolsFileUnreadable {
             throw ProjectError.fileUnreadable("tools.json")
         }
         var tools: [Tool] = pruning ? [] : storedTools
-        for tool in (toolpaths ?? []).map(\.tool) {
+        for tool in (operations ?? []).map(\.tool) {
             if let index = tools.firstIndex(where: { $0.id == tool.id }) {
                 tools[index] = tool
             } else {
@@ -596,27 +596,27 @@ class ProjectModel: ObservableObject {
         storedTools = tools
     }
 
-    /// A tool that was just picked (or created for a rest toolpath) is written to `tools.json`
-    /// right away, so the toolpath that uses it can always be opened again.
+    /// A tool that was just picked (or created for a rest operation) is written to `tools.json`
+    /// right away, so the operation that uses it can always be opened again.
     private func saveToolsIfNew() {
         let known = Set(storedTools.map(\.id))
-        guard (toolpaths ?? []).contains(where: { !known.contains($0.tool.id) }) else {
+        guard (operations ?? []).contains(where: { !known.contains($0.tool.id) }) else {
             return
         }
         try? saveTools(pruning: false)
     }
 
-    private func saveToolpaths() throws {
+    private func saveOperations() throws {
         // Targets reference object IDs in project.json, and tools in tools.json, so persist those first.
         try saveProjectMetadata()
-        // Before the tools are pruned: with an unreadable toolpaths file nothing counts as using them.
-        if toolpathsFileUnreadable {
-            throw ProjectError.fileUnreadable("toolpaths.json")
+        // Before the tools are pruned: with an unreadable operations file nothing counts as using them.
+        if operationsFileUnreadable {
+            throw ProjectError.fileUnreadable("operations.json")
         }
         try saveTools(pruning: true)
-        let data = try encoder.encode(toolpaths)
+        let data = try encoder.encode(operations)
         try withFolderAccess {
-            try data.write(to: paths.toolpathsFile, options: .atomic)
+            try data.write(to: paths.operationsFile, options: .atomic)
         }
         lastSavedAt = Date()
         hasUnsavedChanges = false
@@ -636,15 +636,15 @@ class ProjectModel: ObservableObject {
 
     // MARK: CAM -> Controller
 
-    /// "Preview in Controller": switches to the Controller and generates every toolpath that
+    /// "Preview in Controller": switches to the Controller and generates every operation that
     /// isn't ready, then builds the program from them, exactly as "Refresh from CAM" does there.
     /// The progress popover shows on the Controller's own button once it is on screen.
     ///
-    /// `toolpaths` is what the program is built from (the user's picks, in list order); nil sends
+    /// `operations` is what the program is built from (the user's picks, in list order); nil sends
     /// all of them.
-    func previewInController(toolpaths: [ToolpathData]? = nil) {
+    func previewInController(operations: [OperationData]? = nil) {
         activeTab = .controller
-        gCodeStore.generateGCode(using: camModel, toolpaths: toolpaths)
+        gCodeStore.generateGCode(using: camModel, operations: operations)
     }
 
 }

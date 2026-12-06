@@ -17,8 +17,8 @@ struct ResumePointResolver {
 
     /// 1-based lines of code at which the tool is above the work, ascending.
     private let retractedLines: [Int]
-    /// First lines of the analyzed toolpaths, ascending.
-    private let toolpathStarts: [Int]
+    /// First lines of the analyzed passes, ascending.
+    private let passStarts: [Int]
     /// Length of the cutting moves (G1/G2/G3) run before each line, mm,
     /// indexed by 1-based line number (index 0 is unused). Non-decreasing.
     /// Arcs count as their chord, so curves are slightly underestimated.
@@ -28,10 +28,10 @@ struct ResumePointResolver {
     /// the work. Nil when the program has no rapid Z moves.
     let retractZ: Double?
 
-    init(lines: [String], toolpaths: [GCodeToolpath]) {
+    init(lines: [String], passes: [GCodePass]) {
 
         lineCount = lines.count
-        toolpathStarts = toolpaths.map(\.startLine).sortedUnique()
+        passStarts = passes.map(\.startLine).sortedUnique()
 
         var scanner = GCodeModalScanner()
         var beforeLine: [(line: Int, z: Double?)] = []
@@ -96,13 +96,13 @@ struct ResumePointResolver {
         let requested = requestedLine.clampedToLine(in: lineCount)
 
         let retracted = Self.lastLine(atOrBefore: requested, in: retractedLines)
-        let toolpath = Self.lastLine(atOrBefore: requested, in: toolpathStarts)
+        let passStart = Self.lastLine(atOrBefore: requested, in: passStarts)
 
-        switch (retracted, toolpath) {
-        case let (retracted?, toolpath?) where retracted > toolpath:
+        switch (retracted, passStart) {
+        case let (retracted?, passStart?) where retracted > passStart:
             return point(requested, retracted, .retractedBeforePass)
-        case let (_, toolpath?):
-            return point(requested, toolpath, .toolpathStart)
+        case let (_, passStart?):
+            return point(requested, passStart, .passStart)
         case let (retracted?, nil):
             return point(requested, retracted, .retractedBeforePass)
         case (nil, nil):

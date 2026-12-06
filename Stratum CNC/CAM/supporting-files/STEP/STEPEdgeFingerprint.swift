@@ -7,7 +7,7 @@ import Foundation
 import simd
 import SwiftSTEP
 
-/// What an edge looks like, independent of how the file numbers it. Saved with the toolpath's
+/// What an edge looks like, independent of how the file numbers it. Saved with the operation's
 /// `STEPEdgeTarget` so the edge can be found again after the model is re-exported.
 /// Coordinates are in the file's own frame (mm): a body's `origin` + its local points. That frame
 /// does not move when you add material elsewhere, unlike the body-local one.

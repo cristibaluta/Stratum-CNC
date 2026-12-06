@@ -14,7 +14,7 @@
 //    handle of a selected object, which moves the selection (`pointerDown` -> `.handled`)
 //  - the handle of the STEP model selected in the objects list moves that model the same way
 //  - Shift or Cmd extends/toggles the selection; an empty-space click clears it only without those
-//  - while picking shapes for a toolpath, clicks toggle picks instead of changing the selection
+//  - while picking shapes for an operation, clicks toggle picks instead of changing the selection
 //
 
 import Foundation
@@ -55,7 +55,7 @@ final class CAMCanvasInteraction: CanvasPointerHandler {
 
     // MARK: Clicks
 
-    /// A toolpath is open: clicks toggle its shapes instead of selecting.
+    /// An operation is open: clicks toggle its shapes instead of selecting.
     var isPicking: Bool {
         canvasState.isPickingPaths
     }
@@ -69,7 +69,7 @@ final class CAMCanvasInteraction: CanvasPointerHandler {
 
     /// Applies a click that landed on `hit` (a shape) or on nothing (`nil`).
     func select(_ hit: PathSelection?, extend: Bool) {
-        // Picking shapes for a toolpath bypasses the normal selection entirely
+        // Picking shapes for an operation bypasses the normal selection entirely
         // (see D2_CanvasState.isPickingPaths); an empty click keeps the picks.
         if canvasState.isPickingPaths {
             if let hit {
@@ -90,7 +90,7 @@ final class CAMCanvasInteraction: CanvasPointerHandler {
         }
     }
 
-    /// Drops the shape selection (not the picks of an open toolpath).
+    /// Drops the shape selection (not the picks of an open operation).
     func clearSelection() {
         guard !canvasState.isPickingPaths else {
             return
@@ -106,7 +106,7 @@ final class CAMCanvasInteraction: CanvasPointerHandler {
         movingStepModelID = nil
 
         // The rotation-center handle of a selected object moves the selection. Checked before
-        // anything else, so objects selected in the list can be dragged while a toolpath is open.
+        // anything else, so objects selected in the list can be dragged while an operation is open.
         if isSelectedObjectHandleHit(event) {
             isMovingSelection = true
             return .handled

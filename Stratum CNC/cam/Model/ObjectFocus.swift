@@ -94,8 +94,8 @@ extension CAMModel {
         }
         var extras: [UUID] = []
         for group in groups.values where group.count > 1 {
-            let keep = group.first { !toolpaths(in: $0.id).isEmpty } ?? group[0]
-            extras += group.filter { $0.id != keep.id && toolpaths(in: $0.id).isEmpty }.map(\.id)
+            let keep = group.first { !operations(in: $0.id).isEmpty } ?? group[0]
+            extras += group.filter { $0.id != keep.id && operations(in: $0.id).isEmpty }.map(\.id)
         }
         for id in extras {
             deleteSetup(id)

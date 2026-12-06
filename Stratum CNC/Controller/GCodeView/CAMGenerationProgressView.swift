@@ -2,8 +2,8 @@
 //  CAMGenerationProgressView.swift
 //  Stratum CNC
 //
-//  The popover shown by "Use from CAM" / "Refresh from CAM" while it generates the toolpaths
-//  that weren't ready: every toolpath of the project, with its state, and an overall bar.
+//  The popover shown by "Use from CAM" / "Refresh from CAM" while it generates the operations
+//  that weren't ready: every operation of the project, with its state, and an overall bar.
 //
 
 import SwiftUI
