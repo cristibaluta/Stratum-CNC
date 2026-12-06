@@ -285,6 +285,10 @@ struct PanelSetups: View {
                 onSelectSetup?(setup.id)
             } label: {
                 HStack(spacing: 6) {
+                    // Like a folder in a file tree: the setup holds its toolpaths
+                    Image(systemName: "folder.fill")
+                        .font(.system(size: 12))
+                        .foregroundStyle(Color.accentColor)
                     // Only the active setup reads as such; the others recede
                     Text(setup.name)
                         .font(.system(size: 12, weight: setup.id == activeSetupID ? .medium : .regular))
