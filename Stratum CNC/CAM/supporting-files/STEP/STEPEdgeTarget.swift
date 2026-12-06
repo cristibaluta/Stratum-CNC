@@ -290,12 +290,80 @@ extension STEPWorkspace {
         return (width.rounded(toPlaces: 3), depth.rounded(toPlaces: 3), side)
     }
 
+    /// Which side of the picked edges a contour should be cut on, guessed from where they are:
+    /// `.outside` when they lie on the outermost boundary of the part seen from above (a ray
+    /// from them leaves the part's whole outline without crossing another edge), `.inside`
+    /// otherwise (a hole, a pocket wall). `nil` when there is nothing to judge from.
+    func contourSideSuggestion(for targets: [STEPEdgeTarget], frame: SetupFrame = .identity) -> SC.CutSide? {
+        guard let picked = try? polylines(for: targets, frame: frame), !picked.isEmpty else {
+            return nil
+        }
+        func flat(_ p: SIMD3<Double>) -> SIMD2<Double> {
+            SIMD2<Double>(p.x, p.y)
+        }
+
+        // Every edge of the bodies the picked edges belong to, seen from above, as segments.
+        var segments: [(SIMD2<Double>, SIMD2<Double>)] = []
+        for importID in importIDs(in: targets) {
+            guard let scene = documents[importID] else {
+                continue
+            }
+            let bodies = Set(targets.filter { $0.importID == importID }.map { $0.edgeID.bodyID })
+            var ids = Set<STEP.EdgeID>()
+            for body in scene.content.geometry.bodies where bodies.contains(body.id) {
+                ids.formUnion(body.edges.map(\.id))
+            }
+            for points in scene.edgePoints(for: ids).values {
+                let mapped = points.map { flat(frame.map(SIMD3<Double>(Double($0.x), Double($0.y), Double($0.z)))) }
+                for index in 0..<max(mapped.count - 1, 0) where simd_distance(mapped[index], mapped[index + 1]) > 1e-6 {
+                    segments.append((mapped[index], mapped[index + 1]))
+                }
+            }
+        }
+        guard !segments.isEmpty else {
+            return nil
+        }
+
+        // A few points spread over the picked edges.
+        let all = picked.flatMap { $0 }.map(flat)
+        guard !all.isEmpty else {
+            return nil
+        }
+        let step = max(1, all.count / 8)
+        let samples = stride(from: 0, to: all.count, by: step).map { all[$0] }
+
+        let directions = (0..<48).map { i -> SIMD2<Double> in
+            let a = Double(i) / 48 * 2 * .pi
+            return SIMD2(cos(a), sin(a))
+        }
+        // A ray from `p` along `d` that crosses no edge farther than 0.01 mm from `p`.
+        func escapes(from p: SIMD2<Double>, along d: SIMD2<Double>) -> Bool {
+            for (a, b) in segments {
+                let e = b - a
+                let denominator = d.x * e.y - d.y * e.x
+                guard abs(denominator) > 1e-12 else {
+                    continue
+                }
+                let w = a - p
+                let t = (w.x * e.y - w.y * e.x) / denominator     // along the ray
+                let u = (w.x * d.y - w.y * d.x) / denominator     // along the segment
+                if t > 0.01, u >= -1e-9, u <= 1 + 1e-9 {
+                    return false
+                }
+            }
+            return true
+        }
+
+        let outer = samples.filter { p in directions.contains { escapes(from: p, along: $0) } }
+        return outer.count * 2 > samples.count ? .outside : .inside
+    }
+
     /// End Z for a toolpath cutting these edges: the distance from z0 down to the edges,
     /// the shortest one when they are at different heights. An edge's height is the mean Z
     /// of its points; edges at or above z0 have no depth to cut and are ignored. The circle
     /// at the top of a hole counts as the circle at its bottom, so a hole is cut to its depth.
     /// `nil` when none of them is below z0.
-    /// - Parameter frame: the setup the operation is cut in: depth is measured from that setup's z0.
+    /// - Parameter frame: the setup the operationis cut in: depth is measured from that setup's z0.
     func suggestedEndZ(for targets: [STEPEdgeTarget], frame: SetupFrame = .identity) -> Double? {
         var depths: [Double] = []
         for importID in importIDs(in: targets) {

@@ -429,6 +429,11 @@ class CAMModel: ObservableObject {
         // face, and it is cut from its bottom edge (the lower rail, where it meets the wall).
         // Any other selection is single edges, which are top edges (the default).
         refreshChamferEdgeZ(&operation)
+        // A contour starts on the side the edges suggest: the part's outermost edge is cut outside
+        if operation.options.kind == .contour, !stepTargets.isEmpty,
+           let side = stepWorkspace.contourSideSuggestion(for: stepTargets, frame: frameOrIdentity(for: operation)) {
+            operation.contour = side
+        }
         if operation.options.kind == .chamfer, !stepTargets.isEmpty {
             if let chamfer = stepWorkspace.chamferSuggestion(for: stepTargets, frame: frameOrIdentity(for: operation)) {
                 operation.options.chamferWidth = chamfer.width
