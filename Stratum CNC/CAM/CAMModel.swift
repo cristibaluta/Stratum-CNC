@@ -1065,7 +1065,7 @@ class CAMModel: ObservableObject {
     /// are a pair: the stock is shared, so editing it from one changes the other. Returns nil when
     /// the setup has no opposite face or already has its partner.
     @discardableResult
-    func addOppositeSetup(of id: UUID) -> UUID? {
+    func addOppositeSetup(of id: UUID, axis: SetupAxis? = nil) -> UUID? {
         guard let index = setups.firstIndex(where: { $0.id == id }),
               let face = setups[index].face,
               !setups.contains(where: { $0.id == setups[index].oppositeID }) else {
@@ -1073,8 +1073,11 @@ class CAMModel: ObservableObject {
         }
         let source = setups[index]
         let opposite = face.opposite
+        // The axis the part is turned over on: only a choice for the bottom
+        let flipAxis = opposite.hasChoiceOfAxis ? (axis ?? opposite.axis) : opposite.axis
         var partner = Setup(face: opposite,
-                            name: Setup.uniqueName(for: opposite, among: Set(setups.map(\.name))),
+                            axis: flipAxis,
+                            name: Setup.uniqueName(for: opposite, axis: flipAxis, among: Set(setups.map(\.name))),
                             stockID: source.stockID,
                             usesFixtures: source.usesFixtures)
         partner.items = source.items

@@ -844,9 +844,9 @@ struct CAMView: View {
                     editingSetupID = id
                 }
             },
-            onAddOppositeSetup: { sourceID in
+            onAddOppositeSetup: { sourceID, axis in
                 withAnimation(.easeOut(duration: 0.15)) {
-                    if let id = camModel.addOppositeSetup(of: sourceID) {
+                    if let id = camModel.addOppositeSetup(of: sourceID, axis: axis) {
                         camModel.isSetupSelected = true
                         editingSetupID = id
                     }

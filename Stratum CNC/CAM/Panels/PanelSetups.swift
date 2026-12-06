@@ -56,7 +56,8 @@ struct PanelSetups: View {
     /// Context menu: a new setup on a face, on the same objects as the given setup.
     var onAddSetupLike: ((UUID, SetupFace, SetupAxis?) -> Void)?
     /// Adds the setup on the opposite face, sharing the stock (see `Setup.oppositeID`).
-    var onAddOppositeSetup: ((UUID) -> Void)?
+    /// The axis is the one the part is flipped on, when the opposite face is the bottom.
+    var onAddOppositeSetup: ((UUID, SetupAxis?) -> Void)?
 
     /// Drawn as a section of `PanelProject`: no card of its own, and no send bar (the project's footer has it).
     var embedded = false
@@ -391,12 +392,27 @@ struct PanelSetups: View {
                 Label("Duplicate Setup", systemImage: "plus.square.on.square")
             }
             if let opposite = setup.face?.opposite, !opposite.isSide || sideFacesAvailable {
-                Button {
-                    onAddOppositeSetup?(setup.id)
-                } label: {
-                    Label("Add \(opposite.title) Setup (same stock)", systemImage: "arrow.up.arrow.down.square")
+                let hasPartner = setups.contains { $0.id == setup.oppositeID }
+                if opposite.hasChoiceOfAxis {
+                    // The bottom: the part can be turned over about X or about Y
+                    Menu {
+                        ForEach(SetupAxis.allCases, id: \.self) { axis in
+                            Button("Flip on \(axis.title)") {
+                                onAddOppositeSetup?(setup.id, axis)
+                            }
+                        }
+                    } label: {
+                        Label("Add \(opposite.title) Setup (same stock)", systemImage: "arrow.up.arrow.down.square")
+                    }
+                    .disabled(hasPartner)
+                } else {
+                    Button {
+                        onAddOppositeSetup?(setup.id, nil)
+                    } label: {
+                        Label("Add \(opposite.title) Setup (same stock)", systemImage: "arrow.up.arrow.down.square")
+                    }
+                    .disabled(hasPartner)
                 }
-                .disabled(setups.contains { $0.id == setup.oppositeID })
             }
             faceMenu(title: "Add Setup on Same Objects", systemImage: "plus.square.on.square") { face, axis in
                 onAddSetupLike?(setup.id, face, axis)
