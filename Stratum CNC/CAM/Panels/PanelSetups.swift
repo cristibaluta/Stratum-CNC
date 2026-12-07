@@ -263,6 +263,19 @@ struct PanelSetups: View {
         hoveredSetupID == setup.id || choosingOperationFor == setup.id
     }
 
+    /// A filled stack of layers with the setup's face highlighted. A setup at any other angle than
+    /// a face (no `face`) gets the middle layer, like the sides.
+    private static func icon(for setup: Setup) -> String {
+        switch setup.face {
+            case .top:
+                return "square.3.layers.3d.top.filled"
+            case .bottom:
+                return "square.3.layers.3d.bottom.filled"
+            default:
+                return "square.3.layers.3d.middle.filled"
+        }
+    }
+
     private func setupHeader(_ setup: Setup) -> some View {
         HStack(spacing: 4) {
             Button {
@@ -285,8 +298,8 @@ struct PanelSetups: View {
                 onSelectSetup?(setup.id)
             } label: {
                 HStack(spacing: 6) {
-                    // Like a folder in a file tree: the setup holds its toolpaths
-                    Image(systemName: "folder.fill")
+                    // The stock as layers, the one the setup cuts from filled: top, bottom or a side
+                    Image(systemName: Self.icon(for: setup))
                         .font(.system(size: 12))
                         .foregroundStyle(Color.accentColor)
                     // Only the active setup reads as such; the others recede
