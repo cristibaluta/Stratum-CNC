@@ -211,9 +211,6 @@ struct MetalCanvasView: STViewRepresentable {
     var startsTopDown = false
 
     var adaptiveModelFit = false
-    /// Also frame the objects flagged `RenderObject.isFitContent`: CAM's flat shapes, when there is
-    /// no STEP model to frame. Only has an effect together with `adaptiveModelFit`.
-    var fitsFlaggedContent = false
     /// For a canvas without `adaptiveModelFit` (the controller): the roles its first fit frames,
     /// e.g. `[.stock]`. Empty (the default) never fits and leaves the camera where it starts.
     var fitRoles: Set<RenderRole> = []
@@ -253,7 +250,6 @@ struct MetalCanvasView: STViewRepresentable {
         context.coordinator.renderer = renderer
         mtkView.delegate = renderer
         renderer.adaptiveModelFit = adaptiveModelFit
-        renderer.fitsFlaggedContent = fitsFlaggedContent
         if !adaptiveModelFit {
             renderer.fitIncludedRoles = fitRoles
         }

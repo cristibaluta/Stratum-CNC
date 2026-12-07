@@ -213,8 +213,6 @@ struct CAM_Metal_View: View {
                             previewTransform: partFrame.previewMatrix,
                             startsTopDown: startsTopDown,
                             adaptiveModelFit: true,
-                            // No STEP model on this canvas: the shapes are the model to frame
-                            fitsFlaggedContent: true,
                             fitRequest: fitRequest,
                             fitInsets: fitInsets)
                 .overlay {

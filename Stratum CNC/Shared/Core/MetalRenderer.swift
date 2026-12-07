@@ -331,13 +331,11 @@ class MetalRenderer: NSObject {
 
     /// "fit to screen" only this roles
     var fitIncludedRoles: Set<RenderRole> = []
-    /// Also frame the objects flagged `isFitContent` (CAM's flat shapes, when there is no STEP model).
-    var fitsFlaggedContent = false
 
     /// Whether the fit frames `object`: its role is one of `fitIncludedRoles`, or it is flagged
-    /// content and `fitsFlaggedContent` is on.
+    /// `isFitContent`.
     private func isFitted(_ object: RenderObject) -> Bool {
-        if fitsFlaggedContent, object.isFitContent {
+        if object.isFitContent {
             return true
         }
         guard let role = object.role else {
