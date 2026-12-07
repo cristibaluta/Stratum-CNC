@@ -937,16 +937,7 @@ private extension MetalRenderer {
         // track the same shift as the toolpath it's following. The stock
         // box, axes, and the workbed/anchor fixtures are drawn at their true
         // position regardless — see `drawOffset(for:)`.
-        var matrix = partMVP(mvp, for: batch.role)
-        if let anchor = batch.screenSizeAnchor, pixelsPerUnit > 0 {
-            // The batch's offsets from its anchor are in screen points: one point is this many
-            // model units at the current zoom. Scaling about the anchor keeps it where it is.
-            let unitsPerPoint = pixelScale / pixelsPerUnit
-            var about = simd_float4x4(diagonal: SIMD4<Float>(unitsPerPoint, unitsPerPoint, unitsPerPoint, 1))
-            about.columns.3 = SIMD4<Float>(anchor * (1 - unitsPerPoint), 1)
-            matrix = matrix * about
-        }
-        var uniforms = Uniforms(modelViewProjectionMatrix: matrix,
+        var uniforms = Uniforms(modelViewProjectionMatrix: batchMVP(mvp, for: batch),
                                 dashLength: dashLength,
                                 offset: drawOffset(for: batch.role),
                                 alpha: alpha)
@@ -987,6 +978,21 @@ private extension MetalRenderer {
         // Draw primitives — `drawVertexCount`, not `vertexCount`: the buffer
         // may hold more than we want visible right now (see `RenderBatch`).
         encoder.drawPrimitives(type: batch.primitiveType, vertexStart: 0, vertexCount: batch.drawVertexCount)
+    }
+
+    /// `mvp` for `batch`: its role's transform folded in, and, for a batch that keeps its size on
+    /// screen (`RenderObject.screenSizeAnchor`), its offsets from the anchor scaled to the zoom.
+    private func batchMVP(_ mvp: matrix_float4x4, for batch: RenderBatch) -> matrix_float4x4 {
+        let matrix = partMVP(mvp, for: batch.role)
+        guard let anchor = batch.screenSizeAnchor, pixelsPerUnit > 0 else {
+            return matrix
+        }
+        // The offsets are in screen points: one point is this many model units at the current
+        // zoom. Scaling about the anchor keeps the anchor where it is.
+        let unitsPerPoint = pixelScale / pixelsPerUnit
+        var about = simd_float4x4(diagonal: SIMD4<Float>(unitsPerPoint, unitsPerPoint, unitsPerPoint, 1))
+        about.columns.3 = SIMD4<Float>(anchor * (1 - unitsPerPoint), 1)
+        return matrix * about
     }
 
     /// The XY shift a batch is drawn with. Things that belong to the job
@@ -1051,7 +1057,7 @@ private extension MetalRenderer {
                                  clamp: 0)
             var color = batch.solidColor
             color.w *= alpha
-            var uniforms = HeightmapUniforms(modelViewProjectionMatrix: partMVP(mvp, for: batch.role),
+            var uniforms = HeightmapUniforms(modelViewProjectionMatrix: batchMVP(mvp, for: batch),
                                              lightDirection: isModel ? headlight(for: batch.role) : heightmapLightDirection,
                                              baseColor: color,
                                              ambient: isModel ? modelAmbient : heightmapAmbient,

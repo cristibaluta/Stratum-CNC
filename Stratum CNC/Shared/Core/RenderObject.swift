@@ -1012,24 +1012,60 @@ extension RenderObject {
     static func axes(length: Float = 7.5, thickness: Float = 0.09) -> [RenderObject] {
         let headLength = min(length * 0.15, 8)
         let headRadius = thickness * 3
+        let xColor = SIMD4<Float>(1.0, 0.15, 0.15, 1.0)
+        let yColor = SIMD4<Float>(0.15, 1.0, 0.15, 1.0)
+        let zColor = SIMD4<Float>(0.15, 0.45, 1.0, 1.0)
         let x = axisArrow(direction: SIMD3<Float>(1, 0, 0), length: length,
                           thickness: thickness,
-                          color: SIMD4<Float>(1.0, 0.15, 0.15, 1.0),
+                          color: xColor,
                           headLength: headLength,
                           headRadius: headRadius)
         let y = axisArrow(direction: SIMD3<Float>(0, 1, 0),
                           length: length,
                           thickness: thickness,
-                          color: SIMD4<Float>(0.15, 1.0, 0.15, 1.0),
+                          color: yColor,
                           headLength: headLength,
                           headRadius: headRadius)
         let z = axisArrow(direction: SIMD3<Float>(0, 0, 1),
                           length: length,
                           thickness: thickness,
-                          color: SIMD4<Float>(0.15, 0.45, 1.0, 1.0),
+                          color: zColor,
                           headLength: headLength,
                           headRadius: headRadius)
-        return [x, y, z]
+        // The strands are `thickness` from the centerline, so an axis is `2 * thickness` wide
+        return [x, y, z] + axesCube(side: 2 * thickness * axesCubeWidthFactor,
+                                    colors: [xColor, yColor, zColor])
+    }
+
+    /// How many times wider than an axis the cube where the axes meet is.
+    static let axesCubeWidthFactor: Float = 2.5
+
+    /// A small cube centred on the origin, with no letters: the two faces across each axis are in
+    /// that axis's color. One solid per axis, since a solid has one color. `.axes`, like the arrows,
+    /// so it goes with them (layer switch, anchor offset, not turned with the part). It is in model
+    /// units like them, so it grows and shrinks with the zoom.
+    private static func axesCube(side: Float, colors: [SIMD4<Float>]) -> [RenderObject] {
+        let half = side / 2
+        return (0..<3).map { axis in
+            let u = (axis + 1) % 3
+            let v = (axis + 2) % 3
+            var triangles: [SolidVertex] = []
+            for sign: Float in [-1, 1] {
+                var normal = SIMD3<Float>(repeating: 0)
+                normal[axis] = sign
+                func corner(_ a: Float, _ b: Float) -> SolidVertex {
+                    var position = SIMD3<Float>(repeating: 0)
+                    position[axis] = sign * half
+                    position[u] = a * half
+                    position[v] = b * half
+                    return SolidVertex(position: position, normal: normal)
+                }
+                // Two triangles per face; solids are drawn without culling, so the winding is free
+                triangles += [corner(-1, -1), corner(1, -1), corner(1, 1),
+                              corner(-1, -1), corner(1, 1), corner(-1, 1)]
+            }
+            return RenderObject(role: .axes, points: [], color: colors[axis], solidTriangles: triangles)
+        }
     }
 
     /// Builds one axis: a 3-strand thick shaft from the origin plus a cone
