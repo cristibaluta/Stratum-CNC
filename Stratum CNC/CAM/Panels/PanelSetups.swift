@@ -210,8 +210,22 @@ struct PanelSetups: View {
                 .padding(.leading, Self.indent)
         } else {
             VStack(alignment: .leading, spacing: 2) {
-                ForEach(setups) { setup in
-                    setupRow(setup)
+                ForEach(setupGroups, id: \.first?.id) { group in
+                    VStack(alignment: .leading, spacing: 2) {
+                        ForEach(group) { setup in
+                            setupRow(setup)
+                        }
+                    }
+                    // Opposite faces share a stock: a line at the level of the section's chevron joins them
+                    .overlay(alignment: .leading) {
+                        if group.count > 1 {
+                            Capsule()
+                                .fill(Color.accentColor)
+                                .frame(width: 2)
+                                .padding(.vertical, 3)
+                                .offset(x: -(Self.indent - Self.rowInset) + 4)
+                        }
+                    }
                 }
             }
             // Rows pad their content by 6: grow them outward by as much, then indent
@@ -219,6 +233,33 @@ struct PanelSetups: View {
             .padding(.leading, Self.indent - Self.rowInset)
             .padding(.trailing, -Self.rowInset)
         }
+    }
+
+    /// The setups in list order, with each pair of opposite faces next to each other
+    /// whatever the order they were created in.
+    private var setupGroups: [[Setup]] {
+        var placed = Set<UUID>()
+        var groups: [[Setup]] = []
+        for setup in setups where !placed.contains(setup.id) {
+            placed.insert(setup.id)
+            var group = [setup]
+            // The linked partner first; otherwise the opposite face with the same objects
+            let objectIDs = Set(setup.items.map(\.objectID))
+            let linked = setups.first(where: { !placed.contains($0.id)
+                                                && ($0.id == setup.oppositeID || $0.oppositeID == setup.id) })
+            let sameObjects = setups.first(where: { other in
+                !placed.contains(other.id)
+                    && setup.face != nil
+                    && other.face == setup.face?.opposite
+                    && Set(other.items.map(\.objectID)) == objectIDs
+            })
+            if let partner = linked ?? sameObjects {
+                placed.insert(partner.id)
+                group.append(partner)
+            }
+            groups.append(group)
+        }
+        return groups
     }
 
     /// The operations of a setup. One without a setup, or whose setup is gone, belongs to the first.
