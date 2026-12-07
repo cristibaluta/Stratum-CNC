@@ -151,6 +151,10 @@ struct RenderObject: Identifiable {
     /// together with the STEP models, but share the `.faceOverlay` role with selection boxes and
     /// toolpaths, which must not move the framing.
     var isFitContent = false
+    /// Keeps the object the same size on screen at any zoom. `points` are then `anchor + offset`
+    /// where the offset is measured in screen points (1 unit = 1 point), and the renderer scales
+    /// the offsets about the anchor to the current zoom. CAM's selection handle uses it.
+    var screenSizeAnchor: SIMD3<Float>? = nil
 }
 
 /// Which edges an object's `occluderFaces` can hide.

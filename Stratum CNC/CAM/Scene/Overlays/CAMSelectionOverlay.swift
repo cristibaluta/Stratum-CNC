@@ -31,10 +31,10 @@ enum CAMSelectionOverlay {
     /// Width of the handle's ring and cross, in points on screen.
     static let handleLineWidth: Float = 2
 
-    // The handle's size in the object's local units, so it scales with the object. A bit smaller
-    // than `CenterShapeLayer`'s (3.5 and 7): it only has to be seen and grabbed.
-    private static let handleRadius: CGFloat = 2.5
-    private static let handleCrossSize: CGFloat = 5
+    // The handle's size in points on screen: it stays this size at any zoom (and whatever the
+    // object's scale), see `RenderObject.screenSizeAnchor`.
+    private static let handleRadius: Float = 4
+    private static let handleCrossSize: Float = 8
     private static let handleSegments = 24
 
     /// Dashed box + handle for one selected object. Handle first: with all
@@ -59,28 +59,13 @@ enum CAMSelectionOverlay {
             SIMD3<Float>(x, y, 0)
         }
 
-        let center = origin + size / 2
-        let radius = Float(handleRadius)
-        let cross = Float(handleCrossSize)
-
-        var handle: [SIMD3<Float>] = []
-        for i in 0..<handleSegments {
-            let a0 = Float(i) / Float(handleSegments) * 2 * .pi
-            let a1 = Float(i + 1) / Float(handleSegments) * 2 * .pi
-            handle.append(point(center.x + radius * cos(a0), center.y + radius * sin(a0)))
-            handle.append(point(center.x + radius * cos(a1), center.y + radius * sin(a1)))
-        }
-        handle.append(point(center.x - cross, center.y))
-        handle.append(point(center.x + cross, center.y))
-        handle.append(point(center.x, center.y - cross))
-        handle.append(point(center.x, center.y + cross))
+        let center = point(origin.x + size.x / 2, origin.y + size.y / 2)
 
         let corners = [point(origin.x, origin.y), point(origin.x + size.x, origin.y),
                        point(origin.x + size.x, origin.y + size.y), point(origin.x, origin.y + size.y)]
 
         // Handle first, like `renderObjects(for:)`: it should win where lines coincide
-        return [RenderObject(role: .faceOverlay, points: handle, color: handleColor, primitive: .lineList,
-                             lineWidth: handleLineWidth),
+        return [handleObject(at: center, color: handleColor, role: .faceOverlay),
                 RenderObject(role: .faceOverlay, points: closedSegments(corners), color: boxColor,
                              primitive: .lineList, isDashed: true, dashLength: dashLength,
                              lineWidth: boxLineWidth)]
@@ -111,28 +96,33 @@ enum CAMSelectionOverlay {
     /// A ring plus a cross, as disconnected segments, `handleLineWidth` wide. No filled dot like
     /// the CoreAnimation one — QA item.
     private static func rotationHandle(for object: D2_Object, color: SIMD4<Float>) -> RenderObject {
-        let cx = object.originalSize.width / 2
-        let cy = object.originalSize.height / 2
+        let center = simd(object.worldPoint(fromLocal: CGPoint(x: object.originalSize.width / 2,
+                                                                 y: object.originalSize.height / 2)))
+        return handleObject(at: center, color: color, role: nil)
+    }
 
-        func local(_ dx: CGFloat, _ dy: CGFloat) -> SIMD3<Float> {
-            simd(object.worldPoint(fromLocal: CGPoint(x: cx + dx, y: cy + dy)))
+    /// The handle's ring and cross around `center`, `handleRadius` and `handleCrossSize` points big.
+    private static func handleObject(at center: SIMD3<Float>,
+                                     color: SIMD4<Float>,
+                                     role: RenderRole?) -> RenderObject {
+        func offset(_ dx: Float, _ dy: Float) -> SIMD3<Float> {
+            center + SIMD3<Float>(dx, dy, 0)
         }
 
         var points: [SIMD3<Float>] = []
-
         for i in 0..<handleSegments {
-            let a0 = CGFloat(i) / CGFloat(handleSegments) * 2 * .pi
-            let a1 = CGFloat(i + 1) / CGFloat(handleSegments) * 2 * .pi
-            points.append(local(handleRadius * cos(a0), handleRadius * sin(a0)))
-            points.append(local(handleRadius * cos(a1), handleRadius * sin(a1)))
+            let a0 = Float(i) / Float(handleSegments) * 2 * .pi
+            let a1 = Float(i + 1) / Float(handleSegments) * 2 * .pi
+            points.append(offset(handleRadius * cos(a0), handleRadius * sin(a0)))
+            points.append(offset(handleRadius * cos(a1), handleRadius * sin(a1)))
         }
+        points.append(offset(-handleCrossSize, 0))
+        points.append(offset(handleCrossSize, 0))
+        points.append(offset(0, -handleCrossSize))
+        points.append(offset(0, handleCrossSize))
 
-        points.append(local(-handleCrossSize, 0))
-        points.append(local(handleCrossSize, 0))
-        points.append(local(0, -handleCrossSize))
-        points.append(local(0, handleCrossSize))
-
-        return RenderObject(points: points, color: color, primitive: .lineList, lineWidth: handleLineWidth)
+        return RenderObject(role: role, points: points, color: color, primitive: .lineList,
+                            lineWidth: handleLineWidth, screenSizeAnchor: center)
     }
 
     private static func simd(_ point: CGPoint) -> SIMD3<Float> {

@@ -52,6 +52,8 @@ private struct RenderBatch {
     /// Height range of the coated-tool rainbow, if this batch's solid has one (see
     /// `RenderObject.coatingZRange`).
     var coatingZRange: SIMD2<Float>? = nil
+    /// See `RenderObject.screenSizeAnchor`.
+    var screenSizeAnchor: SIMD3<Float>? = nil
 }
 
 /// GPU-backed draw call for the heightmap surface — separate from
@@ -451,7 +453,8 @@ class MetalRenderer: NSObject {
                            hiddenLineStyle: object.hiddenLineStyle,
                            lineWidth: object.lineWidth,
                            occluderScope: object.occluderScope,
-                           coatingZRange: object.coatingZRange)
+                           coatingZRange: object.coatingZRange,
+                           screenSizeAnchor: object.screenSizeAnchor)
     }
 
     /// Expands a `RenderObject`'s points into GPU vertices, accumulating
@@ -934,7 +937,16 @@ private extension MetalRenderer {
         // track the same shift as the toolpath it's following. The stock
         // box, axes, and the workbed/anchor fixtures are drawn at their true
         // position regardless — see `drawOffset(for:)`.
-        var uniforms = Uniforms(modelViewProjectionMatrix: partMVP(mvp, for: batch.role),
+        var matrix = partMVP(mvp, for: batch.role)
+        if let anchor = batch.screenSizeAnchor, pixelsPerUnit > 0 {
+            // The batch's offsets from its anchor are in screen points: one point is this many
+            // model units at the current zoom. Scaling about the anchor keeps it where it is.
+            let unitsPerPoint = pixelScale / pixelsPerUnit
+            var about = simd_float4x4(diagonal: SIMD4<Float>(unitsPerPoint, unitsPerPoint, unitsPerPoint, 1))
+            about.columns.3 = SIMD4<Float>(anchor * (1 - unitsPerPoint), 1)
+            matrix = matrix * about
+        }
+        var uniforms = Uniforms(modelViewProjectionMatrix: matrix,
                                 dashLength: dashLength,
                                 offset: drawOffset(for: batch.role),
                                 alpha: alpha)
