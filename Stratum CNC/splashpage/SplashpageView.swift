@@ -53,10 +53,10 @@ struct SplashpageView: View {
             }
             .padding(32)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            // The system search field (as in the library windows). It must be inside the
+            // NavigationStack: `searchable` attaches to the enclosing navigation container.
+            .searchable(text: $query, placement: .toolbar, prompt: "Search projects or stock")
             .toolbar {
-                ToolbarItem(placement: .principal) {
-                    searchField
-                }
                 ToolbarItem(placement: .primaryAction) {
                     AppearanceToggle(isDarkMode: $appModel.isDarkMode)
                 }
@@ -280,32 +280,6 @@ struct SplashpageView: View {
                 .padding(.horizontal, -6)
             }
         }
-    }
-
-    /// Toolbar search: filters the projects by name or stock.
-    private var searchField: some View {
-        HStack(spacing: 6) {
-            Image(systemName: "magnifyingglass")
-                .foregroundStyle(.secondary)
-
-            TextField("Search projects or stock", text: $query)
-                .textFieldStyle(.plain)
-
-            if !query.isEmpty {
-                Button {
-                    query = ""
-                } label: {
-                    Image(systemName: "xmark.circle.fill")
-                        .foregroundStyle(.secondary)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Clear search")
-            }
-        }
-        .padding(.horizontal, 8)
-        .padding(.vertical, 4)
-        .frame(width: 280)
-        .background(Color.secondary.opacity(0.15), in: RoundedRectangle(cornerRadius: 6))
     }
 
     /// Case-insensitive, any order: "alu 100" finds an aluminum project with a 100 mm stock.
