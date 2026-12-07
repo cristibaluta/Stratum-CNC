@@ -159,7 +159,7 @@ struct SetupOperations: View {
             }
 
             OperationIcon(kind: operation.options.kind, isRest: operation.options.isRest, size: 12)
-                .foregroundStyle(isActive ? AnyShapeStyle(.secondary) : AnyShapeStyle(.tertiary))
+                .foregroundStyle(isActive ? Color.red : Color.red.opacity(0.5))
                 .frame(width: 20)
 
             Text(operation.name)
