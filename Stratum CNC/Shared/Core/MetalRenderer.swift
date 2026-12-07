@@ -207,10 +207,11 @@ class MetalRenderer: NSObject {
         autoFit = nil
     }
 
-    /// What the last automatic fit left behind: the camera it set, what it framed (see
-    /// `fitContentSignature`) and the view's size. While the camera is still exactly like this the
-    /// person hasn't touched it, so a model that is still arriving or a view that is still being
-    /// laid out gets framed again instead of being left off-centre.
+    /// What the last automatic fit left behind: the camera it set, how much it framed (see
+    /// `fitContentSize`; the most there has been since the fit was asked for) and the view's size.
+    /// While the camera is still exactly like this the person hasn't touched it, so a model that
+    /// is still arriving or a view that is still being laid out gets framed again instead of being
+    /// left off-centre. Content going away (bodies a selected setup leaves out) never moves the camera.
     private struct AutoFit {
         var target: SIMD3<Float>
         var distance: Float
@@ -774,16 +775,18 @@ class MetalRenderer: NSObject {
         guard let extents = contentExtents(of: lastObjects) else {
             return
         }
-        let content = fitContentSignature()
+        let content = fitContentSize()
+        let framedBefore = autoFit?.content ?? 0
 
         if hasFittedInitialContent {
             // Already framed. Frame again only if the person hasn't touched the camera since and
-            // the model has changed (more of it arrived) or the view was resized meanwhile.
+            // more of the model arrived than was ever framed, or the view was resized meanwhile.
+            // Less of it (a setup leaves bodies out) or the same again is not a reason to move.
             guard let last = autoFit,
                   camera.target == last.target,
                   camera.distance == last.distance,
                   camera.orientation.vector == last.orientation.vector,
-                  content != last.content || pointSize != last.size else {
+                  content > last.content || pointSize != last.size else {
                 return
             }
         }
@@ -808,23 +811,16 @@ class MetalRenderer: NSObject {
         autoFit = AutoFit(target: camera.target,
                           distance: camera.distance,
                           orientation: camera.orientation,
-                          content: content,
+                          content: max(framedBefore, content),
                           size: pointSize)
     }
 
-    /// Identifies what the fit frames (which objects, how much geometry in each), to tell
-    /// "the model changed" from "the same model".
-    private func fitContentSignature() -> Int {
-        var hasher = Hasher()
-        for object in lastObjects {
-            guard isFitted(object) else {
-                continue
-            }
-            hasher.combine(object.id)
-            hasher.combine(object.points.count)
-            hasher.combine(object.solidTriangles.count)
+    /// How much geometry the fit frames (points and solid triangles of the objects it includes), to
+    /// tell "more of the model arrived" from "the same model, or less of it".
+    private func fitContentSize() -> Int {
+        lastObjects.reduce(0) { total, object in
+            isFitted(object) ? total + object.points.count + object.solidTriangles.count : total
         }
-        return hasher.finalize()
     }
 
     /// Where the XYZ axes meet, as drawn; `nil` when the axes aren't on the canvas.
