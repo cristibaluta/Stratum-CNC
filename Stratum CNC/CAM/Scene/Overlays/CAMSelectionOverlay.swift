@@ -25,10 +25,16 @@ enum CAMSelectionOverlay {
     /// visual parity is step 5.
     static let dashLength: Float = 6
 
-    // Same numbers as `CenterShapeLayer`, in the object's local units, so
-    // the handle scales with the object exactly as it does today.
-    private static let handleRadius: CGFloat = 3.5
-    private static let handleCrossSize: CGFloat = 7
+    /// Width of the dashed box in points on screen, at any zoom.
+    static let boxLineWidth: Float = 2
+
+    /// Width of the handle's ring and cross, in points on screen.
+    static let handleLineWidth: Float = 2
+
+    // The handle's size in the object's local units, so it scales with the object. A bit smaller
+    // than `CenterShapeLayer`'s (3.5 and 7): it only has to be seen and grabbed.
+    private static let handleRadius: CGFloat = 2.5
+    private static let handleCrossSize: CGFloat = 5
     private static let handleSegments = 24
 
     /// Dashed box + handle for one selected object. Handle first: with all
@@ -70,30 +76,40 @@ enum CAMSelectionOverlay {
         handle.append(point(center.x, center.y + cross))
 
         let corners = [point(origin.x, origin.y), point(origin.x + size.x, origin.y),
-                       point(origin.x + size.x, origin.y + size.y), point(origin.x, origin.y + size.y),
-                       point(origin.x, origin.y)]
+                       point(origin.x + size.x, origin.y + size.y), point(origin.x, origin.y + size.y)]
 
         // Handle first, like `renderObjects(for:)`: it should win where lines coincide
-        return [RenderObject(role: .faceOverlay, points: handle, color: handleColor, primitive: .lineList),
-                RenderObject(role: .faceOverlay, points: corners, color: boxColor,
-                             primitive: .lineStrip, isDashed: true, dashLength: dashLength)]
+        return [RenderObject(role: .faceOverlay, points: handle, color: handleColor, primitive: .lineList,
+                             lineWidth: handleLineWidth),
+                RenderObject(role: .faceOverlay, points: closedSegments(corners), color: boxColor,
+                             primitive: .lineList, isDashed: true, dashLength: dashLength,
+                             lineWidth: boxLineWidth)]
+    }
+
+    /// The outline through `corners` as disconnected segments, closed back to the first corner.
+    /// Wide lines are drawn for line lists only; the dash runs on across the segments because
+    /// each one starts where the last ended.
+    private static func closedSegments<Point>(_ corners: [Point]) -> [Point] {
+        corners.indices.flatMap { i in
+            [corners[i], corners[(i + 1) % corners.count]]
+        }
     }
 
     private static func selectionBox(for object: D2_Object, color: SIMD4<Float>) -> RenderObject {
         let w = object.originalSize.width
         let h = object.originalSize.height
         let corners = [CGPoint(x: 0, y: 0), CGPoint(x: w, y: 0),
-                       CGPoint(x: w, y: h), CGPoint(x: 0, y: h),
-                       CGPoint(x: 0, y: 0)]
-        return RenderObject(points: corners.map { simd(object.worldPoint(fromLocal: $0)) },
+                       CGPoint(x: w, y: h), CGPoint(x: 0, y: h)]
+        return RenderObject(points: closedSegments(corners.map { simd(object.worldPoint(fromLocal: $0)) }),
                             color: color,
-                            primitive: .lineStrip,
+                            primitive: .lineList,
                             isDashed: true,
-                            dashLength: dashLength)
+                            dashLength: dashLength,
+                            lineWidth: boxLineWidth)
     }
 
-    /// A ring plus a cross, as disconnected segments. Hairlines only, so no
-    /// filled dot like the CoreAnimation one — QA item.
+    /// A ring plus a cross, as disconnected segments, `handleLineWidth` wide. No filled dot like
+    /// the CoreAnimation one — QA item.
     private static func rotationHandle(for object: D2_Object, color: SIMD4<Float>) -> RenderObject {
         let cx = object.originalSize.width / 2
         let cy = object.originalSize.height / 2
@@ -116,7 +132,7 @@ enum CAMSelectionOverlay {
         points.append(local(0, -handleCrossSize))
         points.append(local(0, handleCrossSize))
 
-        return RenderObject(points: points, color: color, primitive: .lineList)
+        return RenderObject(points: points, color: color, primitive: .lineList, lineWidth: handleLineWidth)
     }
 
     private static func simd(_ point: CGPoint) -> SIMD3<Float> {
