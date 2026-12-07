@@ -71,9 +71,9 @@ struct PanelObjectsInspector: View {
 
     /// The focused object: its row is highlighted (its face up, position and size are in the right-hand panel).
     var focusedObjectID: UUID?
-    /// A plain click on an object's row: focuses it and opens its first setup.
+    /// A plain click on an object's row: selects it and opens its properties panel.
     var onSelectObject: ((UUID) -> Void)?
-    /// The pencil / hover button: opens the object's properties panel.
+    /// "Edit…" in an object's context menu: opens its properties panel.
     var onEditObject: ((UUID) -> Void)?
     /// A setup is the selection (and not an object): only one of the two is highlighted.
     var isSetupSelected = false
@@ -83,8 +83,6 @@ struct PanelObjectsInspector: View {
     /// How far the rows sit in from the section header (the chevron's width)
     private static let indent: CGFloat = 18
 
-    /// The object row under the pointer, which shows its pencil
-    @State private var hoveredRowID: UUID?
     /// The files whose bodies are listed (the others are collapsed)
     @State private var expandedGroups: Set<UUID> = []
     /// "Add Setup" in an object's context menu: a new setup on a face for that object.
@@ -344,21 +342,6 @@ struct PanelObjectsInspector: View {
         }
     }
 
-    private func editButton(for id: UUID, name: String) -> some View {
-        Button {
-            onEditObject?(id)
-        } label: {
-            Image(systemName: "pencil")
-                .font(.system(size: 11, weight: .medium))
-                .padding(2)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.borderless)
-        .foregroundStyle(.secondary)
-        .opacity(hoveredRowID == id ? 1 : 0)
-        .help("Edit \(name)")
-    }
-
     private func objectRow(_ object: D2_Object) -> some View {
         HStack(spacing: 4) {
             // The hide button is switched off for now, it may come back.
@@ -388,17 +371,8 @@ struct PanelObjectsInspector: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-
-            editButton(for: object.id, name: object.name)
         }
         .inspectorListRow(isSelected: isRowSelected(object.id))
-        .onHover { inside in
-            if inside {
-                hoveredRowID = object.id
-            } else if hoveredRowID == object.id {
-                hoveredRowID = nil
-            }
-        }
         .contextMenu {
             Button {
                 onEditObject?(object.id)
@@ -444,17 +418,8 @@ struct PanelObjectsInspector: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-
-            editButton(for: model.id, name: model.name)
         }
         .inspectorListRow(isSelected: isRowSelected(model.id) || (model.sourceID != nil && selectedStepModelID == model.sourceID))
-        .onHover { inside in
-            if inside {
-                hoveredRowID = model.id
-            } else if hoveredRowID == model.id {
-                hoveredRowID = nil
-            }
-        }
         .help(model.detail.map { "\(model.name) — \($0)" } ?? model.name)
         .contextMenu {
             Button {

@@ -90,6 +90,13 @@ struct CAMView: View {
                 camModel.isSetupSelected = false
             }
         }
+        // Selecting an object or a body on the canvas opens its properties, like a click in the list
+        .onChange(of: camModel.canvasState.selectedObjectIDs) { _, _ in
+            openPropertiesOfSelection()
+        }
+        .onChange(of: camModel.stepWorkspace.selectedModelID) { _, _ in
+            openPropertiesOfSelection()
+        }
         // Clicking empty canvas deselects: the properties panel closes with it
         .onChange(of: camModel.canvasState.selectedObjectIDs.isEmpty && camModel.stepWorkspace.selectedModelID == nil) { _, isEmpty in
             if isEmpty {
@@ -438,6 +445,19 @@ struct CAMView: View {
             + stepModelItems.map { PanelSetups.ObjectItem(id: $0.id, name: $0.name) }
     }
 
+    /// Opens the properties panel for what is selected: the one 2D object, or the STEP body or file
+    /// when no 2D object is. Several objects selected together (to combine them) open nothing.
+    private func openPropertiesOfSelection() {
+        let objects = camModel.canvasState.selectedObjectIDs
+        if objects.count == 1, let id = objects.first {
+            editingSetupID = nil
+            editingObjectID = id
+        } else if objects.isEmpty, let model = camModel.stepWorkspace.selectedModelID {
+            editingSetupID = nil
+            editingObjectID = model
+        }
+    }
+
     /// The objects, their setups and the STEP models, in the list on the left.
     private var inspectorPanel: some View {
         // The list shows the canvas's selection (several objects can be selected to combine them)
@@ -511,7 +531,8 @@ struct CAMView: View {
             },
             focusedObjectID: camModel.focusedObjectID,
             onSelectObject: { id in
-                editingObjectID = nil
+                // Selecting an object or a body opens its properties
+                editingSetupID = nil
                 let focusChanges = id != camModel.focusedObjectID
                 if focusChanges {
                     camModel.skipsFlipAnimation = true
@@ -525,6 +546,7 @@ struct CAMView: View {
                     camModel.canvasState.clearSelection()
                     camModel.stepWorkspace.select(model: id)
                 }
+                editingObjectID = id
             },
             onEditObject: { id in
                 editingSetupID = nil
