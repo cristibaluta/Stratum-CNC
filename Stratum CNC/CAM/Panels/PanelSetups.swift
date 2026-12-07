@@ -263,18 +263,6 @@ struct PanelSetups: View {
         hoveredSetupID == setup.id || choosingOperationFor == setup.id
     }
 
-    /// A filled stack of layers with the setup's face highlighted. A setup at any other angle than
-    /// a face (no `face`) gets the middle layer, like the sides.
-    private static func icon(for setup: Setup) -> String {
-        switch setup.face {
-            case .top:
-                return "square.3.layers.3d.top.filled"
-            case .bottom:
-                return "square.3.layers.3d.bottom.filled"
-            default:
-                return "square.3.layers.3d.middle.filled"
-        }
-    }
 
     private func setupHeader(_ setup: Setup) -> some View {
         HStack(spacing: 4) {
@@ -298,9 +286,9 @@ struct PanelSetups: View {
                 onSelectSetup?(setup.id)
             } label: {
                 HStack(spacing: 6) {
-                    // The stock as layers, the one the setup cuts from filled: top, bottom or a side
-                    Image(systemName: Self.icon(for: setup))
-                        .font(.system(size: 12))
+                    // The stock as a cube with the face the setup cuts filled
+                    SetupFaceIcon(face: setup.face)
+                        .frame(width: 14, height: 14)
                         .foregroundStyle(Color.accentColor)
                     // Only the active setup reads as such; the others recede
                     Text(setup.name)
@@ -474,6 +462,56 @@ struct PanelSetups: View {
             }
         } label: {
             Label(title, systemImage: systemImage)
+        }
+    }
+}
+
+/// An isometric cube with one face filled solid and the other two visible faces faint.
+/// Top, Front and Right are seen from above; Bottom, Left and Back from below, so each
+/// of the six faces has its own icon. A setup that isn't on a plain face gets the top.
+private struct SetupFaceIcon: View {
+
+    let face: SetupFace?
+
+    /// Which of the three visible quads is filled: 0 = upper, 1 = left, 2 = right.
+    private var filledQuad: Int {
+        switch face {
+            case .front, .left:  return 1
+            case .right, .back:  return 2
+            default:             return 0
+        }
+    }
+
+    private var seenFromBelow: Bool {
+        switch face {
+            case .bottom, .left, .back: return true
+            default:                    return false
+        }
+    }
+
+    var body: some View {
+        Canvas { context, size in
+            let r = min(size.width, size.height) / 2
+            let c = CGPoint(x: size.width / 2, y: size.height / 2)
+            let dx = r * 0.866
+            let dy = r * 0.5
+            let top = CGPoint(x: c.x, y: c.y - r)
+            let upRight = CGPoint(x: c.x + dx, y: c.y - dy)
+            let lowRight = CGPoint(x: c.x + dx, y: c.y + dy)
+            let bottom = CGPoint(x: c.x, y: c.y + r)
+            let lowLeft = CGPoint(x: c.x - dx, y: c.y + dy)
+            let upLeft = CGPoint(x: c.x - dx, y: c.y - dy)
+            let quads = [[top, upRight, c, upLeft],
+                         [upLeft, c, bottom, lowLeft],
+                         [c, upRight, lowRight, bottom]]
+            for (index, points) in quads.enumerated() {
+                var path = Path()
+                // Seen from below the cube is mirrored vertically
+                let mapped = points.map { seenFromBelow ? CGPoint(x: $0.x, y: size.height - $0.y) : $0 }
+                path.addLines(mapped)
+                path.closeSubpath()
+                context.opacity = index == filledQuad ? 1 : 0.3; context.fill(path, with: .foreground)
+            }
         }
     }
 }
