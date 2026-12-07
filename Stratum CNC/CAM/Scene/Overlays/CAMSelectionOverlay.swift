@@ -33,8 +33,8 @@ enum CAMSelectionOverlay {
 
     // The handle's size in points on screen: it stays this size at any zoom (and whatever the
     // object's scale), see `RenderObject.screenSizeAnchor`.
-    private static let handleRadius: Float = 4
-    private static let handleCrossSize: Float = 8
+    private static let handleRadius: Float = 8
+    private static let handleCrossSize: Float = 16
     private static let handleSegments = 24
 
     /// Dashed box + handle for one selected object. Handle first: with all
