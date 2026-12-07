@@ -130,9 +130,9 @@ struct ToolsLib_Sheet: View {
             Text(importMessage ?? "")
         }
         .frame(minWidth: Self.minSheetWidth, minHeight: Self.sheetHeight, maxHeight: isResizable ? .infinity : Self.sheetHeight)
-        .libraryWindowChrome(isWindow: isResizable, title: "Tool Library") {
-            ToolSearchField(query: $store.filter.query)
-        }
+        .libraryWindowChrome(isWindow: isResizable, title: "Tool Library",
+                             searchText: $store.filter.query,
+                             prompt: "Search name or diameter")
     }
 
     /// List and editor. A plain two-column layout in a window; a split view elsewhere.

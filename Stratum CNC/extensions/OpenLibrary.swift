@@ -150,12 +150,13 @@ private struct LibraryNavigationTitle: ViewModifier {
 /// In a library window the header lives in the window bar: the library's name (and an optional
 /// subtitle) as the window title, the search field on the right. As a sheet or popover
 /// (`isWindow == false`) nothing changes.
-private struct LibraryWindowChrome<Search: View>: ViewModifier {
+private struct LibraryWindowChrome: ViewModifier {
 
     let isWindow: Bool
     let title: String
     let subtitle: String?
-    let search: Search
+    let searchText: Binding<String>
+    let prompt: String
 
     @ViewBuilder
     func body(content: Content) -> some View {
@@ -164,12 +165,8 @@ private struct LibraryWindowChrome<Search: View>: ViewModifier {
                 .environment(\.stIsLibraryWindow, true)
                 .navigationTitle(title)
                 .navigationSubtitle(subtitle ?? "")
-                .toolbar {
-                    ToolbarItem(placement: .primaryAction) {
-                        search
-                            .frame(width: 280)
-                    }
-                }
+                // The system search field: correct padding, focus ring and clear button.
+                .searchable(text: searchText, placement: .toolbar, prompt: prompt)
         } else {
             content
         }
@@ -181,12 +178,14 @@ extension View {
     /// Moves the library's header (title, optional subtitle, search) into the window bar when
     /// shown in a window. No-op elsewhere.
     @ViewBuilder
-    func libraryWindowChrome<Search: View>(isWindow: Bool,
-                                           title: String,
-                                           subtitle: String? = nil,
-                                           @ViewBuilder search: () -> Search) -> some View {
+    func libraryWindowChrome(isWindow: Bool,
+                             title: String,
+                             subtitle: String? = nil,
+                             searchText: Binding<String>,
+                             prompt: String) -> some View {
         #if os(macOS)
-        modifier(LibraryWindowChrome(isWindow: isWindow, title: title, subtitle: subtitle, search: search()))
+        modifier(LibraryWindowChrome(isWindow: isWindow, title: title, subtitle: subtitle,
+                                     searchText: searchText, prompt: prompt))
         #else
         self
         #endif

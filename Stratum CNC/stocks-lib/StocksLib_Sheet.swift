@@ -88,9 +88,9 @@ struct StocksLib_Sheet: View {
         .frame(minWidth: Self.minSheetWidth, minHeight: Self.sheetHeight, maxHeight: isResizable ? .infinity : Self.sheetHeight)
         .libraryWindowChrome(isWindow: isResizable,
                              title: "Stock Library",
-                             subtitle: store.stocks.count == 1 ? "1 stock" : "\(store.stocks.count) stocks") {
-            StockSearchField(query: $store.filter.query)
-        }
+                             subtitle: store.stocks.count == 1 ? "1 stock" : "\(store.stocks.count) stocks",
+                             searchText: $store.filter.query,
+                             prompt: "Search name, material or size")
     }
 
     /// List and editor. A plain two-column layout in a window; a split view elsewhere.
