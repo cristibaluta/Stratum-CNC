@@ -27,7 +27,6 @@ struct StockEditorView: View {
 
 private extension StockEditorView {
 
-    /// The stock's name, editable (the list rows show it, but it is only changed here).
     var headerSection: some View {
         Section {
             TextField("Name", text: $draft.name, prompt: Text("Stock name"))
@@ -35,31 +34,6 @@ private extension StockEditorView {
                 .font(.title3.weight(.semibold))
                 .labelsHidden()
         }
-    }
-
-    var availabilitySection: some View {
-        Section("Availability") {
-            QuantityField(title: "Quantity", value: $draft.quantity, range: 0...999)
-
-            HStack {
-                TextField("Link", text: linkBinding)
-                Button {
-                    if let url = draft.linkURL {
-                        openURL(url)
-                    }
-                } label: {
-                    Label("Buy", systemImage: "cart")
-                }
-                .disabled(draft.linkURL == nil)
-            }
-        }
-    }
-
-    var linkBinding: Binding<String> {
-        Binding(
-            get: { draft.link ?? "" },
-            set: { draft.link = $0.isEmpty ? nil : $0 }
-        )
     }
 }
 
@@ -176,5 +150,33 @@ private extension StockEditorView {
                                  ),
                                  unit: "mm")
         }
+    }
+}
+
+private extension StockEditorView {
+
+    var availabilitySection: some View {
+        Section("Availability") {
+            QuantityField(title: "Quantity", value: $draft.quantity, range: 0...999)
+
+            HStack {
+                TextField("Link", text: linkBinding)
+                Button {
+                    if let url = draft.linkURL {
+                        openURL(url)
+                    }
+                } label: {
+                    Label("Buy", systemImage: "cart")
+                }
+                .disabled(draft.linkURL == nil)
+            }
+        }
+    }
+
+    var linkBinding: Binding<String> {
+        Binding(
+            get: { draft.link ?? "" },
+            set: { draft.link = $0.isEmpty ? nil : $0 }
+        )
     }
 }

@@ -67,39 +67,39 @@ private extension ToolEditorView {
     var geometrySection: some View {
         Section("Geometry") {
             HStack {
-                VStack {
-                    Picker("Type", selection: $tool.type) {
-                        ForEach(ToolType.allCases, id: \.self) { type in
-                            Text(type.displayName)
-                                .tag(type)
+                    Form {
+                        Picker("Type", selection: $tool.type) {
+                            ForEach(ToolType.allCases, id: \.self) { type in
+                                Text(type.displayName)
+                                    .tag(type)
+                            }
                         }
+                        //                    .frame(minWidth: 100, maxWidth: 180)
+
+                        Picker("Cutting Direction", selection: $tool.cuttingDirection) {
+                            Text("Not set")
+                                .tag(CuttingDirection?.none)
+                            ForEach(CuttingDirection.allCases, id: \.self) { direction in
+                                Text(direction.displayName)
+                                    .tag(CuttingDirection?.some(direction))
+                            }
+                        }
+                        //                    .frame(minWidth: 100, maxWidth: 220)
+
+                        OptionalCountField(title: "Number of Flutes", value: $tool.numberOfFlutes)
+                        //
+                        MeasurementField(title: "Shank Diameter (DS)", value: $tool.shankDiameter, unit: "mm")
+                        MeasurementField(title: "Tool Diameter (DC)", value: $tool.toolDiameter, unit: "mm")
+                        OptionalMeasurementField(title: "Cutting Height (H)", value: $tool.cuttingHeight, unit: "mm")
+                        OptionalMeasurementField(title: "Tool Length", value: $tool.toolLength, unit: "mm")
+                        typeSpecificFields
                     }
-                    .frame(minWidth: 100, maxWidth: 180)
 
-//                    Picker("Cutting Direction", selection: $tool.cuttingDirection) {
-//                        Text("Not set")
-//                            .tag(CuttingDirection?.none)
-//                        ForEach(CuttingDirection.allCases, id: \.self) { direction in
-//                            Text(direction.displayName)
-//                                .tag(CuttingDirection?.some(direction))
-//                        }
-//                    }
-//                    .frame(minWidth: 100, maxWidth: 220)
-
-                    OptionalCountField(title: "Number of Flutes", value: $tool.numberOfFlutes)
-//
-                    MeasurementField(title: "Shank Diameter (DS)", value: $tool.shankDiameter, unit: "mm")
-                    MeasurementField(title: "Tool Diameter (DC)", value: $tool.toolDiameter, unit: "mm")
-                    OptionalMeasurementField(title: "Cutting Height (H)", value: $tool.cuttingHeight, unit: "mm")
-                    OptionalMeasurementField(title: "Tool Length", value: $tool.toolLength, unit: "mm")
-
-                    typeSpecificFields
-                }
-
-                Spacer()
                 Divider()
 
+                Spacer()
                 diagramSection
+                Spacer()
             }
         }
     }

@@ -33,26 +33,26 @@ struct ToolListView: View {
                     tool: tool,
                     sourceName: sourcesByID[tool.sourceID]?.name
                 )
-                    // Skips rebuilding a row whose tool hasn't changed. Without it every row
-                    // is rebuilt each time the selection moves, and a row's title works
-                    // through the tool's name, group and presets.
-                    .equatable()
-                    .tag(tool.id)
-                    .contextMenu {
-                        Button {
-                            onDuplicate(tool)
-                        } label: {
-                            Label("Duplicate", systemImage: "plus.square.on.square")
-                        }
-
-                        Divider()
-
-                        Button(role: .destructive) {
-                            onDelete(tool)
-                        } label: {
-                            Label("Delete", systemImage: "trash")
-                        }
+                // Skips rebuilding a row whose tool hasn't changed. Without it every row
+                // is rebuilt each time the selection moves, and a row's title works
+                // through the tool's name, group and presets.
+                .equatable()
+                .tag(tool.id)
+                .contextMenu {
+                    Button {
+                        onDuplicate(tool)
+                    } label: {
+                        Label("Duplicate", systemImage: "plus.square.on.square")
                     }
+
+                    Divider()
+
+                    Button(role: .destructive) {
+                        onDelete(tool)
+                    } label: {
+                        Label("Delete", systemImage: "trash")
+                    }
+                }
             }
         }
         .scrollContentBackground(.hidden)
@@ -83,38 +83,6 @@ struct ToolListView: View {
                 }
             }
         }
-    }
-}
-
-// MARK: - Search
-
-/// The library's search box, shown in the sheet's top bar.
-struct ToolSearchField: View {
-
-    @Binding var query: String
-
-    var body: some View {
-        HStack(spacing: 6) {
-            Image(systemName: "magnifyingglass")
-                .foregroundStyle(.secondary)
-
-            TextField("Search name or diameter", text: $query)
-                .textFieldStyle(.plain)
-
-            if !query.isEmpty {
-                Button {
-                    query = ""
-                } label: {
-                    Image(systemName: "xmark.circle.fill")
-                        .foregroundStyle(.secondary)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Clear search")
-            }
-        }
-        .padding(.horizontal, 8)
-        .padding(.vertical, 5)
-        .background(Color.secondary.opacity(0.15), in: RoundedRectangle(cornerRadius: 6))
     }
 }
 
