@@ -331,6 +331,20 @@ class MetalRenderer: NSObject {
 
     /// "fit to screen" only this roles
     var fitIncludedRoles: Set<RenderRole> = []
+    /// Also frame the objects flagged `isFitContent` (CAM's flat shapes, when there is no STEP model).
+    var fitsFlaggedContent = false
+
+    /// Whether the fit frames `object`: its role is one of `fitIncludedRoles`, or it is flagged
+    /// content and `fitsFlaggedContent` is on.
+    private func isFitted(_ object: RenderObject) -> Bool {
+        if fitsFlaggedContent, object.isFitContent {
+            return true
+        }
+        guard let role = object.role else {
+            return false
+        }
+        return fitIncludedRoles.contains(role)
+    }
 
     /// Last built batch per `RenderObject.id`, so `updateGeometry` can tell
     /// "this is the same object, just with a different `visibleVertexCount`"
@@ -802,7 +816,7 @@ class MetalRenderer: NSObject {
     private func fitContentSignature() -> Int {
         var hasher = Hasher()
         for object in lastObjects {
-            guard let role = object.role, fitIncludedRoles.contains(role) else {
+            guard isFitted(object) else {
                 continue
             }
             hasher.combine(object.id)
@@ -841,7 +855,7 @@ class MetalRenderer: NSObject {
         }
 
         for object in objects {
-            guard let role = object.role, fitIncludedRoles.contains(role) else {
+            guard isFitted(object) else {
                 continue
             }
             // Frame things where they are drawn, not where they were built.

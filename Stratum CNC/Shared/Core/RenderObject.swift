@@ -146,6 +146,11 @@ struct RenderObject: Identifiable {
     /// When set, `solidTriangles` are drawn in the coated-tool rainbow instead of `color`:
     /// `x` is the height (z) where the colors start, `y` where they end. See `fragment_heightmap`.
     var coatingZRange: SIMD2<Float>? = nil
+    /// Counts as content for the camera's fit even though its role isn't in
+    /// `MetalRenderer.fitIncludedRoles`. CAM's flat shapes (DXF, SVG) set it: with no STEP model they
+    /// are the model, but they share the `.faceOverlay` role with selection boxes and toolpaths,
+    /// which must not move the framing.
+    var isFitContent = false
 }
 
 /// Which edges an object's `occluderFaces` can hide.

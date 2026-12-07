@@ -293,7 +293,10 @@ final class CAMSceneModel: ObservableObject {
         objects.reserveCapacity(objects.count + paths.count + 4)
 
         for path in paths where showsShapes && !path.renderObject.points.isEmpty {
-            objects.append(flat(path.renderObject))
+            var shape = flat(path.renderObject)
+            // What the camera frames when there is no STEP model (see `MetalRenderer.fitsFlaggedContent`)
+            shape.isFitContent = true
+            objects.append(shape)
         }
         if let toolpath {
             objects.append(toolpath)
