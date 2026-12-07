@@ -356,14 +356,17 @@ struct MachiningRunSheet: View {
             if model.uploader.isActive {
                 Button {} label: {
                     Label(sendProgressTitle, systemImage: "arrow.up.circle")
+                        .lineLimit(1)
+                        .frame(width: primaryButtonWidth)
                 }
-                .buttonStyle(WideProminentButtonStyle())
+                .prominentButtonStyle()
+                .controlSize(.large)
                 .disabled(true)
             } else if isSent {
                 // Press-and-hold, with no Return-key shortcut: this starts the
                 // machine, so it can't be reached by a stray keypress or click
                 // meant for "Send to Machine" a moment ago.
-                HoldToStartButton {
+                HoldToStartButton(width: primaryButtonWidth) {
                     model.startSentJob()
                     dismiss()
                 }
@@ -373,13 +376,20 @@ struct MachiningRunSheet: View {
                     sendNow()
                 } label: {
                     Label("Send to Machine", systemImage: "arrow.up.circle")
+                        .lineLimit(1)
+                        .frame(width: primaryButtonWidth)
                 }
-                .buttonStyle(WideProminentButtonStyle())
+                .prominentButtonStyle()
+                .controlSize(.large)
                 .keyboardShortcut(.defaultAction)
                 .disabled(!canSendNow)
             }
         }
     }
+
+    /// Wide enough for "Send to Machine" and "Sending… 42%" on one line; the same for all three
+    /// primary buttons, so the footer doesn't change size as the job goes through them.
+    private let primaryButtonWidth: CGFloat = 170
 
     // MARK: - Stock
 
@@ -734,9 +744,13 @@ struct MachiningRunSheet: View {
 /// Used for Start Job: a stray click or Return press shouldn't be enough to
 /// start the machine. Releasing early cancels; VoiceOver users get a plain
 /// activate action instead.
+///
+/// The button itself is the system's prominent one, so it has the shape and look of a native button
+/// on every OS; only the press-and-hold and the progress fill drawn over it are custom.
 @MainActor
 private struct HoldToStartButton: View {
 
+    let width: CGFloat
     let action: () -> Void
     private let duration = 0.8
 
@@ -745,22 +759,25 @@ private struct HoldToStartButton: View {
     @State private var holdTask: Task<Void, Never>?
 
     var body: some View {
-        ZStack {
-            RoundedRectangle(cornerRadius: 6)
-                .fill(Color.accentColor.opacity(isEnabled ? 1 : 0.35))
-            GeometryReader { proxy in
-                Rectangle()
-                    .fill(Color.white.opacity(0.3))
-                    .frame(width: proxy.size.width * progress)
-            }
-            .clipShape(RoundedRectangle(cornerRadius: 6))
+        // Only draws: the hold below is what starts the job, never this button's own click
+        Button {} label: {
             Label("Hold to Start", systemImage: "play.fill")
-                .font(.body.weight(.medium))
-                .foregroundStyle(.white)
                 .lineLimit(1)
+                .frame(width: width)
         }
-        .frame(width: 190, height: 30)
-        .contentShape(Rectangle())
+        .prominentButtonStyle()
+        .controlSize(.large)
+        .allowsHitTesting(false)
+        .overlay {
+            // The fill grows across the whole button, whatever padding the system style adds
+            GeometryReader { proxy in
+                Color.white.opacity(0.3)
+                    .frame(width: proxy.size.width * progress, height: proxy.size.height)
+            }
+            .clipShape(NativeButtonShape())
+            .allowsHitTesting(false)
+        }
+        .contentShape(NativeButtonShape())
         .gesture(
             DragGesture(minimumDistance: 0)
                 .onChanged { _ in begin() }
@@ -797,26 +814,5 @@ private struct HoldToStartButton: View {
         withAnimation(.easeOut(duration: 0.15)) {
             progress = 0
         }
-    }
-}
-
-/// Wide accent-colored footer button, sized to fit "Send to Machine" and
-/// "Sending… 42%" on one line (the stock footer button is narrower than its
-/// own label). Matches `HoldToStartButton`'s look so the swap isn't jarring.
-private struct WideProminentButtonStyle: ButtonStyle {
-
-    @Environment(\.isEnabled) private var isEnabled
-
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(.body.weight(.medium))
-            .foregroundStyle(.white)
-            .lineLimit(1)
-            .frame(width: 190, height: 30)
-            .background(
-                RoundedRectangle(cornerRadius: 6)
-                    .fill(Color.accentColor.opacity(isEnabled ? (configuration.isPressed ? 0.8 : 1) : 0.35))
-            )
-            .contentShape(Rectangle())
     }
 }

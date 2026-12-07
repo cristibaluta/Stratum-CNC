@@ -120,3 +120,34 @@ extension View {
         modifier(CanvasChrome())
     }
 }
+
+
+// MARK: - Native prominent buttons
+
+extension View {
+
+    /// The system's prominent (filled, tinted) button, in the shape each OS gives it: Liquid Glass on
+    /// macOS and iOS 26, the bordered-prominent look before. Use it instead of drawing a filled
+    /// rounded rectangle, so the button follows the platform's shape and states.
+    @ViewBuilder
+    func prominentButtonStyle() -> some View {
+        if #available(macOS 26.0, iOS 26.0, *) {
+            buttonStyle(.glassProminent)
+        } else {
+            buttonStyle(.borderedProminent)
+        }
+    }
+}
+
+/// The outline of the system's large prominent button: a capsule with Liquid Glass (macOS and iOS
+/// 26), a rounded rectangle before. For what has to follow a native button's edge, like the
+/// progress fill of a press-and-hold button drawn over a real one.
+struct NativeButtonShape: Shape {
+
+    func path(in rect: CGRect) -> Path {
+        if #available(macOS 26.0, iOS 26.0, *) {
+            return Capsule().path(in: rect)
+        }
+        return RoundedRectangle(cornerRadius: 6).path(in: rect)
+    }
+}

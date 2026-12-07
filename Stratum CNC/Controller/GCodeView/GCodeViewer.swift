@@ -407,7 +407,7 @@ struct GCodeViewer: View {
                     Label("Review & Start...", systemImage: "play.fill")
                         .font(.body.weight(.medium))
                 }
-                .buttonStyle(.borderedProminent)
+                .prominentButtonStyle()
                 .controlSize(.large)
                 .tint(.green)
                 .disabled(!canStartJob)
@@ -441,7 +441,7 @@ struct GCodeViewer: View {
             Label("Stop", systemImage: "stop.fill")
                 .font(.body.weight(.medium))
         }
-        .buttonStyle(.borderedProminent)
+        .prominentButtonStyle()
         .controlSize(.large)
         .tint(.red)
         .disabled(!canStop)
@@ -462,7 +462,7 @@ struct GCodeViewer: View {
                   systemImage: isPaused ? "play.fill" : "pause.fill")
                 .font(.body.weight(.medium))
         }
-        .buttonStyle(.borderedProminent)
+        .prominentButtonStyle()
         .controlSize(.large)
         .tint(isPaused ? .green : .orange)
         .help(isPaused ? "Resume the job" : "Pause the job — feed hold (!)")
