@@ -44,38 +44,14 @@ struct SetupOperations: View {
                 .padding(.vertical, 2)
         } else {
             VStack(alignment: .leading, spacing: 2) {
-                if isActive {
-                    columnHeader
-                }
                 rows(operations)
             }
-            // The same air above and below the rows. The active setup has the column labels
-            // on top, so it gets as much again below.
-            .padding(.top, 2)
-            .padding(.bottom, isActive ? Self.columnHeaderHeight + 4 : 2)
         }
     }
 
     /// The widths of the two value columns, shared by the header and the rows so the numbers line up.
-    private static let diameterWidth: CGFloat = 40
-    private static let depthWidth: CGFloat = 44
-    /// What the column labels take: their line and the gap under them.
-    private static let columnHeaderHeight: CGFloat = 11
-
-    /// Over the right-aligned values of the rows: the tool diameter and the final Z, both in mm.
-    private var columnHeader: some View {
-        HStack(spacing: 6) {
-            Spacer(minLength: 0)
-            Text("Ø mm")
-                .frame(width: Self.diameterWidth, alignment: .trailing)
-            Text("Z mm")
-                .frame(width: Self.depthWidth, alignment: .trailing)
-        }
-        .font(.system(size: 9))
-        .foregroundStyle(.tertiary)
-        .lineLimit(1)
-        .padding(.horizontal, 6)
-    }
+    private static let diameterWidth: CGFloat = 52
+    private static let depthWidth: CGFloat = 56
 
     // MARK: - Sending
 
@@ -170,11 +146,11 @@ struct SetupOperations: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
 
             // The tool's diameter and where the operation ends, in two muted, right-aligned
-            // columns under the header's "Ø mm" and "Z mm". The name gives way when narrow.
+            // columns. The name gives way when narrow.
             Group {
-                Text(Self.diameterText(of: operation))
+                Text("Ø " + Self.diameterText(of: operation))
                     .frame(width: Self.diameterWidth, alignment: .trailing)
-                Text(Self.endZText(of: operation))
+                Text("Z " + Self.endZText(of: operation))
                     .frame(width: Self.depthWidth, alignment: .trailing)
             }
             .foregroundStyle(.tertiary)
