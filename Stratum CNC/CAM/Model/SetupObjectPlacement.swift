@@ -173,7 +173,7 @@ extension CAMModel {
             }
             return
         }
-        guard let setup = setups.first(where: { $0.id == activeSetupID }),
+        guard let setup = placingSetup,
               effectiveOverride(for: id, in: setup) != nil else {
             stepWorkspace.setPosition(position, for: id)
             return

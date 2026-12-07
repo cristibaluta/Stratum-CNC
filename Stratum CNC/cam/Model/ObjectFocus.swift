@@ -2,9 +2,10 @@
 //  ObjectFocus.swift
 //  Stratum CNC
 //
-//  The Objects tree's selection: one focused object (always, once the project has objects) and
-//  the active setup. Every object has at least one setup of its own, a Top by default, so
-//  selecting an object opens that setup. The canvas keeps showing every object (only the eye hides one).
+//  The Objects tree's selection: one focused object (always, once the project has objects) or a
+//  setup. Every object has at least one setup of its own, a Top by default, but an object can be in
+//  several setups, so selecting an object activates none of them: no setup is active until one is
+//  selected. The canvas keeps showing every object (only the eye hides one).
 //
 
 import Foundation
@@ -34,7 +35,7 @@ extension CAMModel {
         seenObjectIDs.formUnion(ids)
         // An object imported into a project that already had one becomes the selection
         if hadObjects, focusedObjectID != nil, let imported = created.last {
-            focusObject(imported, keepingActiveSetup: false)
+            focusObject(imported)
             if canvasState.object(withID: imported) != nil {
                 stepWorkspace.selectedModelID = nil
                 canvasState.selectObject(imported)
@@ -61,7 +62,7 @@ extension CAMModel {
         if let focus = focusedObjectID, ids.contains(focus) || canvasState.object(withID: focus) != nil {
             return
         }
-        focusObject(ids[0], keepingActiveSetup: false)
+        focusObject(ids[0])
     }
 
     /// Repairs setups saved with object ids that no longer exist (a STEP body used to get a new id
@@ -102,20 +103,11 @@ extension CAMModel {
         }
     }
 
-    /// Focuses an object. Unless the active setup should stay (a click on the canvas), the object's
-    /// own first setup becomes the active one; the other objects stay visible.
-    func focusObject(_ id: UUID, keepingActiveSetup: Bool) {
+    /// Focuses an object. No setup is active while an object is selected (see `isSetupSelected`):
+    /// an object can be in several setups, so none is the one to show. The other objects stay visible.
+    func focusObject(_ id: UUID) {
         focusedObjectID = id
         isSetupSelected = false
-        let active = setups.first { $0.id == activeSetupID }
-        if keepingActiveSetup, let active, active.items.contains(where: { $0.objectID == id }) {
-            return
-        }
-        let own = setups.first { $0.items.count == 1 && $0.items[0].objectID == id }
-            ?? setups.first { $0.items.contains { $0.objectID == id } }
-        if let own, own.id != activeSetupID {
-            activateSetup(own.id)
-        }
     }
 
     /// After another setup became active: the focus follows it, unless it already is one of its objects.

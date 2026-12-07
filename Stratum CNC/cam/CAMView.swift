@@ -503,7 +503,7 @@ struct CAMView: View {
                 editingSetupID = nil
                 camModel.selectedOperationID = nil
                 if let first = camModel.stepWorkspace.groupBodies(ofModel: sourceID).first {
-                    camModel.focusObject(first, keepingActiveSetup: false)
+                    camModel.focusObject(first)
                 }
                 camModel.canvasState.clearSelection()
                 camModel.stepWorkspace.select(model: sourceID)
@@ -517,7 +517,7 @@ struct CAMView: View {
                     camModel.skipsFlipAnimation = true
                     DispatchQueue.main.async { camModel.skipsFlipAnimation = false }
                 }
-                camModel.focusObject(id, keepingActiveSetup: false)
+                camModel.focusObject(id)
                 if camModel.canvasState.object(withID: id) != nil {
                     camModel.stepWorkspace.selectedModelID = nil
                     camModel.canvasState.selectObject(id)
@@ -533,7 +533,7 @@ struct CAMView: View {
                     camModel.skipsFlipAnimation = true
                     DispatchQueue.main.async { camModel.skipsFlipAnimation = false }
                 }
-                camModel.focusObject(id, keepingActiveSetup: false)
+                camModel.focusObject(id)
                 if camModel.canvasState.object(withID: id) != nil {
                     camModel.stepWorkspace.selectedModelID = nil
                     camModel.canvasState.selectObject(id)
@@ -644,9 +644,10 @@ struct CAMView: View {
             onStepModelScale: { id, factor in
                 camModel.stepWorkspace.scaleModel(id, factor: factor)
             },
-            overriddenObjectIDs: Set(camModel.setups.first { $0.id == camModel.activeSetupID }?
+            // A setup's own positions are only in effect while the setup is selected
+            overriddenObjectIDs: Set(camModel.placingSetup?
                 .items.filter { $0.positionOverride != nil }.map(\.objectID) ?? []),
-            offersPlacementScope: camModel.setups.count > 1,
+            offersPlacementScope: camModel.setups.count > 1 && camModel.isSetupSelected,
             onPlacementOverrideChanged: { id, enabled in
                 camModel.setPlacementOverride(enabled, for: id)
             },
@@ -718,7 +719,8 @@ struct CAMView: View {
             // The objects that can have setups: everything except the alignment pins
             objects: setupObjects,
             setups: camModel.setups,
-            activeSetupID: camModel.activeSetupID,
+            // No setup is active while an object or a body is selected
+            activeSetupID: camModel.isSetupSelected ? camModel.activeSetupID : nil,
             editingSetupID: editingSetupID,
             operationCounts: Dictionary(camModel.operations.compactMap { operation in
                 operation.setupID.map { ($0, 1) }

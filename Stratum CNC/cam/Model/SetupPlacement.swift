@@ -6,7 +6,9 @@
 //
 //  The 2D canvas has one position per object, and the project file saves that one as the object's
 //  global placement. A setup can position an object itself (`SetupItem.positionOverride`; scale and
-//  rotation stay global), so the canvas shows the override while that setup is active:
+//  rotation stay global), so the canvas shows the override while that setup is selected in the tree.
+//  With an object or a body selected the setup is out of the way: everything is shown, and edited,
+//  at its global placement.
 //
 //   - `applyActivePlacement` moves the objects to the active setup's placement. The global one of an
 //     object shown at an override is kept in `globalPlacementShadow` meanwhile.
@@ -40,6 +42,12 @@ extension CAMModel {
         setups.first { $0.id == activeSetupID }
     }
 
+    /// The setup whose own positions are in effect: the active one, but only while it is selected.
+    /// Selecting an object or a body deactivates it, so they show and change their global position.
+    var placingSetup: Setup? {
+        isSetupSelected ? activeSetup : nil
+    }
+
     /// The 2D objects the active setup can place by itself (not the parametric ones).
     private var placeableObjects: [D2_Object] {
         canvasState.objects.filter { !$0.isParametric }
@@ -57,6 +65,7 @@ extension CAMModel {
         // object selected, or nothing, every object is (only the eye hides one). The fixtures are in
         // the setups that use them, those on the stock they are attached to.
         let restricts = isSetupSelected
+        let placing = placingSetup
         for object in canvasState.objects {
             let included = object.isParametric
                 ? (setup.usesFixtures && object.fixtureStockID == projectStock(for: setup).id)
@@ -70,7 +79,7 @@ extension CAMModel {
             canvasState.objectWillChange.send()
         }
         for object in placeableObjects {
-            if let position = effectiveOverride(for: object.id, in: setup) {
+            if let placing, let position = effectiveOverride(for: object.id, in: placing) {
                 if globalPlacementShadow[object.id] == nil {
                     // Not shown at an override yet: what the canvas holds is the global placement
                     globalPlacementShadow[object.id] = object.transform
@@ -105,11 +114,11 @@ extension CAMModel {
         }
         for id in liveBodies {
             let live = stepWorkspace.position(of: id)
-            if let override = effectiveOverride(for: id, in: setup) {
+            if let placing, let override = effectiveOverride(for: id, in: placing) {
                 if stepGlobalShadow[id] == nil {
                     stepGlobalShadow[id] = live
                 }
-                let wanted = stepPosition(for: override, ofBody: id, in: setup, global: stepGlobalShadow[id] ?? live)
+                let wanted = stepPosition(for: override, ofBody: id, in: placing, global: stepGlobalShadow[id] ?? live)
                 if wanted != live {
                     stepWorkspace.showPosition(wanted, for: id)
                     moved = true
@@ -128,7 +137,7 @@ extension CAMModel {
     /// Called after an edit on the canvas: an object the active setup places itself, and that now
     /// sits elsewhere, was edited in this setup, so its override takes the new placement.
     func routeCanvasEditToActiveSetup() {
-        guard let setup = activeSetup else {
+        guard let setup = placingSetup else {
             return
         }
         for object in placeableObjects {
@@ -171,12 +180,12 @@ extension CAMModel {
 
     /// Whether the active setup places the object itself.
     func hasPlacementOverride(_ objectID: UUID) -> Bool {
-        activeSetup.flatMap { effectiveOverride(for: objectID, in: $0) } != nil
+        placingSetup.flatMap { effectiveOverride(for: objectID, in: $0) } != nil
     }
 
     /// "This setup only" on, or "Reset to global" off, for a 2D object in the active setup.
     func setPlacementOverride(_ enabled: Bool, for objectID: UUID) {
-        guard let setup = activeSetup, let object = canvasState.object(withID: objectID),
+        guard let setup = placingSetup, let object = canvasState.object(withID: objectID),
               !object.isParametric else {
             return
         }

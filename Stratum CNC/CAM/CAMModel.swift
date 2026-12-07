@@ -374,7 +374,7 @@ class CAMModel: ObservableObject {
             }
             // Clicking an object on the canvas focuses it in the tree
             if self.canvasState.selectedObjectIDs.count == 1, let id = self.canvasState.selectedObjectIDs.first {
-                self.focusObject(id, keepingActiveSetup: true)
+                self.focusObject(id)
             }
             guard self.selectedOperationID != nil else {
                 return
@@ -1000,7 +1000,8 @@ class CAMModel: ObservableObject {
     /// The map into the active setup, for the 3D canvas to turn the stock and model with:
     /// identity when the stock or angle can't be handled (Generate says why).
     var activeSetupFrame: SetupFrame {
-        guard let setup = setups.first(where: { $0.id == activeSetupID }) else {
+        // With an object or a body selected no setup is active: the part is shown as it is placed
+        guard isSetupSelected, let setup = setups.first(where: { $0.id == activeSetupID }) else {
             return .identity
         }
         return (try? SetupFrame.make(setup: setup, stock: stock(for: setup))) ?? .identity
