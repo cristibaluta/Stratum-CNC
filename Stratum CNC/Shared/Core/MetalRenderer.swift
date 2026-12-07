@@ -824,6 +824,35 @@ class MetalRenderer: NSObject {
         return hasher.finalize()
     }
 
+    /// Where the XYZ axes meet, as drawn; `nil` when the axes aren't on the canvas.
+    func axesOrigin() -> SIMD3<Float>? {
+        guard lastObjects.contains(where: { $0.role == .axes }) else {
+            return nil
+        }
+        let shift = drawOffset(for: .axes)
+        return SIMD3<Float>(shift.x, shift.y, 0)
+    }
+
+    /// The middle of the stock box as drawn (turned with the part), its thickness included;
+    /// `nil` when there is no stock on the canvas.
+    func stockCenter() -> SIMD3<Float>? {
+        let shift = drawOffset(for: .stock)
+        let turn = transform(for: .stock)
+        var lowest = SIMD3<Float>(repeating: .greatestFiniteMagnitude)
+        var highest = SIMD3<Float>(repeating: -.greatestFiniteMagnitude)
+        var found = false
+        for object in lastObjects where object.role == .stock {
+            for point in object.points {
+                let turned = turn * SIMD4<Float>(point.x + shift.x, point.y + shift.y, point.z, 1)
+                let placed = SIMD3<Float>(turned.x, turned.y, turned.z)
+                lowest = simd_min(lowest, placed)
+                highest = simd_max(highest, placed)
+                found = true
+            }
+        }
+        return found ? (lowest + highest) / 2 : nil
+    }
+
     /// Bounding sphere (center + radius) of every point across `objects`,
     /// used only for framing the camera — rotation-invariant, so it doesn't
     /// matter that the camera can orbit.

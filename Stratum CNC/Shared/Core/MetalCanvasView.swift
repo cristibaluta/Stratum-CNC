@@ -506,14 +506,19 @@ struct MetalCanvasView: STViewRepresentable {
             metalView?.draw()
         }
 
-        /// Rotates the camera around `target`.
-        private func performOrbit(translation: CGPoint) {
+        /// Rotates the camera around `target`, or around `pivot` when there is one.
+        private func performOrbit(translation: CGPoint, around pivot: SIMD3<Float>? = nil) {
             guard let camera = renderer?.camera else {
                 return
             }
             let sensitivity: Float = 0.005
-            camera.orbit(yaw: -Float(translation.x) * sensitivity,
-                         pitch: Float(translation.y) * sensitivity)
+            let yaw = -Float(translation.x) * sensitivity
+            let pitch = Float(translation.y) * sensitivity
+            if let pivot {
+                camera.orbit(yaw: yaw, pitch: pitch, around: pivot)
+            } else {
+                camera.orbit(yaw: yaw, pitch: pitch)
+            }
         }
 
         /// Slides `target` in the view plane, keeping the camera's facing
@@ -566,6 +571,27 @@ struct MetalCanvasView: STViewRepresentable {
         /// camera, whatever the drag is assigned to in the input settings and whatever the
         /// owner would do with a press there.
         private var isDraggingCube = false
+
+        /// True from a press on the axes' origin until release: a drag from there orbits the
+        /// camera around the middle of the stock, whatever the drag is assigned to in the input
+        /// settings.
+        private var dragOrbitsAroundStock = false
+
+        /// Screen points.
+        private static let axesOriginHitRadius: CGFloat = 12
+
+        /// Whether `point` (view coordinates, origin bottom-left) is on the origin of the XYZ
+        /// axes. Only when there is a stock to orbit around.
+        private func isOnAxesOrigin(_ point: CGPoint) -> Bool {
+            guard let size = metalView?.bounds.size, size.width > 0, size.height > 0,
+                  let origin = renderer?.axesOrigin(), renderer?.stockCenter() != nil,
+                  let shown = normalizedViewPoint(forWorld3D: origin, through: matrix_identity_float4x4) else {
+                return false
+            }
+            // `shown` is normalized with y down; the view's points have y up
+            let screen = CGPoint(x: shown.x * size.width, y: (1 - shown.y) * size.height)
+            return hypot(point.x - screen.x, point.y - screen.y) <= Self.axesOriginHitRadius
+        }
 
         /// Whether `point` (view coordinates, origin bottom-left) is on the orientation cube.
         private func isOnOrientationCube(_ point: CGPoint) -> Bool {
@@ -632,6 +658,9 @@ struct MetalCanvasView: STViewRepresentable {
             if let pointer = pointerEvent(for: event) {
                 dragAction = pointerHandler?.pointerDown(pointer) ?? .camera
             }
+            // A press the owner didn't claim (e.g. the handle of a selected object, which can sit
+            // on the origin) starts an orbit around the stock when it is on the axes' origin
+            dragOrbitsAroundStock = dragAction == .camera && isOnAxesOrigin(event.location)
             view.draw()
         }
 
@@ -663,6 +692,11 @@ struct MetalCanvasView: STViewRepresentable {
             }
 
             guard clickTracker.isDragging else {
+                return
+            }
+            if dragOrbitsAroundStock, let pivot = renderer?.stockCenter() {
+                performOrbit(translation: translation, around: pivot)
+                view.draw()
                 return
             }
             let trigger: CanvasInputTrigger = event.modifiers.contains(.shift) ? .modified : .primary
@@ -697,6 +731,7 @@ struct MetalCanvasView: STViewRepresentable {
             let pointer = pointerEvent(for: event)
             let wasHandled = dragAction == .handled
             dragAction = .camera
+            dragOrbitsAroundStock = false
             if let pointer {
                 pointerHandler?.pointerUp(pointer)
             }

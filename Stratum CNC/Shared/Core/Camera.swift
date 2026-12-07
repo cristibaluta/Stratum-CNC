@@ -215,6 +215,18 @@ class Camera {
         orientation = simd_normalize(q)
     }
 
+    /// Like `orbit(yaw:pitch:)`, but around `pivot` (a point in the world) instead of the target:
+    /// the scene turns about the pivot, which stays where it is on screen. The target moves with
+    /// it, so it keeps its place relative to the pivot as seen from the camera.
+    func orbit(yaw: Float, pitch: Float, around pivot: SIMD3<Float>) {
+        let offset = target - pivot
+        let a = simd_dot(offset, right)
+        let b = simd_dot(offset, up)
+        let c = simd_dot(offset, back)
+        orbit(yaw: yaw, pitch: pitch)
+        target = pivot + right * a + up * b + back * c
+    }
+
     /// Jumps to one of the six standard views, keeping the current target
     /// and zoom.
     func snap(to view: StandardView) {
