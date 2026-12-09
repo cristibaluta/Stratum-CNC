@@ -286,14 +286,14 @@ struct PanelSetups: View {
             setupHeader(setup)
             if isOpen(setup), let projectModel {
                 SetupOperations(projectModel: projectModel,
-                               operations: operations(of: setup),
-                               selectedID: selectedOperationID,
-                               isActive: setup.id == activeSetupID,
-                               onSelect: onSelectOperation,
-                               onDelete: onDeleteOperation,
-                               onDuplicate: onDuplicateOperation,
-                               onMove: onMoveOperation)
-                    .padding(.leading, 12)
+                                operations: operations(of: setup),
+                                selectedID: selectedOperationID,
+                                isActive: setup.id == activeSetupID,
+                                onSelect: onSelectOperation,
+                                onDelete: onDeleteOperation,
+                                onDuplicate: onDuplicateOperation,
+                                onMove: onMoveOperation)
+                .padding(.leading, 12)
             }
         }
     }
@@ -427,49 +427,49 @@ struct PanelSetups: View {
 
     @ViewBuilder
     private func setupContextMenu(_ setup: Setup) -> some View {
-            Button {
-                onEditSetup?(setup.id)
-            } label: {
-                Label("Edit…", systemImage: "slider.horizontal.3")
-            }
-            Button {
-                onDuplicateSetup?(setup.id)
-            } label: {
-                Label("Duplicate Setup", systemImage: "plus.square.on.square")
-            }
-            if let opposite = setup.face?.opposite, !opposite.isSide || sideFacesAvailable {
-                let hasPartner = setups.contains { $0.id == setup.oppositeID }
-                if opposite.hasChoiceOfAxis {
-                    // The bottom: the part can be turned over about X or about Y
-                    Menu {
-                        ForEach(SetupAxis.allCases, id: \.self) { axis in
-                            Button("Flip on \(axis.title)") {
-                                onAddOppositeSetup?(setup.id, axis)
-                            }
+        Button {
+            onEditSetup?(setup.id)
+        } label: {
+            Label("Edit…", systemImage: "slider.horizontal.3")
+        }
+        Button {
+            onDuplicateSetup?(setup.id)
+        } label: {
+            Label("Duplicate Setup", systemImage: "plus.square.on.square")
+        }
+        if let opposite = setup.face?.opposite, !opposite.isSide || sideFacesAvailable {
+            let hasPartner = setups.contains { $0.id == setup.oppositeID }
+            if opposite.hasChoiceOfAxis {
+                // The bottom: the part can be turned over about X or about Y
+                Menu {
+                    ForEach(SetupAxis.allCases, id: \.self) { axis in
+                        Button("Flip on \(axis.title)") {
+                            onAddOppositeSetup?(setup.id, axis)
                         }
-                    } label: {
-                        Label("Add \(opposite.title) Setup (same stock)", systemImage: "arrow.up.arrow.down.square")
                     }
-                    .disabled(hasPartner)
-                } else {
-                    Button {
-                        onAddOppositeSetup?(setup.id, nil)
-                    } label: {
-                        Label("Add \(opposite.title) Setup (same stock)", systemImage: "arrow.up.arrow.down.square")
-                    }
-                    .disabled(hasPartner)
+                } label: {
+                    Label("Add \(opposite.title) Setup (same stock)", systemImage: "arrow.up.arrow.down.square")
                 }
+                .disabled(hasPartner)
+            } else {
+                Button {
+                    onAddOppositeSetup?(setup.id, nil)
+                } label: {
+                    Label("Add \(opposite.title) Setup (same stock)", systemImage: "arrow.up.arrow.down.square")
+                }
+                .disabled(hasPartner)
             }
-            faceMenu(title: "Add Setup on Same Objects", systemImage: "plus.square.on.square") { face, axis in
-                onAddSetupLike?(setup.id, face, axis)
-            }
-            Divider()
-            Button(role: .destructive) {
-                onDeleteSetup?(setup.id)
-            } label: {
-                Label("Delete Setup", systemImage: "trash")
-            }
-            .disabled(setups.count <= 1)
+        }
+        faceMenu(title: "Add Setup on Same Objects", systemImage: "plus.square.on.square") { face, axis in
+            onAddSetupLike?(setup.id, face, axis)
+        }
+        Divider()
+        Button(role: .destructive) {
+            onDeleteSetup?(setup.id)
+        } label: {
+            Label("Delete Setup", systemImage: "trash")
+        }
+        .disabled(setups.count <= 1)
     }
 
     // MARK: - Faces

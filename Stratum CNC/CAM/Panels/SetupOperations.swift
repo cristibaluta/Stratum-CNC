@@ -135,7 +135,7 @@ struct SetupOperations: View {
             }
 
             OperationIcon(kind: operation.options.kind, isRest: operation.options.isRest, size: 12)
-                .foregroundStyle(isActive ? Color.red : Color.red.opacity(0.5))
+                .foregroundStyle(isActive ? Color.red : Color.secondary)
                 .frame(width: 20)
 
             Text(operation.name)
@@ -163,15 +163,6 @@ struct SetupOperations: View {
         // An unticked operation is left out of what gets sent
         .opacity(isSending && !isChecked ? 0.45 : 1)
         .inspectorListRow(isSelected: isSelected)
-        // A small accent bar on the left edge of the selected row
-        .overlay(alignment: .leading) {
-            if isSelected {
-                Capsule()
-                    .fill(Color.accentColor)
-                    .frame(width: 3, height: 14)
-                    .padding(.leading, 1)
-            }
-        }
         // The whole cell is the drag target and the select target. A tap and a drag on the
         // same view don't fight: the drag only starts after a few points of movement.
         .contentShape(Rectangle())

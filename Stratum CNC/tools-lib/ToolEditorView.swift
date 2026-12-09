@@ -105,42 +105,9 @@ private extension ToolEditorView {
     }
 
     var diagramSection: some View {
-        ToolDiagramView(
-            shankDiameter: tool.shankDiameter,
-            toolDiameter: tool.toolDiameter,
-            shoulderLength: shoulderLengthForDiagram,
-            fluteLength: fluteLengthForDiagram,
-            tipStyle: tipStyle(for: tool.type)
-        )
-        .frame(width: 100, height: 240)
-        .listRowInsets(EdgeInsets())
-    }
-
-    /// The flute (LC) is the cutting height.
-    var fluteLengthForDiagram: Double {
-        guard let height = tool.cuttingHeight, height > 0 else {
-            return 8
-        }
-        return height
-    }
-
-    var shoulderLengthForDiagram: Double {
-        let flute = fluteLengthForDiagram
-        if let length = tool.toolLength, length > flute {
-            return length - flute
-        }
-        return max(flute * 0.67, 3)
-    }
-
-    func tipStyle(for type: ToolType) -> ToolTipStyle {
-        switch type {
-        case .drill, .vBit, .chamfer, .engraving:
-            return .conical(angleDegrees: tool.tipAngle ?? 90)
-        case .ballNose:
-            return .ball
-        default:
-            return .flat
-        }
+        ToolDiagramView(tool: tool)
+            .frame(width: 100, height: 240)
+            .listRowInsets(EdgeInsets())
     }
 }
 

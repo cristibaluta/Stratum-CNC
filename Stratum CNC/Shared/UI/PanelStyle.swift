@@ -132,7 +132,8 @@ extension View {
     @ViewBuilder
     func prominentButtonStyle() -> some View {
         if #available(macOS 26.0, iOS 26.0, *) {
-            buttonStyle(.glassProminent)
+            // TODO: this must be uncommented in Xcode27
+//            buttonStyle(.glassProminent)
         } else {
             buttonStyle(.borderedProminent)
         }

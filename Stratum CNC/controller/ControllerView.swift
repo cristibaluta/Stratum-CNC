@@ -329,7 +329,25 @@ struct ControllerView: View {
                     gCodeModel.document.lastError = error.localizedDescription
             }
         }
-        .machineAlerts(model.alerts, onResume: model.resumeJob)
+        .machineAlerts(model.alerts,
+                       probe: model.probeSettings.probe,
+                       toolChange: toolChangeContext(for:),
+                       onResume: model.resumeJob)
+    }
+
+    /// The tool in the spindle and the tool the machine asks for, worked out from the alert and
+    /// the loaded program at the line the job is at (the saved job progress, else what the
+    /// machine reports, else the scrubber).
+    private func toolChangeContext(for alert: MachineAlert) -> ToolChangeContext? {
+        var line = model.job.progress?.sourceLine ?? 0
+        if line <= 0 {
+            line = model.connection.status?.activeJob?.currentLine ?? gCodeModel.scrubLine
+        }
+        return ToolChangeContext(message: alert.message,
+                                 line: line,
+                                 toolChanges: gCodeModel.document.toolChanges,
+                                 assignments: gCodeModel.toolAssignments,
+                                 probeTool: model.probeSettings.probeTool)
     }
 
     /// A program that declares its own stock (`;@MKR|STOCK|…`, `; Stock Size: 100(X) * 100(Y) * 15(Z) mm`)

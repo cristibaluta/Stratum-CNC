@@ -154,36 +154,74 @@ final class MachineAlertCenter: ObservableObject {
 
 private struct MachineAlertModifier: ViewModifier {
     @ObservedObject var alerts: MachineAlertCenter
+    let probe: ProbeHardware
+    let toolChange: (MachineAlert) -> ToolChangeContext?
     let onResume: () -> Void
 
-    func body(content: Content) -> some View {
-        content.alert(
-            alerts.current?.title ?? "",
-            isPresented: Binding(
-                get: { alerts.current != nil },
-                set: { presented in
-                    if !presented {
-                        alerts.dismiss()
-                    }
-                }
-            ),
-            presenting: alerts.current
-        ) { alert in
-            if alert.offersResume {
-                Button("Resume job") { onResume() }
-                Button("Dismiss", role: .cancel) {}
-            } else {
-                Button("OK", role: .cancel) {}
-            }
-        } message: { alert in
-            Text(alert.message)
+    /// A tool-change alert gets its own window, drawing the tool to take out and the one to
+    /// put in. Nil for every other alert, and for a tool change that can't tell which tool is
+    /// wanted: those stay a plain dialog.
+    private var toolChangeContext: ToolChangeContext? {
+        guard let alert = alerts.current, alert.kind == .toolChange else {
+            return nil
         }
+        return toolChange(alert)
+    }
+
+    func body(content: Content) -> some View {
+        content
+            .alert(
+                alerts.current?.title ?? "",
+                isPresented: Binding(
+                    get: { alerts.current != nil && toolChangeContext == nil },
+                    set: { presented in
+                        if !presented {
+                            alerts.dismiss()
+                        }
+                    }
+                ),
+                presenting: alerts.current
+            ) { alert in
+                if alert.offersResume {
+                    Button("Resume job") { onResume() }
+                    Button("Dismiss", role: .cancel) {}
+                } else {
+                    Button("OK", role: .cancel) {}
+                }
+            } message: { alert in
+                Text(alert.message)
+            }
+            .sheet(
+                isPresented: Binding(
+                    get: { toolChangeContext != nil },
+                    set: { presented in
+                        if !presented {
+                            alerts.dismiss()
+                        }
+                    }
+                )
+            ) {
+                if let alert = alerts.current, let context = toolChangeContext {
+                    ToolChangeView(title: alert.title,
+                                   message: alert.message,
+                                   context: context,
+                                   probe: probe,
+                                   onResume: alert.offersResume ? onResume : nil)
+                }
+            }
     }
 }
 
 extension View {
-    /// Shows `alerts` as a modal dialog over this view until dismissed.
-    func machineAlerts(_ alerts: MachineAlertCenter, onResume: @escaping () -> Void) -> some View {
-        modifier(MachineAlertModifier(alerts: alerts, onResume: onResume))
+    /// Shows `alerts` as a modal dialog over this view until dismissed. A tool change is shown
+    /// as a window with the two tools drawn (`ToolChangeView`), as far as `toolChange` can work it out.
+    func machineAlerts(_ alerts: MachineAlertCenter,
+                       probe: ProbeHardware,
+                       toolChange: @escaping (MachineAlert) -> ToolChangeContext?,
+                       onResume: @escaping () -> Void) -> some View {
+        modifier(MachineAlertModifier(alerts: alerts,
+                                      probe: probe,
+                                      toolChange: toolChange,
+                                      onResume: onResume))
     }
 }
