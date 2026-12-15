@@ -16,8 +16,8 @@ import AppKit
 enum WindowMemory {
     /// The splash: size and position. There is only ever one.
     case splash
-    /// Project windows: the size only. The system places and cascades them. Every new one opens
-    /// at the size of the project window that was resized or closed last.
+    /// Project windows: size and position. The first opens centered; later ones open where the
+    /// project window that was moved, resized or closed last was left.
     case project
 }
 
@@ -73,10 +73,17 @@ private final class WindowMemoryView: NSView {
                     window.center()
                 }
             case .project:
-                guard let size = SettingsPreferences.shared.projectWindowSize else {
+                guard let saved = SettingsPreferences.shared.projectWindowFrame else {
+                    // First opening: centered
+                    window.center()
                     return
                 }
-                resize(window, to: size)
+                if isOnScreen(saved) {
+                    window.setFrame(saved, display: false)
+                } else {
+                    resize(window, to: saved.size)
+                    window.center()
+                }
         }
     }
 
@@ -115,7 +122,7 @@ private final class WindowMemoryView: NSView {
             case .splash:
                 SettingsPreferences.shared.splashWindowFrame = window.frame
             case .project:
-                SettingsPreferences.shared.projectWindowSize = window.frame.size
+                SettingsPreferences.shared.projectWindowFrame = window.frame
         }
     }
 
@@ -124,6 +131,7 @@ private final class WindowMemoryView: NSView {
         let events: [(Notification.Name, AnyObject?)] = [
             (NSWindow.willCloseNotification, window),
             (NSWindow.didEndLiveResizeNotification, window),
+            (NSWindow.didMoveNotification, window),
             (NSApplication.willTerminateNotification, nil)
         ]
         for (name, object) in events {
