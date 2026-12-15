@@ -26,6 +26,9 @@ struct ProjectView: View {
         self.onClose = onClose
     }
 
+    /// The workspace dropdown (see `WorkspacePicker`).
+    @State private var isShowingWorkspaces = false
+
     private var title: String {
         switch projectModel.sessionKind {
             case .project: projectModel.project.name
@@ -54,8 +57,9 @@ struct ProjectView: View {
 
         NavigationStack {
 
-            switch projectModel.activeTab {
-                case .cam:
+            switch projectModel.workspace {
+                // Design and Manufacture are the two sides of the CAM screen
+                case .design, .manufacture:
                     CAMView(appModel: appModel, camModel: projectModel.camModel, projectModel: projectModel)
                         .environmentObject(appModel)
 
@@ -80,19 +84,16 @@ struct ProjectView: View {
                     }
                 }
             }
-            // Screen Picker: nothing to switch to without CAM.
+            // Workspace picker, in the middle of the window bar: nothing to switch to without CAM.
+            // `.principal`, like the Controller's import menu (which only shows in sessions
+            // that don't have this picker, so the two never share the slot).
             if !projectModel.hidesCAM {
-                ToolbarItemGroup(placement: .secondaryAction) {
-                    Picker("Screen", selection: $projectModel.activeTab) {
-                        ForEach(ActiveTab.allCases) { mode in
-                            Text(mode.rawValue).tag(mode)
-                        }
-                    }
-                    .pickerStyle(.segmented)
+                ToolbarItem(placement: .principal) {
+                    WorkspacePicker(workspace: projectModel.workspace, isPresented: $isShowingWorkspaces)
                 }
             }
 
-            if projectModel.activeTab == .cam {
+            if projectModel.workspace.isCAM {
                 ToolbarItem(placement: .primaryAction) {
                     ControlGroup {
                         Button(action: {
@@ -120,6 +121,13 @@ struct ProjectView: View {
         // A thin line between the toolbar and the content, so they stay apart on Liquid Glass.
         .overlay(alignment: .top) {
             Divider()
+        }
+        // The workspace dropdown opens under the middle of the title bar, where its button is
+        .popover(isPresented: $isShowingWorkspaces, attachmentAnchor: .point(.top), arrowEdge: .top) {
+            WorkspaceList(selected: projectModel.workspace) { option in
+                projectModel.workspace = option
+                isShowingWorkspaces = false
+            }
         }
         .onAppear {
             // The Controller matches the tools a program declares against the library

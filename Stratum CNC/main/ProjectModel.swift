@@ -40,15 +40,6 @@ ProjectModel (owns ProjectData)
 import SwiftUI
 import Combine
 
-enum ActiveTab: String, CaseIterable, Identifiable {
-    case cam = "CAM"
-    case controller = "Controller"
-
-    var id: String {
-        rawValue
-    }
-}
-
 /// How the project was opened. Only `.project` has a CAM side; the other two
 /// are Controller-only sessions started from the Projects page.
 enum SessionKind {
@@ -71,7 +62,7 @@ class ProjectModel: ObservableObject {
         sessionKind != .project
     }
 
-    @Published var activeTab: ActiveTab = .cam
+    @Published var workspace: Workspace = .design
 
     @Published var project: Project
     @Published var projectData: ProjectData {
@@ -643,7 +634,7 @@ class ProjectModel: ObservableObject {
     /// `operations` is what the program is built from (the user's picks, in list order); nil sends
     /// all of them.
     func previewInController(operations: [OperationData]? = nil) {
-        activeTab = .controller
+        workspace = .controller
         gCodeStore.generateGCode(using: camModel, operations: operations)
     }
 

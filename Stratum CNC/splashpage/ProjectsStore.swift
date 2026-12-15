@@ -515,14 +515,14 @@ final class ProjectsStore: ObservableObject {
 
     /// Opens a scratch project in a session of its own. `tab` picks which screen it starts on, and
     /// `gcodeURL` loads that G-code into the Controller first (it implies the Controller tab).
-    func openZombieProject(tab: ActiveTab = .cam, gcodeURL: URL? = nil) {
+    func openZombieProject(tab: Workspace = .design, gcodeURL: URL? = nil) {
         #if !os(macOS)
         leaveCurrentSession()
         #endif
         do {
             let (project, paths) = try createScratchProject()
             let model = ProjectModel(project: project, paths: paths)
-            model.activeTab = gcodeURL == nil ? tab : .controller
+            model.workspace = gcodeURL == nil ? tab : .controller
             if gcodeURL != nil {
                 model.sessionKind = .gcodeFile
             } else if tab == .controller {
