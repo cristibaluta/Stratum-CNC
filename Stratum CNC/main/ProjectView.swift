@@ -15,9 +15,11 @@ struct ProjectView: View {
     @ObservedObject var projectModel: ProjectModel
     @ObservedObject private var gCodeStore: GCodeStore
 
-    var onClose: (() -> Void)
+    /// Leaves the project. Nil on macOS, where the project has a window of its own and the
+    /// window's close button (or ⌘W) does that.
+    var onClose: (() -> Void)?
 
-    init(appModel: AppModel, projectModel: ProjectModel, onClose: @escaping () -> Void) {
+    init(appModel: AppModel, projectModel: ProjectModel, onClose: (() -> Void)? = nil) {
         self.appModel = appModel
         self.projectModel = projectModel
         self.gCodeStore = projectModel.gCodeStore
@@ -26,7 +28,7 @@ struct ProjectView: View {
 
     private var title: String {
         switch projectModel.sessionKind {
-            case .project: "Project: \(projectModel.project.name)"
+            case .project: projectModel.project.name
             case .controllerOnly, .gcodeFile: "Stratum Controller"
         }
     }
@@ -68,12 +70,14 @@ struct ProjectView: View {
             }
         }
         .toolbar {
-            // Close project
-            ToolbarItemGroup(placement: .navigation) {
-                Button(action: {
-                    onClose()
-                }) {
-                    Label("Close Project", systemImage: "arrow.backward")
+            // Close project (iOS)
+            if let onClose {
+                ToolbarItemGroup(placement: .navigation) {
+                    Button(action: {
+                        onClose()
+                    }) {
+                        Label("Close Project", systemImage: "arrow.backward")
+                    }
                 }
             }
             // Screen Picker: nothing to switch to without CAM.

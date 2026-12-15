@@ -17,6 +17,9 @@ struct SplashpageView: View {
     @Environment(\.stOpenSettings) private var openSettings
     @Environment(\.stOpenToolLibrary) private var openToolLibrary
     @Environment(\.stOpenStockLibrary) private var openStockLibrary
+    #if os(macOS)
+    @Environment(\.openWindow) private var openWindow
+    #endif
 
     @State private var errorMessage: String?
     /// Filters the projects grid by project name or stock.
@@ -139,7 +142,11 @@ struct SplashpageView: View {
                                title: "New Project",
                                subtitle: "Start a new CAM project",
                                systemImage: "plus") {
+                    #if os(macOS)
+                    openWindow(id: WindowID.newProject)
+                    #else
                     appModel.showingNewProject = true
+                    #endif
                 }
                 HStack(spacing: 2) {
                     QuickActionRow(usageID: .openProjectFolder,

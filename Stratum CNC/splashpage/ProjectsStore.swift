@@ -25,6 +25,8 @@ enum ProjectError: Error {
     case fileUnreadable(String)
     /// A file saved by a newer version of the app: it is read-only for this one.
     case newerFileVersion
+    /// The project is open in a window: close it before trashing or hiding it.
+    case projectIsOpen
 }
 
 extension ProjectError: LocalizedError {
@@ -38,6 +40,7 @@ extension ProjectError: LocalizedError {
             case .bookmarkFailed: "Access to the folder couldn't be kept."
             case .fileUnreadable(let name): "\(name) couldn't be read when the project opened, so it is left untouched."
             case .newerFileVersion: "This project was saved by a newer version of Stratum."
+            case .projectIsOpen: "The project is open. Close its window first."
         }
     }
 }
@@ -85,13 +88,40 @@ private struct ProjectIdentity: Decodable {
 final class ProjectsStore: ObservableObject {
 
     @Published private(set) var projects: [Project] = []
-    @Published var activeProject: Project?
-    @Published var activeProjectModel: ProjectModel?
+
+    /// What the store asks the UI to do. Installed by `WindowRouting` (macOS) or by the store
+    /// itself (iOS), since the store can't reach the SwiftUI environment.
+    struct WindowActions {
+        /// Shows the window of a session: opens it, or brings it forward if it is already open.
+        var showProject: (UUID) -> Void = { _ in }
+        var showSplash: () -> Void = {}
+    }
+
+    /// The open projects, one per window, by session id.
+    @Published private(set) var sessions: [UUID: ProjectSession] = [:]
+    var windowActions = WindowActions()
+    /// Set when the app is quitting, so closing the last window doesn't bring the splash back.
+    var isQuitting = false
+    #if !os(macOS)
+    /// iOS shows one project at a time: the session `ContentView` is showing.
+    @Published private(set) var currentSessionID: UUID?
+
+    var currentSession: ProjectSession? {
+        currentSessionID.flatMap { sessions[$0] }
+    }
+    #endif
     /// External projects whose folder couldn't be reached the last time
     /// bookmarks were resolved. They stay in the list.
     @Published private(set) var missingProjectIDs: Set<UUID> = []
-    /// Set when something couldn't be opened (from the history, say); the root view shows it.
-    @Published var openError: String?
+    /// Set when something couldn't be opened (from the history, say). On iOS the root view shows
+    /// it; on macOS it is shown here as an alert, once, whichever window is in front.
+    @Published var openError: String? {
+        didSet {
+            #if os(macOS)
+            presentOpenError()
+            #endif
+        }
+    }
 
     /// Recently opened G-code files and projects, in `history.json`.
     let history = OpenHistory.shared
@@ -102,8 +132,6 @@ final class ProjectsStore: ObservableObject {
     /// so overlapping users (open project + grid thumbnail) don't release
     /// each other's access.
     private var accessCounts: [UUID: Int] = [:]
-    /// The project whose access `open` is holding until it closes.
-    private var accessedActiveProject: Project?
 
     private let encoder: JSONEncoder
     private let decoder: JSONDecoder
@@ -127,7 +155,37 @@ final class ProjectsStore: ObservableObject {
         decoder.dateDecodingStrategy = .iso8601
 
         loadProjects()
+        #if !os(macOS)
+        installSingleWindowActions()
+        #endif
     }
+
+    #if os(macOS)
+    private func presentOpenError() {
+        guard let message = openError else {
+            return
+        }
+        openError = nil
+        // Not inline: the error can be set while a view update or the app's launch is under way
+        DispatchQueue.main.async {
+            let alert = NSAlert()
+            alert.messageText = "Couldn't open"
+            alert.informativeText = message
+            alert.addButton(withTitle: "OK")
+            alert.runModal()
+        }
+    }
+    #else
+    private func installSingleWindowActions() {
+        windowActions = WindowActions(
+            showProject: { [weak self] id in
+                self?.currentSessionID = id
+            },
+            showSplash: { [weak self] in
+                self?.currentSessionID = nil
+            })
+    }
+    #endif
 
     // MARK: - Loading
 
@@ -289,15 +347,11 @@ final class ProjectsStore: ObservableObject {
         return try body(paths)
     }
 
-    private func releaseActiveAccess() {
-        if let accessed = accessedActiveProject {
-            endAccess(accessed)
-            accessedActiveProject = nil
-        }
-    }
-
     func open(_ project: Project) {
-        guard saveActiveProject() else {
+        // The same folder in two models would overwrite each other's saves: bring that window
+        // forward instead. `openWindow(value:)` with a value that is already open does that.
+        if let existing = sessions.values.first(where: { !$0.isScratch && $0.project.id == project.id }) {
+            windowActions.showProject(existing.id)
             return
         }
         guard !isMissing(project), beginAccess(project) else {
@@ -309,15 +363,62 @@ final class ProjectsStore: ObservableObject {
             endAccess(project)
             return
         }
-        // Access stays open until the project closes (or another replaces it).
-        releaseActiveAccess()
-        accessedActiveProject = project
-        activeProject = project
-        activeProjectModel = ProjectModel(project: project,
-                                          paths: paths,
-                                          beginFolderAccess: { [weak self] in self?.beginAccess(project) ?? false },
-                                          endFolderAccess: { [weak self] in self?.endAccess(project) })
+        #if !os(macOS)
+        leaveCurrentSession()
+        #endif
+        // The session holds its access until its window closes.
+        let model = ProjectModel(project: project,
+                                 paths: paths,
+                                 beginFolderAccess: { [weak self] in self?.beginAccess(project) ?? false },
+                                 endFolderAccess: { [weak self] in self?.endAccess(project) })
+        let session = ProjectSession(project: project, model: model, isScratch: false) { [weak self] in
+            self?.endAccess(project)
+        }
+        sessions[session.id] = session
         history.recordProject(project, path: paths.projectDirectory.path)
+        windowActions.showProject(session.id)
+    }
+
+    /// Called when a project's window goes away (or, on iOS, when the project is left).
+    /// Saves, releases the folder, and brings the splash back after the last one.
+    func closeSession(_ id: UUID) {
+        guard let session = sessions[id] else {
+            return
+        }
+        do {
+            try session.model.save()
+        } catch ProjectError.fileUnreadable(_) {
+            // Saving was switched off on purpose to protect a file that couldn't be read:
+            // there is nothing to save, and the project must still be closable.
+        } catch {
+            print("Failed to save \(session.project.name): \(error)")
+            openError = "\(session.project.name) wasn't saved: \(error.localizedDescription)"
+        }
+        session.releaseResources()
+        sessions[id] = nil
+
+        if sessions.isEmpty, !isQuitting {
+            windowActions.showSplash()
+        }
+    }
+
+    /// Writes every open project: the app is quitting.
+    func saveAll() {
+        for session in sessions.values {
+            try? session.model.save()
+        }
+    }
+
+    #if !os(macOS)
+    private func leaveCurrentSession() {
+        if let id = currentSessionID {
+            closeSession(id)
+        }
+    }
+    #endif
+
+    private func isOpen(_ project: Project) -> Bool {
+        sessions.values.contains { !$0.isScratch && $0.project.id == project.id }
     }
 
     /// Reopens an entry of the history: a G-code file in a scratch session, or a project.
@@ -362,13 +463,27 @@ final class ProjectsStore: ObservableObject {
 
     /// What the open file picker is for. Kept after the picker closes (only `isPicking`
     /// flips back), since SwiftUI can dismiss the picker before it calls the result handler.
-    /// The picker itself lives in `ContentView`, so the splash page and the File menu share it.
+    /// iOS only: `ContentView` hosts the `fileImporter`. On macOS `pick` shows an open panel,
+    /// which belongs to no window, so the File menu works from any of them.
     @Published var pickerKind: FilePickerKind = .projectFolder
     @Published var isPicking = false
 
     func pick(_ kind: FilePickerKind) {
+        #if os(macOS)
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = kind == .gcode
+        panel.canChooseDirectories = kind == .projectFolder
+        panel.allowsMultipleSelection = false
+        if kind == .gcode {
+            panel.allowedContentTypes = GCodeStore.allowedContentTypes
+        }
+        if panel.runModal() == .OK, let url = panel.url {
+            handlePick(.success([url]), for: kind)
+        }
+        #else
         pickerKind = kind
         isPicking = true
+        #endif
     }
 
     /// Opens what the picker returned. Failures land in `openError`.
@@ -398,18 +513,14 @@ final class ProjectsStore: ObservableObject {
         }
     }
 
-    /// Opens the scratch project. `tab` picks which screen it starts on, and
-    /// `gcodeURL` loads that G-code into the Controller first (it implies the
-    /// Controller tab).
+    /// Opens a scratch project in a session of its own. `tab` picks which screen it starts on, and
+    /// `gcodeURL` loads that G-code into the Controller first (it implies the Controller tab).
     func openZombieProject(tab: ActiveTab = .cam, gcodeURL: URL? = nil) {
-        guard saveActiveProject() else {
-            return
-        }
-        releaseActiveAccess()
+        #if !os(macOS)
+        leaveCurrentSession()
+        #endif
         do {
-            let project = try createProject(name: "Untitled", isZombie: true)
-            let paths = try ProjectPaths(project: project, documentsDirectory: scratchDirectory)
-            activeProject = project
+            let (project, paths) = try createScratchProject()
             let model = ProjectModel(project: project, paths: paths)
             model.activeTab = gcodeURL == nil ? tab : .controller
             if gcodeURL != nil {
@@ -417,63 +528,44 @@ final class ProjectsStore: ObservableObject {
             } else if tab == .controller {
                 model.sessionKind = .controllerOnly
             }
+            // Access stays open until the session closes: the load is asynchronous.
+            let didAccessGCode = gcodeURL?.startAccessingSecurityScopedResource() ?? false
             if let gcodeURL {
                 // Same load and resets as the Controller's own G-code importer.
-                // Access stays open: the load is asynchronous.
-                _ = gcodeURL.startAccessingSecurityScopedResource()
                 model.gCodeStore.document.load(from: gcodeURL)
                 model.gCodeStore.selectedPassID = nil
                 model.gCodeStore.requestedLine = nil
                 model.gCodeStore.analyzedLineCount = -1
                 history.recordGCode(url: gcodeURL)
             }
-            activeProject = project
-            activeProjectModel = model
+            let session = ProjectSession(project: project, model: model, isScratch: true) {
+                if didAccessGCode {
+                    gcodeURL?.stopAccessingSecurityScopedResource()
+                }
+                try? FileManager.default.removeItem(at: paths.projectDirectory)
+            }
+            sessions[session.id] = session
+            windowActions.showProject(session.id)
         } catch {
             print("Failed to open scratch project: \(error)")
-        }
-    }
-
-    func close() {
-        guard saveActiveProject() else {
-            return
-        }
-        releaseActiveAccess()
-        activeProject = nil
-        activeProjectModel = nil
-    }
-
-    @discardableResult
-    func saveActiveProject() -> Bool {
-        do {
-            try activeProjectModel?.save()
-            return true
-        } catch ProjectError.fileUnreadable(_) {
-            // Saving was switched off on purpose to protect a file that couldn't be read: there is
-            // nothing to save, and the project must still be closable.
-            return true
-        } catch {
-            print("Failed to save project: \(error)")
-            openError = "The project wasn't saved: \(error.localizedDescription) It stays open so your changes aren't lost."
-            return false
         }
     }
 
     // MARK: - Creation
 
     /// Creates a project. With `parentFolder` (a folder the user picked) the
-    /// project is created as `<parentFolder>/<name>/` and tracked by a
+    /// project is created as `<parentFolder>/<n>/` and tracked by a
     /// security-scoped bookmark; without it, it lives inside Stratum.
     @discardableResult
-    func createProject(name: String, in parentFolder: URL? = nil, isZombie: Bool = false) throws -> Project {
+    func createProject(name: String, in parentFolder: URL? = nil) throws -> Project {
 
-        if let parentFolder, !isZombie {
+        if let parentFolder {
             return try createExternalProject(name: name, in: parentFolder)
         }
 
         // Internal projects are folders named after the project, so two of
         // them can't share a name. External ones can: they sit in different folders.
-        guard isZombie || projects.first(where: { !$0.isExternal && $0.name.lowercased() == name.lowercased() }) == nil else {
+        guard projects.first(where: { !$0.isExternal && $0.name.lowercased() == name.lowercased() }) == nil else {
             throw ProjectError.projectAlreadyExists
         }
 
@@ -482,31 +574,26 @@ final class ProjectsStore: ObservableObject {
                               createdAt: .now,
                               modifiedAt: .now)
 
-        let paths = try ProjectPaths(project: project, documentsDirectory: isZombie ? scratchDirectory : documentsDirectory)
-        if isZombie {
-            // TODO: what is this? we don't need legacy stuff
-            // Preserve old unlisted scratch projects, but never adopt a saved project named Untitled.
-            let legacy = try ProjectPaths(project: project, documentsDirectory: documentsDirectory)
-            if !FileManager.default.fileExists(atPath: paths.projectDirectory.path),
-               !projects.contains(where: { $0.name.lowercased() == name.lowercased() }),
-               FileManager.default.fileExists(atPath: legacy.projectMetadata.path) {
-                try FileManager.default.copyItem(at: legacy.projectDirectory, to: paths.projectDirectory)
-            }
-            if FileManager.default.fileExists(atPath: paths.projectMetadata.path) {
-                return project
-            }
-        }
-
+        let paths = try ProjectPaths(project: project, documentsDirectory: documentsDirectory)
         try writeNewProjectFiles(for: project, at: paths)
-
-        guard !isZombie else {
-            return project
-        }
 
         projects.insert(project, at: 0)
         try saveIndex()
 
         return project
+    }
+
+    /// A scratch project in a folder of its own, named after its id, so several scratch windows
+    /// never share files. It isn't in the list, and its folder is removed when the window closes.
+    private func createScratchProject() throws -> (Project, ProjectPaths) {
+        let project = Project(id: UUID(),
+                              name: "Untitled",
+                              createdAt: .now,
+                              modifiedAt: .now)
+        let folder = scratchDirectory.appendingPathComponent(project.id.uuidString, isDirectory: true)
+        let paths = ProjectPaths(projectDirectory: folder)
+        try writeNewProjectFiles(for: project, at: paths)
+        return (project, paths)
     }
 
     private func createExternalProject(name: String, in parentFolder: URL) throws -> Project {
@@ -674,6 +761,9 @@ final class ProjectsStore: ObservableObject {
     /// can't be reached any more (already deleted, drive not mounted) leaves nothing to trash, so
     /// the project is only taken off the list.
     func moveToTrash(_ project: Project) throws {
+        guard !isOpen(project) else {
+            throw ProjectError.projectIsOpen
+        }
         if project.isExternal, isMissing(project) {
             try removeFromList(project)
             return
@@ -695,6 +785,9 @@ final class ProjectsStore: ObservableObject {
 
     /// Hides a project: its entry is removed from `projects.json`, and its folder is left as it is.
     func removeFromList(_ project: Project) throws {
+        guard !isOpen(project) else {
+            throw ProjectError.projectIsOpen
+        }
         if accessCounts[project.id] != nil {
             resolvedDirectories[project.id]?.stopAccessingSecurityScopedResource()
             accessCounts[project.id] = nil

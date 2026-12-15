@@ -13,10 +13,11 @@ import SwiftUI
 extension Color {
 
     /// One background for the rail and the tool list, so they match the editor column
-    /// instead of taking the translucent gray sidebar material. If the editor's white ever
-    /// differs from this, change it here and both columns follow.
+    /// instead of taking the translucent gray sidebar material. It is the window's own
+    /// background, so the columns and the window's toolbar are the same color in light and
+    /// dark mode. Change it here and every column follows.
     static var toolColumnBackground: Color {
-        Color.stControlBackground
+        Color.stWindowBackground
     }
 }
 

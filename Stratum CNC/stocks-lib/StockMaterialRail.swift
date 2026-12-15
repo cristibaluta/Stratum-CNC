@@ -13,9 +13,11 @@ import SwiftUI
 extension Color {
 
     /// One background for the rail and the stock list, so they match the editor column
-    /// instead of taking the translucent gray sidebar material.
+    /// instead of taking the translucent gray sidebar material. It is the window's own
+    /// background, so the columns and the window's toolbar are the same color in light and
+    /// dark mode.
     static var stockColumnBackground: Color {
-        Color.stControlBackground
+        Color.stWindowBackground
     }
 }
 

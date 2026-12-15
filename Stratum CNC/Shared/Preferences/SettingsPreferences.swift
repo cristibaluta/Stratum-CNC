@@ -27,6 +27,10 @@ enum SettingsKey: String, RCPreferencesProtocol {
     /// JSON, see `QuickActionUsage`.
     case quickActionUsage = "quickActionUsage.v1"
 
+    // Window sizes, as JSON (`CGRect`, `CGSize`). Empty when never saved: the scene's default size applies.
+    case splashWindowFrame = "window.splash.frame"
+    case projectWindowSize = "window.project.size"
+
     func defaultValue() -> Any {
         switch self {
             case .isDarkMode:
@@ -35,7 +39,7 @@ enum SettingsKey: String, RCPreferencesProtocol {
                 return SettingsTab.appearance.rawValue
             case .canvasPrimary, .canvasModified, .canvasMiddleButton,
                  .canvasScroll, .canvasModifiedScroll, .canvasOptionScroll,
-                 .quickActionUsage:
+                 .quickActionUsage, .splashWindowFrame, .projectWindowSize:
                 return ""
         }
     }
@@ -62,6 +66,31 @@ final class SettingsPreferences: ObservableObject {
         }
         set {
             store.set(newValue, forKey: .isDarkMode)
+        }
+    }
+
+    /// Where the splash window was, and how big, when it last closed. Nil until it has been saved.
+    var splashWindowFrame: CGRect? {
+        get {
+            store.decoded(CGRect.self, forKey: .splashWindowFrame)
+        }
+        set {
+            if let newValue {
+                store.setEncoded(newValue, forKey: .splashWindowFrame)
+            }
+        }
+    }
+
+    /// The size of the project window that was last resized or closed; new project windows open
+    /// at it. Only the size: the system places (and cascades) the windows. Nil until it has been saved.
+    var projectWindowSize: CGSize? {
+        get {
+            store.decoded(CGSize.self, forKey: .projectWindowSize)
+        }
+        set {
+            if let newValue {
+                store.setEncoded(newValue, forKey: .projectWindowSize)
+            }
         }
     }
 

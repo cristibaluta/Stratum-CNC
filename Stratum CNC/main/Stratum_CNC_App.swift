@@ -11,76 +11,38 @@ import SwiftUI
 struct Stratum_CNC_App: App {
 
     @State private var model = AppModel()
-    #if os(macOS)
-    @Environment(\.openWindow) private var openWindow
-    #endif
 
     var body: some Scene {
-        WindowGroup {
-            ContentView(appModel: model, projectsStore: model.projectsStore)
-        }
         #if os(macOS)
+        // The launch window. It closes when a project opens and comes back when the last
+        // project window closes (see `WindowRouting` and `ProjectsStore.closeSession`).
+        Window("Stratum", id: WindowID.splash) {
+            SplashWindowContent(appModel: model)
+        }
+        .defaultSize(width: 1200, height: 800)
+        .windowResizability(.contentMinSize)
+        .restorationBehavior(.disabled)
+        // The menu bar is app-wide: these commands show whichever window is in front.
+        .commands {
+            AppCommands(model: model)
+        }
+
+        // One window per open project. Its value is a session id, not the project itself.
+        WindowGroup("Project", id: WindowID.project, for: UUID.self) { $sessionID in
+            ProjectWindowView(appModel: model, projectsStore: model.projectsStore, sessionID: sessionID)
+        }
         .defaultSize(width: 1200, height: 800)
         .windowIdealSize(.maximum)
         .windowResizability(.contentSize)
-        #endif
-        .commands {
-            #if os(macOS)
-            CommandGroup(replacing: .appInfo) {
-                Button("About Stratum") {
-                    openWindow(id: AboutView.windowID)
-                }
-            }
-            CommandGroup(after: .windowArrangement) {
-                Button("Tool Library") {
-                    openWindow(id: LibraryWindow.toolsID)
-                }
-                .keyboardShortcut("T", modifiers: [.command, .option])
-                Button("Stock Library") {
-                    openWindow(id: LibraryWindow.stocksID)
-                }
-                .keyboardShortcut("S", modifiers: [.command, .option])
-            }
-            #endif
-            CommandGroup(replacing: .newItem) {
-                Button("New Project") {
-                    model.showingNewProject = true
-                }
-                .keyboardShortcut("N", modifiers: .command)
+        // A restored window would point at a session that no longer exists
+        .restorationBehavior(.disabled)
 
-                Button("Open Project Folder…") {
-                    model.projectsStore.pick(.projectFolder)
-                }
-
-                Button("Open G-code…") {
-                    model.projectsStore.pick(.gcode)
-                }
-
-                Menu("Open Recent") {
-                    OpenRecentMenuContent(history: model.projectsStore.history) {
-                        model.projectsStore.openHistoryEntry($0)
-                    }
-                }
-
-                Divider()
-
-                Button("Controller") {
-                    model.projectsStore.openZombieProject(tab: .controller)
-                }
-
-                Button("Try Without a Project") {
-                    model.projectsStore.openZombieProject()
-                }
-            }
-            CommandGroup(after: .saveItem) {
-                Button("Save") {
-                    model.projectsStore.saveActiveProject()
-                }
-                .keyboardShortcut("S", modifiers: .command)
-            }
+        Window("New Project", id: WindowID.newProject) {
+            NewProjectWindowContent(appModel: model)
         }
+        .windowResizability(.contentSize)
+        .restorationBehavior(.disabled)
 
-        #if os(macOS)
         Window("About Stratum", id: AboutView.windowID) {
             AboutView()
         }
@@ -108,6 +70,10 @@ struct Stratum_CNC_App: App {
 
         Settings {
             SettingsView(appModel: model)
+        }
+        #else
+        WindowGroup {
+            ContentView(appModel: model, projectsStore: model.projectsStore)
         }
         #endif
     }

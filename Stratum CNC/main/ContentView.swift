@@ -4,10 +4,14 @@
 //
 //  Created by Cristian Baluta on 19.08.2026.
 //
+//  iOS only: one window that swaps the Projects page and the open project. On macOS the splash
+//  and every project have a window of their own (see `Stratum_CNC_App`, `ProjectWindowView`).
+//
 
 import SwiftUI
 import UniformTypeIdentifiers
 
+#if !os(macOS)
 struct ContentView: View {
 
     @ObservedObject var appModel: AppModel
@@ -15,24 +19,15 @@ struct ContentView: View {
 
     var body: some View {
         Group {
-            if let projectModel = projectsStore.activeProjectModel {
-                ProjectView(appModel: appModel, projectModel: projectModel, onClose: {
-                    projectsStore.close()
+            if let session = projectsStore.currentSession {
+                ProjectView(appModel: appModel, projectModel: session.model, onClose: {
+                    projectsStore.closeSession(session.id)
                 })
             } else {
                 SplashpageView(appModel: appModel, projectsStore: projectsStore)
             }
         }
-        #if os(macOS)
-        .frame(minWidth: 800, minHeight: 600)
-        #endif
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        // On every screen, the Projects list included
-//        .toolbar {
-//            ToolbarItem(placement: .primaryAction) {
-//                ActivityMonitorView(monitor: appModel.activityMonitor)
-//            }
-//        }
         .sheet(isPresented: $appModel.showingNewProject) {
             // `folder` is nil for a project managed by the app; errors are thrown
             // back so the sheet can stay open and show them.
@@ -61,7 +56,8 @@ struct ContentView: View {
         // screen reads `\.colorScheme` from this environment
         .preferredColorScheme(appModel.isDarkMode ? .dark : .light)
         .onReceive(NotificationCenter.default.publisher(for: STApp.willTerminateNotification)) { _ in
-            projectsStore.saveActiveProject()
+            projectsStore.isQuitting = true
+            projectsStore.saveAll()
         }
         .fileImporter(isPresented: $projectsStore.isPicking,
                       allowedContentTypes: projectsStore.pickerKind == .gcode ? GCodeStore.allowedContentTypes : [.folder],
@@ -79,3 +75,4 @@ struct ContentView: View {
         }
     }
 }
+#endif
