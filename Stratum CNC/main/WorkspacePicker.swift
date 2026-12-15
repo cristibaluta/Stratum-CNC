@@ -2,38 +2,12 @@
 //  WorkspacePicker.swift
 //  Stratum CNC
 //
-//  The workspace switcher in the middle of the title bar: a button with the current workspace,
-//  and a popover that lists them all with an icon and a short description. Same look as the
+//  What the workspace switcher in the title bar (`WorkspaceBar`) shows: the icon of a workspace,
+//  and the popover's list of them all with an icon and a short description. Same look as the
 //  operation picker's popover (`OperationGridPickerTwoColumns`).
 //
 
 import SwiftUI
-
-struct WorkspacePicker: View {
-
-    let workspace: Workspace
-    /// Toggled by the button. The popover itself is attached by the owner, to the content under
-    /// the title bar (`ProjectView`), not to this toolbar item: a popover on the item has to
-    /// be anchored to a view the toolbar owns.
-    @Binding var isPresented: Bool
-
-    var body: some View {
-        // A plain `Button` on purpose: the toolbar gives it its own chrome (Liquid Glass).
-        Button {
-            isPresented.toggle()
-        } label: {
-            HStack(spacing: 6) {
-                WorkspaceIcon(workspace: workspace, size: 14)
-                Text(workspace.title)
-                    .font(.system(size: 13, weight: .medium))
-                Image(systemName: "chevron.down")
-                    .font(.system(size: 9, weight: .semibold))
-                    .foregroundStyle(.secondary)
-            }
-        }
-        .help("Switch workspace")
-    }
-}
 
 /// The icon of a workspace: SF Symbols for Design and Controller, the end mill of the Tools
 /// button for Manufacture.
@@ -140,10 +114,4 @@ struct WorkspaceList: View {
         }
         return isHovered ? Color.primary.opacity(0.06) : Color.clear
     }
-}
-
-#Preview {
-    @Previewable @State var isPresented = false
-    WorkspacePicker(workspace: .design, isPresented: $isPresented)
-        .padding()
 }

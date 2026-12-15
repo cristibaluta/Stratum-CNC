@@ -2,8 +2,8 @@
 //  Workspace.swift
 //  Stratum CNC
 //
-//  The screens a project window can show. Picked from the dropdown in the middle of the title
-//  bar (`WorkspacePicker`).
+//  The screens a project window can show. Picked from the left section of the bar in the middle
+//  of the title bar (`WorkspaceBar`).
 //
 
 import SwiftUI
@@ -37,5 +37,11 @@ enum Workspace: String, CaseIterable, Identifiable {
     /// Design and Manufacture are both sides of the CAM screen, the Controller is the other one.
     var isCAM: Bool {
         self != .controller
+    }
+
+    /// Whether the right section of the title bar has something to show for this workspace.
+    /// Only the Controller does for now (its machine and connection state).
+    var hasOptions: Bool {
+        self == .controller
     }
 }

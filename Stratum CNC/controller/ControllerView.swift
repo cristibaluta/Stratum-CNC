@@ -214,9 +214,10 @@ struct ControllerView: View {
             }
         }
         .toolbar {
-            // Non-project sessions: load another file, in the middle of the window bar.
+            // Non-project sessions: load another file. The middle of the window bar is the
+            // workspace bar's (`WorkspaceBar`).
             if showsImportInWindowBar {
-                ToolbarItem(placement: .principal) {
+                ToolbarItem(placement: .primaryAction) {
                     Menu {
                         Button {
                             model.isGCodeImporterPresented = true
@@ -241,47 +242,6 @@ struct ControllerView: View {
                         }
                     }
                 }
-            }
-            ToolbarItem(placement: .primaryAction) {
-                Picker("Machine", selection: $model.selectedMachine) {
-                    ForEach(model.discovery.machines) { machine in
-                        Text(machine.name).tag(machine)
-                    }
-                }
-            }
-            ToolbarItemGroup(placement: .primaryAction) {
-                HStack {
-//                    if let machine = model.selectedMachine {
-//                        Text(machine.name)
-//                            .font(.title2)
-//                            .bold()
-//
-//                        Text("\(machine.ip):\(machine.port)")
-//                            .font(.caption)
-//                            .foregroundStyle(.secondary)
-//                    } else {
-//                        Text("Machine not selected")
-//                    }
-
-                    if let status = model.connection.status {
-                        statusSummary(status)
-                    }
-
-                    connectionIndicator
-
-                    Divider()
-
-                    Button {
-                        if let machine = model.selectedMachine {
-                            model.connection.connect(to: machine)
-                        }
-                    } label: {
-                        Image(systemName: "arrow.clockwise")
-                    }
-                    .help("Reconnect")
-                    .buttonStyle(.borderless)
-                }
-                .padding(.horizontal, 16)
             }
             ToolbarItem(placement: .primaryAction) {
                 Button {
@@ -636,32 +596,6 @@ struct ControllerView: View {
                     }
                 }
             }
-        }
-    }
-
-    private var connectionIndicator: some View {
-        HStack(spacing: 7) {
-            Circle()
-                .fill(model.connection.isConnected ? .green : .red)
-                .frame(width: 9, height: 9)
-
-            VStack(alignment: .trailing, spacing: 2) {
-                Text(model.connection.isConnected ? "Connected" : "Disconnected")
-                    .font(.caption)
-
-                if let proto = model.connection.wireProtocol {
-                    Text(proto.rawValue)
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                }
-            }
-        }
-    }
-
-    private func statusSummary(_ status: MakeraMachineStatus) -> some View {
-        HStack(spacing: 3) {
-            Text(status.state)
-                .font(.caption.bold())
         }
     }
 }

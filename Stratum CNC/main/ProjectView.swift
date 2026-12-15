@@ -26,9 +26,6 @@ struct ProjectView: View {
         self.onClose = onClose
     }
 
-    /// The workspace dropdown (see `WorkspacePicker`).
-    @State private var isShowingWorkspaces = false
-
     private var title: String {
         switch projectModel.sessionKind {
             case .project: projectModel.project.name
@@ -84,12 +81,18 @@ struct ProjectView: View {
                     }
                 }
             }
-            // Workspace picker, in the middle of the window bar: nothing to switch to without CAM.
-            // `.principal`, like the Controller's import menu (which only shows in sessions
-            // that don't have this picker, so the two never share the slot).
-            if !projectModel.hidesCAM {
-                ToolbarItem(placement: .principal) {
-                    WorkspacePicker(workspace: projectModel.workspace, isPresented: $isShowingWorkspaces)
+            // The bar in the middle of the window: workspace switcher | options of the workspace.
+            // Without CAM there is nothing to switch to, the switcher then only shows the name.
+            ToolbarItem(placement: .principal) {
+                WorkspaceBar(workspace: projectModel.workspace,
+                             canSwitch: !projectModel.hidesCAM,
+                             onSelect: { option in
+                                 projectModel.workspace = option
+                             }) {
+                    if projectModel.workspace == .controller {
+                        ControllerBarOptions(model: projectModel.controllerModel,
+                                             connection: projectModel.controllerModel.connection)
+                    }
                 }
             }
 
@@ -121,13 +124,6 @@ struct ProjectView: View {
         // A thin line between the toolbar and the content, so they stay apart on Liquid Glass.
         .overlay(alignment: .top) {
             Divider()
-        }
-        // The workspace dropdown opens under the middle of the title bar, where its button is
-        .popover(isPresented: $isShowingWorkspaces, attachmentAnchor: .point(.top), arrowEdge: .top) {
-            WorkspaceList(selected: projectModel.workspace) { option in
-                projectModel.workspace = option
-                isShowingWorkspaces = false
-            }
         }
         .onAppear {
             // The Controller matches the tools a program declares against the library
