@@ -19,8 +19,8 @@ enum Workspace: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-            case .design: "Design"
-            case .manufacture: "Manufacture"
+            case .design: "CAD"
+            case .manufacture: "CAM"
             case .controller: "Controller"
         }
     }
