@@ -39,9 +39,8 @@ struct ControllerBarOptions: View {
                                 isShowingMachines.toggle()
                             }) {
             HStack(spacing: 8) {
-                Circle()
-                    .fill(connection.isConnected ? Color.green : Color.red)
-                    .frame(width: 8, height: 8)
+                MachineGlyph(isConnected: connection.isConnected)
+                    .frame(width: 26, height: 24)
 
                 Text(machineName)
                     .font(.system(size: 13, weight: .medium))
@@ -66,6 +65,93 @@ struct ControllerBarOptions: View {
                 isShowingMachines = false
             }
         }
+    }
+}
+
+/// A tiny side view of the Makera Z1, in its own colors: the dark smoked-glass window with the
+/// black spindle and rotary chuck behind it, the light gray side panel cut by a black diagonal,
+/// the black base and feet, and "MAKERA Z1" along the diagonal. The glyph is dimmed while the
+/// machine is not connected.
+struct MachineGlyph: View {
+
+    let isConnected: Bool
+
+    private let glass = Color(red: 0.42, green: 0.45, blue: 0.58)
+    private let panel = Color(red: 0.78, green: 0.78, blue: 0.79)
+    private let black = Color(red: 0.08, green: 0.08, blue: 0.1)
+
+    var body: some View {
+        Canvas { context, size in
+            let w = size.width
+            let h = size.height
+
+            func point(_ x: Double, _ y: Double) -> CGPoint {
+                CGPoint(x: w * x, y: h * y)
+            }
+            func rect(_ x: Double, _ y: Double, _ width: Double, _ height: Double) -> CGRect {
+                CGRect(x: w * x, y: h * y, width: w * width, height: h * height)
+            }
+
+            // The silhouette: leaning front, rounded top corners, upright back
+            var body = Path()
+            body.move(to: point(0.24, 0))
+            body.addLine(to: point(0.88, 0))
+            body.addQuadCurve(to: point(1, 0.14), control: point(1, 0))
+            body.addLine(to: point(1, 0.92))
+            body.addLine(to: point(0.07, 0.92))
+            body.addQuadCurve(to: point(0.02, 0.8), control: point(0.0, 0.92))
+            body.addLine(to: point(0.14, 0.1))
+            body.addQuadCurve(to: point(0.24, 0), control: point(0.16, 0))
+            body.closeSubpath()
+
+            // Feet
+            context.fill(Path(rect(0.1, 0.9, 0.09, 0.1)), with: .color(black))
+            context.fill(Path(rect(0.82, 0.9, 0.09, 0.1)), with: .color(black))
+
+            var inside = context
+            inside.clip(to: body)
+
+            // Smoked glass, and what is behind it
+            inside.fill(Path(rect(0, 0, 1, 1)), with: .color(glass))
+            inside.fill(Path(rect(0.42, 0.2, 0.16, 0.38)), with: .color(black))
+            inside.fill(Path(rect(0.15, 0.58, 0.18, 0.1)), with: .color(black))
+            inside.stroke(Path { path in
+                path.move(to: point(0.4, 0.2))
+                path.addLine(to: point(0.4, 0.1))
+            }, with: .color(black), lineWidth: 1)
+            inside.fill(Path(ellipseIn: rect(0.37, 0.05, 0.07, 0.07)), with: .color(black))
+
+            // Black base along the bottom of the window
+            inside.fill(Path(rect(0, 0.72, 1, 0.2)), with: .color(black))
+
+            // The light side panel, cut diagonally, and the black edge along the cut
+            var side = Path()
+            side.move(to: point(0.8, -0.05))
+            side.addLine(to: point(1.05, -0.05))
+            side.addLine(to: point(1.05, 1.05))
+            side.addLine(to: point(0.1, 1.05))
+            side.closeSubpath()
+            inside.fill(side, with: .color(panel))
+            inside.stroke(Path { path in
+                path.move(to: point(0.8, -0.05))
+                path.addLine(to: point(0.1, 1.05))
+            }, with: .color(black), lineWidth: 1.4)
+
+            // "MAKERA Z1" along the cut, on the side panel
+            let angle = Angle(radians: -atan2(h * 1.1, w * 0.7))
+            var label = inside
+            label.translateBy(x: w * 0.56, y: h * 0.6)
+            label.rotate(by: angle)
+            label.draw(Text("MAKERA Z1")
+                        .font(.system(size: 3.6, weight: .heavy))
+                        .foregroundColor(.white),
+                       at: .zero)
+
+            context.stroke(body, with: .color(Color.black.opacity(0.35)), lineWidth: 0.5)
+        }
+        // Not connected: the machine is shown dimmed
+        .opacity(isConnected ? 1 : 0.45)
+        .accessibilityHidden(true)
     }
 }
 
