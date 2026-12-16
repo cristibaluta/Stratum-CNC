@@ -68,30 +68,57 @@ struct ControllerBarOptions: View {
     }
 }
 
-/// The Controller's group in the title bar, to the right of the workspace switcher: play | stop,
-/// a space, and the machine with its connection state.
-struct ControllerBar: View {
+/// The Controller's two groups in the center of the title bar, each with its own native
+/// background: play | stop, then the machine with its connection state.
+struct ControllerBarItems: ToolbarContent {
 
-    @ObservedObject var model: ControllerModel
-    @ObservedObject var gCodeModel: GCodeStore
+    let model: ControllerModel
+    let gCodeModel: GCodeStore
 
-    var body: some View {
-        HStack(spacing: 0) {
-            ControllerJobButtons(model: model,
-                                 gCodeModel: gCodeModel,
-                                 uploader: model.uploader,
-                                 connection: model.connection,
-                                 macros: model.macros)
-                .padding(.horizontal, 6)
-
-            Divider()
-                .padding(.vertical, 6)
-
-            ControllerBarOptions(model: model,
-                                 connection: model.connection)
+    /// The title bar has a single center slot: both groups share one item, side by side, and
+    /// each draws its own background. On macOS 26 the item's shared glass is hidden so each
+    /// group gets a glass capsule of its own.
+    var body: some ToolbarContent {
+        if #available(macOS 26, iOS 26, *) {
+            centerItem
+                .sharedBackgroundVisibility(.hidden)
+        } else {
+            centerItem
         }
-        .frame(width: 420, height: 30)
-        .barContour()
+    }
+
+    private var centerItem: some ToolbarContent {
+        ToolbarItem(placement: .principal) {
+            HStack(spacing: 10) {
+                ControllerJobButtons(model: model,
+                                     gCodeModel: gCodeModel,
+                                     uploader: model.uploader,
+                                     connection: model.connection,
+                                     macros: model.macros)
+                    .padding(.horizontal, 6)
+                    .frame(height: 30)
+                    .barGroupBackground()
+
+                ControllerBarOptions(model: model,
+                                     connection: model.connection)
+                    .frame(width: 330, height: 30)
+                    .barGroupBackground()
+            }
+        }
+    }
+}
+
+private extension View {
+
+    /// The native background of a title bar group: Liquid Glass on macOS 26, the drawn
+    /// contour before it.
+    @ViewBuilder
+    func barGroupBackground() -> some View {
+        if #available(macOS 26, iOS 26, *) {
+            glassEffect(.regular, in: .capsule)
+        } else {
+            barContour()
+        }
     }
 }
 

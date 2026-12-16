@@ -82,7 +82,7 @@ struct ProjectView: View {
                 }
             }
             // The workspace switcher: its own group at the far left of the title bar. With the
-            // Controller a second group (play | stop and the machine) stays in the middle.
+            // Controller two more groups (play | stop, and the machine) stay in the middle.
             ToolbarItem(placement: .navigation) {
                 WorkspaceBar(workspace: projectModel.workspace,
                              canSwitch: !projectModel.hidesCAM,
@@ -91,10 +91,8 @@ struct ProjectView: View {
                              })
             }
             if projectModel.workspace == .controller {
-                ToolbarItem(placement: .principal) {
-                    ControllerBar(model: projectModel.controllerModel,
-                                  gCodeModel: projectModel.gCodeStore)
-                }
+                ControllerBarItems(model: projectModel.controllerModel,
+                                   gCodeModel: projectModel.gCodeStore)
             }
 
             if projectModel.workspace.isCAM {

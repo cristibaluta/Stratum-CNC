@@ -3,7 +3,7 @@
 //  Stratum CNC
 //
 //  The workspace switcher in the middle of the title bar, like the scheme picker in Xcode. It is
-//  a group of its own; the Controller adds another group to its right (`ControllerBar`). Opens
+//  a group of its own; the Controller adds two groups in the center (`ControllerBarItems`). Opens
 //  its popover without animation (`instantPopover`).
 //
 
