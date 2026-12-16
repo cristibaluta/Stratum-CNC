@@ -50,6 +50,19 @@ struct ProjectView: View {
         return "Saved on \(date.formatted(date: .abbreviated, time: .shortened))"
     }
 
+    private var workspaceBar: some View {
+        WorkspaceBar(workspace: projectModel.workspace,
+                     canSwitch: !projectModel.hidesCAM,
+                     onSelect: { option in
+                         projectModel.workspace = option
+                     }) {
+            if projectModel.workspace == .controller {
+                ControllerBarOptions(model: projectModel.controllerModel,
+                                     connection: projectModel.controllerModel.connection)
+            }
+        }
+    }
+
     var body: some View {
 
         NavigationStack {
@@ -83,16 +96,13 @@ struct ProjectView: View {
             }
             // The bar in the middle of the window: workspace switcher | options of the workspace.
             // Without CAM there is nothing to switch to, the switcher then only shows the name.
-            ToolbarItem(placement: .principal) {
-                WorkspaceBar(workspace: projectModel.workspace,
-                             canSwitch: !projectModel.hidesCAM,
-                             onSelect: { option in
-                                 projectModel.workspace = option
-                             }) {
-                    if projectModel.workspace == .controller {
-                        ControllerBarOptions(model: projectModel.controllerModel,
-                                             connection: projectModel.controllerModel.connection)
-                    }
+            if projectModel.workspace.hasOptions {
+                ToolbarItem(placement: .principal) {
+                    workspaceBar
+                }
+            } else {
+                ToolbarItem(placement: .principal) {
+                    workspaceBar
                 }
             }
 

@@ -24,16 +24,19 @@ struct WorkspaceBar<Options: View>: View {
     var body: some View {
         HStack(spacing: 0) {
             workspaceSection
+                .padding(.horizontal, 6)
 
             if workspace.hasOptions {
                 Divider()
                     .padding(.vertical, 6)
 
                 options()
+                    .padding(.horizontal, 6)
             }
         }
-        .frame(minWidth: workspace.hasOptions ? 400 : nil)
+        .frame(width: workspace.hasOptions ? 420 : nil)
         .frame(height: 30)
+        .modifier(BarContour())
     }
 
     @ViewBuilder
@@ -45,7 +48,6 @@ struct WorkspaceBar<Options: View>: View {
                                     isShowingWorkspaces.toggle()
                                 }) {
                 HStack(spacing: 6) {
-                    WorkspaceIcon(workspace: workspace, size: 14)
                     Text(workspace.title)
                         .font(.system(size: 13, weight: .medium))
                     Image(systemName: "chevron.down")
@@ -70,6 +72,27 @@ struct WorkspaceBar<Options: View>: View {
     }
 }
 
+/// The rounded contour of the Xcode scheme/device picker. macOS 26 draws its own container
+/// around toolbar items; earlier versions need it drawn here.
+private struct BarContour: ViewModifier {
+
+    func body(content: Content) -> some View {
+        if #available(macOS 26, *) {
+            content
+        } else {
+            content
+                .background {
+                    Capsule()
+                        .fill(Color.primary.opacity(0.06))
+                }
+                .overlay {
+                    Capsule()
+                        .strokeBorder(Color.primary.opacity(0.15), lineWidth: 1)
+                }
+        }
+    }
+}
+
 /// One clickable half of the bar: a plain button with a highlight on hover, and while its
 /// popover is open. The popover is attached to the section by its owner.
 struct WorkspaceBarSection<Label: View>: View {
@@ -82,7 +105,10 @@ struct WorkspaceBarSection<Label: View>: View {
     @State private var isHovered = false
 
     var body: some View {
-        Button(action: action) {
+        Button(action: {
+            print("[WorkspaceBar] click: \(help)")
+            action()
+        }) {
             label()
                 .padding(.horizontal, 12)
                 .frame(maxHeight: .infinity)
@@ -90,11 +116,12 @@ struct WorkspaceBarSection<Label: View>: View {
         }
         .buttonStyle(.plain)
         .background {
-            RoundedRectangle(cornerRadius: 12)
+            Capsule()
                 .fill(Color.primary.opacity(highlightOpacity))
                 .padding(2)
         }
         .onHover { inside in
+            print("[WorkspaceBar] hover \(inside): \(help)")
             isHovered = inside
         }
         .help(help)
