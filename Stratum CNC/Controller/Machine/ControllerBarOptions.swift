@@ -68,6 +68,151 @@ struct ControllerBarOptions: View {
     }
 }
 
+/// The Controller's group in the title bar, to the right of the workspace switcher: play | stop,
+/// a space, and the machine with its connection state.
+struct ControllerBar: View {
+
+    @ObservedObject var model: ControllerModel
+    @ObservedObject var gCodeModel: GCodeStore
+
+    var body: some View {
+        HStack(spacing: 0) {
+            ControllerJobButtons(model: model,
+                                 gCodeModel: gCodeModel,
+                                 uploader: model.uploader,
+                                 connection: model.connection,
+                                 macros: model.macros)
+                .padding(.horizontal, 6)
+
+            Divider()
+                .padding(.vertical, 6)
+
+            ControllerBarOptions(model: model,
+                                 connection: model.connection)
+        }
+        .frame(width: 420, height: 30)
+        .barContour()
+    }
+}
+
+/// Play | Stop, in the left of the title bar while the Controller is showing. The first button is
+/// the one of the G-code panel's command bar: Play starts a job (it opens the review, or the
+/// machine picker when nothing is connected), while a job runs it becomes Pause, and while it
+/// is held or suspended it becomes Resume. Stop cancels an upload or aborts the running job.
+struct ControllerJobButtons: View {
+
+    @ObservedObject var model: ControllerModel
+    @ObservedObject var gCodeModel: GCodeStore
+    @ObservedObject var uploader: SL.Uploader
+    @ObservedObject var connection: SL.Connection
+    @ObservedObject var macros: MacroStore
+
+    private var isPaused: Bool {
+        connection.status?.isHeld == true || connection.status?.isSuspended == true
+    }
+
+    /// Pause is offered while the machine is moving; resume while it's held or suspended.
+    private var canPauseOrResume: Bool {
+        guard connection.isConnected, let status = connection.status else {
+            return false
+        }
+        return status.isRunning || status.isHeld || status.isSuspended
+    }
+
+    /// Something to send and nothing already uploading. A missing connection is allowed: Play
+    /// then opens the machine picker.
+    private var canStartJob: Bool {
+        guard !uploader.isActive else {
+            return false
+        }
+        if model.gcodePanelMode == .macros {
+            guard let macro = macros.selectedMacro, case .success = macros.generate(macro) else {
+                return false
+            }
+            return true
+        }
+        return !gCodeModel.document.lines.isEmpty
+    }
+
+    private var canStop: Bool {
+        uploader.isActive || (connection.isConnected && (connection.status?.isBusy == true || isPaused))
+    }
+
+    var body: some View {
+        HStack(spacing: 0) {
+            Button(action: playPauseResume) {
+                Image(systemName: playSymbol)
+                    .font(.system(size: 17))
+                    .foregroundStyle(canPlay ? playTint : Color.secondary.opacity(0.6))
+                    .frame(width: 34, height: 30)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .disabled(!canPlay)
+            .help(playHelp)
+
+            Divider()
+                .padding(.vertical, 8)
+
+            Button {
+                model.stopJob()
+            } label: {
+                Image(systemName: "stop.fill")
+                    .font(.system(size: 17))
+                    .foregroundStyle(canStop ? Color.red : Color.secondary.opacity(0.6))
+                    .frame(width: 34, height: 30)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .disabled(!canStop)
+            .help("Stop: cancels an upload, or aborts the running job with a soft reset (not resumable)")
+        }
+        .fixedSize()
+    }
+
+    private var canPlay: Bool {
+        canPauseOrResume || canStartJob
+    }
+
+    private var playSymbol: String {
+        if isPaused {
+            return "play.fill"
+        }
+        return canPauseOrResume ? "pause.fill" : "play.fill"
+    }
+
+    private var playTint: Color {
+        if isPaused {
+            return .green
+        }
+        return canPauseOrResume ? .orange : .green
+    }
+
+    private var playHelp: String {
+        if isPaused {
+            return "Resume the job"
+        }
+        if canPauseOrResume {
+            return "Pause the job — feed hold (!)"
+        }
+        return connection.isConnected
+            ? "Review and upload the loaded program to the machine's SD card"
+            : "Connect a machine, then review and upload the loaded program"
+    }
+
+    private func playPauseResume() {
+        if isPaused {
+            model.resumeJob()
+        } else if canPauseOrResume {
+            model.pauseJob()
+        } else if connection.isConnected {
+            model.showRunReview()
+        } else {
+            model.isShowingMachinePicker = true
+        }
+    }
+}
+
 /// A tiny side view of the Makera Z1, in its own colors: the dark smoked-glass window with the
 /// black spindle and rotary chuck behind it, the light gray side panel cut by a black diagonal,
 /// the black base and feet, and "MAKERA Z1" along the diagonal. The glyph is dimmed while the

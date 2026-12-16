@@ -9,24 +9,68 @@
 
 import SwiftUI
 
-/// The icon of a workspace: SF Symbols for Design and Controller, the end mill of the Tools
-/// button for Manufacture.
+/// The icon of a workspace: a simple glyph of filled shapes in the current foreground color.
+/// CAD is a cube, CAM an end mill over its work surface, the Controller a dial.
 struct WorkspaceIcon: View {
 
     let workspace: Workspace
     var size: CGFloat = 16
 
     var body: some View {
-        Group {
+        Canvas { context, canvas in
+            let w = canvas.width
+            let h = canvas.height
+
+            func point(_ x: Double, _ y: Double) -> CGPoint {
+                CGPoint(x: w * x, y: h * y)
+            }
+            func rect(_ x: Double, _ y: Double, _ width: Double, _ height: Double) -> CGRect {
+                CGRect(x: w * x, y: h * y, width: w * width, height: h * height)
+            }
+            func polygon(_ points: [CGPoint]) -> Path {
+                var path = Path()
+                path.addLines(points)
+                path.closeSubpath()
+                return path
+            }
+
             switch workspace {
                 case .design:
-                    Image(systemName: "pencil.and.ruler")
-                        .font(.system(size: size))
+                    // An isometric cube: three faces, three tones
+                    let top = point(0.5, 0.06)
+                    let upperRight = point(0.9, 0.28)
+                    let lowerRight = point(0.9, 0.72)
+                    let bottom = point(0.5, 0.94)
+                    let lowerLeft = point(0.1, 0.72)
+                    let upperLeft = point(0.1, 0.28)
+                    let center = point(0.5, 0.5)
+
+                    var layer = context
+                    layer.opacity = 1
+                    layer.fill(polygon([top, upperRight, center, upperLeft]), with: .foreground)
+                    layer.opacity = 0.65
+                    layer.fill(polygon([upperLeft, center, bottom, lowerLeft]), with: .foreground)
+                    layer.opacity = 0.35
+                    layer.fill(polygon([center, upperRight, lowerRight, bottom]), with: .foreground)
+
                 case .manufacture:
-                    EndMillGlyph(size: size)
+                    // An end mill: shank, pointed tip, and the surface it cuts
+                    context.fill(Path(roundedRect: rect(0.36, 0.04, 0.28, 0.46), cornerRadius: w * 0.04),
+                                 with: .foreground)
+                    context.fill(polygon([point(0.36, 0.5), point(0.64, 0.5), point(0.5, 0.78)]),
+                                 with: .foreground)
+                    var layer = context
+                    layer.opacity = 0.55
+                    layer.fill(Path(roundedRect: rect(0.08, 0.86, 0.84, 0.1), cornerRadius: w * 0.05),
+                               with: .foreground)
+
                 case .controller:
-                    Image(systemName: "dial.medium")
-                        .font(.system(size: size))
+                    // A dial: a disc with the pointer cut out of it
+                    context.fill(Path(ellipseIn: rect(0.04, 0.04, 0.92, 0.92)), with: .foreground)
+                    var cut = context
+                    cut.blendMode = .clear
+                    cut.fill(Path(roundedRect: rect(0.44, 0.14, 0.12, 0.4), cornerRadius: w * 0.06),
+                             with: .color(.black))
             }
         }
         .frame(width: size, height: size)
@@ -66,7 +110,7 @@ struct WorkspaceList: View {
             onSelect(option)
         } label: {
             HStack(alignment: .center, spacing: 12) {
-                WorkspaceIcon(workspace: option, size: 22)
+                WorkspaceIcon(workspace: option, size: 24)
                     .foregroundStyle(isSelected ? Color.accentColor : .secondary)
                     .frame(width: 44, height: 44)
                     .background(iconBackground(isSelected: isSelected))

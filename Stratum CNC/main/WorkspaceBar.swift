@@ -2,41 +2,27 @@
 //  WorkspaceBar.swift
 //  Stratum CNC
 //
-//  The container in the middle of the title bar, like the one in Xcode. Two sections split by
-//  a separator: the workspace switcher on the left, and on the right the options of the current
-//  workspace (see `ControllerBarOptions`). Each section opens its own popover, without animation
-//  (`instantPopover`).
+//  The workspace switcher in the middle of the title bar, like the scheme picker in Xcode. It is
+//  a group of its own; the Controller adds another group to its right (`ControllerBar`). Opens
+//  its popover without animation (`instantPopover`).
 //
 
 import SwiftUI
 
-struct WorkspaceBar<Options: View>: View {
+struct WorkspaceBar: View {
 
     let workspace: Workspace
-    /// Sessions without CAM have a single workspace: the left section only shows it.
+    /// Sessions without CAM have a single workspace: the section only shows it.
     let canSwitch: Bool
     let onSelect: (Workspace) -> Void
-    /// The right section of the current workspace. Only asked for when the workspace has options.
-    @ViewBuilder let options: () -> Options
 
     @State private var isShowingWorkspaces = false
 
     var body: some View {
-        HStack(spacing: 0) {
-            workspaceSection
-                .padding(.horizontal, 6)
-
-            if workspace.hasOptions {
-                Divider()
-                    .padding(.vertical, 6)
-
-                options()
-                    .padding(.horizontal, 6)
-            }
-        }
-        .frame(width: workspace.hasOptions ? 420 : nil)
-        .frame(height: 30)
-        .modifier(BarContour())
+        workspaceSection
+            .padding(.horizontal, 6)
+            .frame(height: 30)
+            .barContour()
     }
 
     @ViewBuilder
@@ -48,6 +34,7 @@ struct WorkspaceBar<Options: View>: View {
                                     isShowingWorkspaces.toggle()
                                 }) {
                 HStack(spacing: 6) {
+                    WorkspaceIcon(workspace: workspace, size: 15)
                     Text(workspace.title)
                         .font(.system(size: 13, weight: .medium))
                     Image(systemName: "chevron.down")
@@ -69,6 +56,14 @@ struct WorkspaceBar<Options: View>: View {
             }
             .padding(.horizontal, 12)
         }
+    }
+}
+
+extension View {
+
+    /// Draws the contour of a group in the title bar where the system doesn't (before macOS 26).
+    func barContour() -> some View {
+        modifier(BarContour())
     }
 }
 
@@ -105,10 +100,7 @@ struct WorkspaceBarSection<Label: View>: View {
     @State private var isHovered = false
 
     var body: some View {
-        Button(action: {
-            print("[WorkspaceBar] click: \(help)")
-            action()
-        }) {
+        Button(action: action) {
             label()
                 .padding(.horizontal, 12)
                 .frame(maxHeight: .infinity)
@@ -121,7 +113,6 @@ struct WorkspaceBarSection<Label: View>: View {
                 .padding(2)
         }
         .onHover { inside in
-            print("[WorkspaceBar] hover \(inside): \(help)")
             isHovered = inside
         }
         .help(help)
@@ -138,8 +129,6 @@ struct WorkspaceBarSection<Label: View>: View {
 #Preview {
     WorkspaceBar(workspace: .design,
                  canSwitch: true,
-                 onSelect: { _ in }) {
-        EmptyView()
-    }
+                 onSelect: { _ in })
     .padding()
 }
