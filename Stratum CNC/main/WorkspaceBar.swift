@@ -21,7 +21,7 @@ struct WorkspaceBar: View {
     var body: some View {
         workspaceSection
             .padding(.horizontal, 6)
-            .frame(height: 30)
+            .frame(height: 36)
             .barContour()
     }
 
@@ -78,11 +78,11 @@ private struct BarContour: ViewModifier {
             content
                 .background {
                     Capsule()
-                        .fill(Color.primary.opacity(0.06))
+                        .fill(Color.primary.opacity(0.16))
                 }
                 .overlay {
                     Capsule()
-                        .strokeBorder(Color.primary.opacity(0.15), lineWidth: 1)
+                        .strokeBorder(Color.primary.opacity(0.35), lineWidth: 1)
                 }
         }
     }

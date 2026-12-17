@@ -79,12 +79,12 @@ struct ControllerBarItems: ToolbarContent {
     /// each draws its own background. On macOS 26 the item's shared glass is hidden so each
     /// group gets a glass capsule of its own.
     var body: some ToolbarContent {
-        if #available(macOS 26, iOS 26, *) {
+//        if #available(macOS 26, iOS 26, *) {
+//            centerItem
+//                .sharedBackgroundVisibility(.hidden)
+//        } else {
             centerItem
-                .sharedBackgroundVisibility(.hidden)
-        } else {
-            centerItem
-        }
+//        }
     }
 
     private var centerItem: some ToolbarContent {
@@ -96,12 +96,12 @@ struct ControllerBarItems: ToolbarContent {
                                      connection: model.connection,
                                      macros: model.macros)
                     .padding(.horizontal, 6)
-                    .frame(height: 30)
+                    .frame(height: 36)
                     .barGroupBackground()
 
                 ControllerBarOptions(model: model,
                                      connection: model.connection)
-                    .frame(width: 330, height: 30)
+                    .frame(width: 400, height: 36)
                     .barGroupBackground()
             }
         }
@@ -114,11 +114,11 @@ private extension View {
     /// contour before it.
     @ViewBuilder
     func barGroupBackground() -> some View {
-        if #available(macOS 26, iOS 26, *) {
-            glassEffect(.regular, in: .capsule)
-        } else {
+//        if #available(macOS 26, iOS 26, *) {
+//            glassEffect(.regular, in: .capsule)
+//        } else {
             barContour()
-        }
+//        }
     }
 }
 
