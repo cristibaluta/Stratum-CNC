@@ -60,6 +60,9 @@ struct ProjectView: View {
                     CAMView(appModel: appModel, camModel: projectModel.camModel, projectModel: projectModel)
                         .environmentObject(appModel)
 
+                case .sketch:
+                    CADView(model: projectModel.cadModel)
+
                 case .controller:
                     ControllerView(model: projectModel.controllerModel,
                                    camModel: projectModel.camModel,

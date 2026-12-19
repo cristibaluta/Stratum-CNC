@@ -64,6 +64,13 @@ struct WorkspaceIcon: View {
                     layer.fill(Path(roundedRect: rect(0.08, 0.86, 0.84, 0.1), cornerRadius: w * 0.05),
                                with: .foreground)
 
+                case .sketch:
+                    // A drafting set: a square outline with a circle inside it
+                    var square = Path(roundedRect: rect(0.08, 0.08, 0.84, 0.84), cornerRadius: w * 0.06)
+                    square = square.strokedPath(StrokeStyle(lineWidth: w * 0.11))
+                    context.fill(square, with: .foreground)
+                    context.fill(Path(ellipseIn: rect(0.32, 0.32, 0.36, 0.36)), with: .foreground)
+
                 case .controller:
                     // A dial: a disc with the pointer cut out of it
                     context.fill(Path(ellipseIn: rect(0.04, 0.04, 0.92, 0.92)), with: .foreground)
@@ -91,8 +98,8 @@ struct WorkspaceList: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             ForEach(Workspace.allCases) { option in
-                // The CAM side (Design, Manufacture) and the machine side are set apart
-                if option == .controller {
+                // The CAM side (Design, Manufacture), the Sketch and the machine side are set apart
+                if option == .sketch || option == .controller {
                     Divider()
                         .padding(.vertical, 4)
                 }

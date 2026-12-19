@@ -1,0 +1,43 @@
+//
+//  CADView.swift
+//  Stratum CNC
+//
+//  The Sketch screen: a 2D canvas with the legend at its bottom-left, where the other canvases
+//  have theirs. Drag pans, the scroll wheel zooms towards the cursor.
+//
+
+import SwiftUI
+
+struct CADView: View {
+
+    @ObservedObject var model: CADModel
+
+    var body: some View {
+        #if os(macOS)
+        CADCanvasView(showsBackground: model.isVisible(.background),
+                      resetViewToken: model.resetViewToken)
+            .overlay(alignment: .bottomLeading) {
+                CADLayersOverlay(model: model)
+                    .padding(12)
+            }
+            .overlay(alignment: .bottomTrailing) {
+                Button {
+                    model.resetView()
+                } label: {
+                    Label("Reset View", systemImage: "scope")
+                        .font(.caption)
+                }
+                .buttonStyle(.plain)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 8)
+                .canvasChrome()
+                .padding(12)
+                .help("Center the view on the origin")
+            }
+        #else
+        Text("The Sketch canvas is available on macOS.")
+            .foregroundStyle(.secondary)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        #endif
+    }
+}

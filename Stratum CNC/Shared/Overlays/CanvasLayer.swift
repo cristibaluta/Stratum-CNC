@@ -31,6 +31,8 @@ enum CanvasLayer: String, CaseIterable, Identifiable {
     case shapes
     /// CAM canvas: the generated toolpath previews of every face, the rest areas and the holding tabs
     case toolpaths
+    /// Sketch canvas: the dark ground with its grid and axes
+    case background
 
     var id: String {
         rawValue
@@ -56,6 +58,7 @@ enum CanvasLayer: String, CaseIterable, Identifiable {
             case .coordinates:  return "Coordinates"
             case .shapes:       return "Shapes"
             case .toolpaths:    return "Toolpaths"
+            case .background:   return "Background"
         }
     }
 
@@ -79,7 +82,7 @@ enum CanvasLayer: String, CaseIterable, Identifiable {
             case .boundingBox:  return [.boundingBox]
             case .axes:         return [.axes]
             // Not told apart by role: the CAM scene leaves them out of what it builds
-            case .coordinates, .shapes, .toolpaths: return []
+            case .coordinates, .shapes, .toolpaths, .background: return []
         }
     }
 
@@ -97,7 +100,7 @@ enum CanvasLayer: String, CaseIterable, Identifiable {
             case .anchor:       return CanvasPalette.anchor
             case .boundingBox:  return CanvasPalette.boundingBox
             // Shapes and toolpaths are drawn in several colors (selection, one per face)
-            case .axes, .coordinates, .shapes, .toolpaths: return nil
+            case .axes, .coordinates, .shapes, .toolpaths, .background: return nil
         }
     }
 
