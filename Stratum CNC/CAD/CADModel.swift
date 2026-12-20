@@ -192,6 +192,17 @@ final class CADModel: ObservableObject {
 
     // MARK: - Commands
 
+    /// Sends a command typed in the command line.
+    func submit(_ text: String) async {
+        let command = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !command.isEmpty else {
+            return
+        }
+        cancelDrawing()
+        await send(command)
+        await refresh()
+    }
+
     func undo() async {
         await send("U")
         await refresh()

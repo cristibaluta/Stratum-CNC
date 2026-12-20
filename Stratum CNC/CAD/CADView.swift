@@ -54,6 +54,10 @@ struct CADView: View {
                         .padding(12)
                 }
             }
+            .overlay(alignment: .bottom) {
+                CADCommandLine(model: model)
+                    .padding(12)
+            }
             .overlay(alignment: .bottomLeading) {
                 CADLayersOverlay(model: model)
                     .padding(12)
