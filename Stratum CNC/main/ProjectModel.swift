@@ -367,10 +367,12 @@ class ProjectModel: ObservableObject {
             let (document, history) = try withFolderAccess { () -> (String, CADHistoryFile?) in
                 let document = try String(contentsOf: documentURL, encoding: .utf8)
                 var history: CADHistoryFile?
-                if let data = try? Data(contentsOf: paths.cadHistoryFile),
-                   let file = try? decoder.decode(CADHistoryFile.self, from: data),
-                   file.version <= CADHistoryFile.currentVersion {
-                    history = file
+                if let data = try? Data(contentsOf: paths.cadHistoryFile) {
+                    do {
+                        history = try decoder.decode(CADHistoryFile.self, from: data)
+                    } catch {
+                        print("Failed to read the 2D drawing's history: \(error)")
+                    }
                 }
                 return (document, history)
             }
