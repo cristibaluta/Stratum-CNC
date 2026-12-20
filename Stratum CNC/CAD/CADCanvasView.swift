@@ -64,6 +64,8 @@ struct CADCanvasView: NSViewRepresentable {
     /// The mouse moved over the canvas (model coordinates), or left it (nil).
     var onHover: (SIMD2<Double>?) -> Void = { _ in }
     var onClick: (SIMD2<Double>) -> Void = { _ in }
+    /// Model units per screen point, reported before every hover and click. Picking and snapping need it.
+    var onScale: (Double) -> Void = { _ in }
     var onRightClick: () -> Void = {}
 
     func makeCoordinator() -> Coordinator {
@@ -91,6 +93,7 @@ struct CADCanvasView: NSViewRepresentable {
             coordinator?.handleScroll(event)
         }
         view.onMouseMoved = { [weak coordinator] location in
+            coordinator?.reportScale()
             coordinator?.parent.onHover(coordinator?.modelPoint(at: location))
         }
         view.onMouseExited = { [weak coordinator] in
@@ -150,6 +153,14 @@ struct CADCanvasView: NSViewRepresentable {
             return SIMD2<Double>(Double(point.x), Double(point.y))
         }
 
+        /// Tells the model how many model units one screen point is worth at the current zoom.
+        func reportScale() {
+            guard let camera = renderer?.camera, let view else {
+                return
+            }
+            parent.onScale(Double(camera.unitsPerPoint(viewHeight: Float(view.bounds.height))))
+        }
+
         @objc func handlePan(_ gesture: NSPanGestureRecognizer) {
             guard let camera = renderer?.camera, let view = gesture.view else {
                 return
@@ -166,6 +177,7 @@ struct CADCanvasView: NSViewRepresentable {
             guard let point = modelPoint(at: gesture.location(in: gesture.view)) else {
                 return
             }
+            reportScale()
             parent.onClick(point)
         }
 

@@ -79,12 +79,17 @@ struct CADToolPanel: View {
 }
 
 /// The cursor position. Only this view redraws when the mouse moves.
-private struct CADCursorLabel: View {
+struct CADCursorLabel: View {
 
     @ObservedObject var readout: CADCursorReadout
 
     var body: some View {
-        Text(readout.text)
-            .font(.system(.caption, design: .monospaced))
+        VStack(alignment: .leading, spacing: 2) {
+            Text(readout.text)
+            if let pick = readout.pick {
+                Text(pick)
+            }
+        }
+        .font(.system(.caption, design: .monospaced))
     }
 }

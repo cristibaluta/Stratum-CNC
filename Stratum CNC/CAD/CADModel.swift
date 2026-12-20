@@ -16,6 +16,8 @@ import StratumCAD
 final class CADCursorReadout: ObservableObject {
 
     @Published var point: SIMD2<Double>?
+    /// What the Select tool is about to take, as one line ("Window: 3 objects"). Nil when there is nothing to say.
+    @Published var pick: String?
 
     var text: String {
         guard let point else {
@@ -64,8 +66,73 @@ final class CADModel: ObservableObject {
             if tool != oldValue {
                 cancelDrawing()
             }
+            if tool != nil && selecting {
+                selecting = false
+            }
+            if tool != nil && modifyTool != nil {
+                modifyTool = nil
+            }
         }
     }
+    /// The modify tool of the title bar. Move, Copy, Rotate, Scale and Mirror work on the selection: with
+    /// nothing selected the clicks choose the objects, then the clicks set the points. The others take their objects from the clicks.
+    @Published var modifyTool: ModifyTool? {
+        didSet {
+            guard modifyTool != oldValue else {
+                return
+            }
+            if modifyTool != nil {
+                tool = nil
+                selecting = false
+            }
+            modifyChoosing = false
+            cancelDrawing()
+            readout.pick = nil
+            Task {
+                await refresh()
+            }
+        }
+    }
+    /// The Select tool: a click on an object selects it, a click on empty space starts a rectangle and the
+    /// next click ends it. Left to right is a window, right to left is crossing.
+    @Published var selecting = false {
+        didSet {
+            guard selecting != oldValue else {
+                return
+            }
+            if selecting {
+                tool = nil
+                modifyTool = nil
+            }
+            cancelDrawing()
+            readout.pick = nil
+            Task {
+                await refresh()
+            }
+        }
+    }
+    /// The tool is asking for objects even though some are selected ("Change objects").
+    @Published private(set) var modifyChoosing = false
+    /// The base point of a modify tool (the first point of the mirror line), once it was clicked.
+    @Published private(set) var modifyBase: ModifyPoint?
+    /// The second points of Copy clicked so far, as command text. Move sends its command at the first one.
+    @Published private(set) var modifySeconds: [String] = []
+    /// The reference point of Scale: its distance from the base point is a factor of 1.
+    @Published private(set) var modifyReference: ModifyPoint?
+    /// The objects clicked so far by Offset (one) and Fillet and Chamfer (up to two).
+    @Published private(set) var modifyPicks: [ModifyPick] = []
+    @Published var offsetDistance = 10.0
+    @Published var filletRadius = 10.0
+    /// Chamfer: the distances along the first and the second line.
+    @Published var chamferFirst = 8.0
+    @Published var chamferSecond = 8.0
+    /// Mirror: erase the originals (`E`) instead of keeping them.
+    @Published var mirrorErasesOriginals = false
+    /// What the next result of the Select tool does to the selection.
+    @Published var selectCombine = CAD.SelectionCombine.replace
+    @Published private(set) var selection = CAD.Selection()
+    /// The first corner of the rectangle being made, once the user clicked on empty space.
+    @Published private(set) var selectCorner: SIMD2<Double>?
     /// The points clicked so far for the shape being drawn.
     @Published private(set) var pending: [SIMD2<Double>] = []
     @Published var polygonSides = 6
@@ -76,6 +143,15 @@ final class CADModel: ObservableObject {
     @Published var slotWidth = 10.0
     /// Slot tool: the two clicks are the outermost ends (overall) instead of the arc centers.
     @Published var slotOverall = false
+
+    /// The pick distance of the selecting and the modify tools, in screen points.
+    static let pickAperture = CAD.defaultPickAperture
+    /// Model units per screen point, reported by the canvas. Picking and snapping need it to turn
+    /// the distances in pixels into model units.
+    var viewPixelSize = 0.2
+    /// The snaps the modify tools take their points from.
+    private let snapKinds = Set(CAD.SnapKind.allCases)
+    private var pickGeneration = 0
 
     private var cursor: SIMD2<Double>?
     /// For the polyline tool: whether the segment that ends on each clicked point after the first is an arc.
@@ -144,7 +220,16 @@ final class CADModel: ObservableObject {
     private func refresh() async {
         let snapshot = await session.snapshot()
         let batch = snapshot.renderBatch(pixelSize: CADDraw.flattenPixelSize, origin: .zero)
-        documentBatches = CADDraw.lineBatches(from: batch)
+        var batches = CADDraw.lineBatches(from: batch)
+        // The selected objects are drawn again over the document, in blue
+        selection = selection.pruned(in: snapshot.document)
+        if !selection.isEmpty {
+            let selected = snapshot.renderBatch(pixelSize: CADDraw.flattenPixelSize,
+                                                origin: .zero,
+                                                entities: selection.ids)
+            batches += CADDraw.lineBatches(from: selected, color: CADOverlay.selectedColor)
+        }
+        documentBatches = batches
         documentRevision += 1
         canUndo = await session.canUndo
         canRedo = await session.canRedo
@@ -155,10 +240,22 @@ final class CADModel: ObservableObject {
     func hover(_ point: SIMD2<Double>?) {
         cursor = point
         readout.point = point
-        updatePreview()
+        if selecting || modifyChoosingObjects {
+            updateSelectHover()
+        } else {
+            updatePreview()
+        }
     }
 
     func click(_ point: SIMD2<Double>) {
+        if selecting {
+            clickSelect(point)
+            return
+        }
+        if let modifyTool {
+            clickModify(modifyTool, point)
+            return
+        }
         guard let tool else {
             return
         }
@@ -190,6 +287,10 @@ final class CADModel: ObservableObject {
     /// Sends the points clicked so far as one LINE, PLINE or SPLINE command, which is one undo step.
     /// With `close`, the last segment goes back to the first point. Only the line, polyline and spline tools use this.
     func finish(close: Bool = false) async {
+        if let modifyTool {
+            await finishModify(modifyTool)
+            return
+        }
         guard tool == .line || tool == .polyline || tool == .spline, pending.count >= 2 else {
             cancelDrawing()
             return
@@ -212,8 +313,13 @@ final class CADModel: ObservableObject {
 
     func cancelDrawing() {
         generation += 1
+        selectCorner = nil
         pending = []
         arcFlags = []
+        modifyBase = nil
+        modifySeconds = []
+        modifyReference = nil
+        modifyPicks = []
         previewBatches = []
     }
 
@@ -300,6 +406,10 @@ final class CADModel: ObservableObject {
             while previewDirty {
                 previewDirty = false
                 let token = generation
+                if let modifyTool {
+                    await previewModify(modifyTool, token: token)
+                    continue
+                }
                 guard let tool, let cursor, !pending.isEmpty || tool == .point,
                       let command = shapeCommand(tool, pending + [cursor]) else {
                     previewBatches = []
@@ -315,5 +425,451 @@ final class CADModel: ObservableObject {
             }
             previewRunning = false
         }
+    }
+
+    // MARK: - Selecting and the modify tools
+
+    /// True while a tool that works on the selection is waiting for the objects: nothing is selected, or
+    /// "Change objects" was pressed.
+    var modifyChoosingObjects: Bool {
+        guard let modifyTool, modifyTool.usesSelection else {
+            return false
+        }
+        return selection.isEmpty || modifyChoosing
+    }
+    /// True once the modify tool has something that Cancel would throw away.
+    var modifyInProgress: Bool {
+        modifyBase != nil || selectCorner != nil || !modifyPicks.isEmpty
+    }
+    /// What the modify tool wants next.
+    var modifyHint: String {
+        guard let modifyTool else {
+            return ""
+        }
+        if modifyChoosingObjects {
+            return "Click objects to add or remove them, or two corners for a box | Return when done"
+        }
+        switch modifyTool {
+        case .move, .copy, .rotate, .scale, .mirror:
+            if modifyBase == nil {
+                return modifyTool == .mirror
+                    ? "Click the first point of the mirror line (it snaps to ends, middles and centers)"
+                    : "Click the base point (it snaps to ends, middles and centers)"
+            }
+            switch modifyTool {
+            case .copy:
+                return modifySeconds.isEmpty
+                    ? "Click the second point of the first copy"
+                    : "Click another second point | Right-click or Return to finish"
+            case .rotate:
+                return "Click a point: the angle is the direction from the base point"
+            case .scale:
+                return modifyReference == nil
+                    ? "Click a reference point: its distance from the base point is a factor of 1"
+                    : "Click the new distance: the factor is that distance over the reference"
+            case .mirror:
+                return "Click the second point of the mirror line"
+            default:
+                return "Click the second point"
+            }
+        case .offset:
+            return modifyPicks.isEmpty
+                ? "Click the object to offset (the distance is set in the panel)"
+                : "Click the side to offset to"
+        case .trim:
+            return selection.isEmpty
+                ? "Click the part to cut away | every drawn object is an edge (select objects to name the edges)"
+                : "Click the part to cut away | the selected objects are the edges"
+        case .extend:
+            return selection.isEmpty
+                ? "Click near the end to extend | every drawn object is an edge (select objects to name the edges)"
+                : "Click near the end to extend | the selected objects are the edges"
+        case .fillet, .chamfer:
+            return modifyPicks.isEmpty
+                ? "Click the first line, on the part that stays"
+                : "Click the second line, on the part that stays"
+        }
+    }
+    /// The object a click would select, in cyan.
+    private func updatePickHover() {
+        pickGeneration += 1
+        let token = pickGeneration
+        guard let cursor else {
+            previewBatches = []
+            return
+        }
+        let pixelSize = viewPixelSize
+        Task {
+            let snapshot = await session.snapshot()
+            guard token == pickGeneration else {
+                return
+            }
+            var batches: [CADLineBatch] = []
+            let hits = snapshot.pickCandidates(at: cursor,
+                                               aperture: CADModel.pickAperture,
+                                               pixelSize: pixelSize)
+            if let hit = hits.first {
+                let batch = snapshot.renderBatch(pixelSize: CADDraw.flattenPixelSize,
+                                                 origin: .zero,
+                                                 entities: [hit.entity])
+                batches += CADDraw.lineBatches(from: batch, color: CADOverlay.pickColor)
+            }
+            previewBatches = batches
+        }
+    }
+
+    private func updateSelectHover() {
+        pickGeneration += 1
+        let token = pickGeneration
+        guard selecting || modifyChoosingObjects, let cursor else {
+            previewBatches = []
+            readout.pick = nil
+            return
+        }
+        guard let corner = selectCorner else {
+            updatePickHover()
+            return
+        }
+        Task {
+            let snapshot = await session.snapshot()
+            guard token == pickGeneration else {
+                return
+            }
+            let mode = CAD.BoxSelectionMode.forDrag(from: corner, to: cursor)
+            let found = snapshot.select(dragFrom: corner, to: cursor)
+            var batches: [CADLineBatch] = []
+            if !found.isEmpty {
+                let batch = snapshot.renderBatch(pixelSize: CADDraw.flattenPixelSize,
+                                                 origin: .zero,
+                                                 entities: Set(found))
+                batches += CADDraw.lineBatches(from: batch, color: CADOverlay.pickColor)
+            }
+            let outline = CADOverlay.rectangleVertices(from: corner, to: cursor, color: CADOverlay.boxColor(mode))
+            if let b = CADOverlay.batch(outline, isDashed: mode == .crossing, dashLength: 2) {
+                batches.append(b)
+            }
+            readout.pick = "\(mode == .window ? "Window" : "Crossing"): \(found.count) objects"
+            previewBatches = batches
+        }
+    }
+
+    /// A click of the Select tool: on an object it selects it, on empty space it starts a rectangle,
+    /// and with a rectangle started it ends it. The result is combined as `selectCombine` says.
+    private func clickSelect(_ point: SIMD2<Double>, combine: CAD.SelectionCombine? = nil) {
+        let pixelSize = viewPixelSize
+        let how = combine ?? selectCombine
+        Task {
+            let snapshot = await session.snapshot()
+            if let corner = selectCorner {
+                selectCorner = nil
+                selection.apply(snapshot.select(dragFrom: corner, to: point), how)
+                previewBatches = []
+            } else if let hit = snapshot.pick(at: point, aperture: CADModel.pickAperture, pixelSize: pixelSize) {
+                selection.apply(hit, how)
+            } else {
+                selectCorner = point
+            }
+            await refresh()
+        }
+    }
+
+    func clearSelection() {
+        selection.clear()
+        Task {
+            await refresh()
+        }
+    }
+
+    // MARK: - Modify tools (phase 7)
+
+    /// The text and place of a click for a modify tool: the best snap in reach as the library writes it
+    /// (`#11.center`), or the click itself as coordinates.
+    private func modifyHit(at point: SIMD2<Double>,
+                           from origin: SIMD2<Double>?) async -> (text: String, position: SIMD2<Double>, kind: CAD.SnapKind?) {
+        let click = await session.pointReference(at: point,
+                                                 aperture: CAD.defaultSnapAperture,
+                                                 pixelSize: viewPixelSize,
+                                                 from: origin,
+                                                 kinds: snapKinds)
+        guard let click else {
+            return (CADText.format(point), point, nil)
+        }
+        var kind: CAD.SnapKind? = nil
+        if case .snap(let found) = click.source {
+            kind = found
+        }
+        return (click.text, click.point, kind)
+    }
+
+    /// A click of a modify tool. For the tools that work on the selection, a click first toggles objects in the
+    /// selection (a click on empty space starts a box) and then sets points. The others click their objects.
+    private func clickModify(_ modify: ModifyTool, _ raw: SIMD2<Double>) {
+        if modifyChoosingObjects {
+            clickSelect(raw, combine: .toggle)
+            return
+        }
+        let point = raw
+        if modify.usesSelection {
+            clickModifyPoint(modify, point)
+        } else {
+            clickModifyObject(modify, point)
+        }
+    }
+
+    /// Move, Copy, Rotate, Scale and Mirror: the first click is the base point (the first point of the mirror
+    /// line). Move, Rotate, Scale (after a reference point) and Mirror send their command at the next click; Copy
+    /// collects second points until it is finished.
+    private func clickModifyPoint(_ modify: ModifyTool, _ point: SIMD2<Double>) {
+        Task {
+            let hit = await modifyHit(at: point, from: modifyBase?.position)
+            guard let base = modifyBase else {
+                modifyBase = ModifyPoint(text: hit.text, position: hit.position)
+                await refresh()
+                updatePreview()
+                return
+            }
+            if modify == .scale && modifyReference == nil {
+                guard base.position.distance(to: hit.position) > 1e-9 else {
+                    return
+                }
+                modifyReference = ModifyPoint(text: hit.text, position: hit.position)
+                await refresh()
+                updatePreview()
+                return
+            }
+            if modify == .copy {
+                modifySeconds.append(hit.text)
+                await refresh()
+                updatePreview()
+                return
+            }
+            guard let command = pointCommand(modify, base: base, hit: (hit.text, hit.position)) else {
+                return
+            }
+            await sendModify(command)
+        }
+    }
+
+    /// The command of a tool that works on the selection, with `hit` as the newest click. Nil while a click is
+    /// still missing or the click can not make a value (a factor or an angle needs a distance from the base point).
+    private func pointCommand(_ modify: ModifyTool,
+                              base: ModifyPoint,
+                              hit: (text: String, position: SIMD2<Double>)) -> String? {
+        let objects = selection.references
+        switch modify {
+        case .move, .copy:
+            let seconds = (modify == .copy ? modifySeconds : []) + [hit.text]
+            return "\(modify.command) \(objects) \(base.text) " + seconds.joined(separator: " ")
+        case .rotate:
+            let d = hit.position - base.position
+            guard base.position.distance(to: hit.position) > 1e-9 else {
+                return nil
+            }
+            let degrees = atan2(d.y, d.x) * 180 / Double.pi
+            return "ROTATE \(objects) \(base.text) \(CADText.format(degrees))"
+        case .scale:
+            guard let reference = modifyReference else {
+                return nil
+            }
+            let r = base.position.distance(to: reference.position)
+            let t = base.position.distance(to: hit.position)
+            guard r > 1e-9, t > 1e-9 else {
+                return nil
+            }
+            return "SCALE \(objects) \(base.text) \(CADText.format(t / r))"
+        case .mirror:
+            return "MIRROR \(objects) \(base.text) \(hit.text)" + (mirrorErasesOriginals ? " E" : "")
+        default:
+            return nil
+        }
+    }
+
+    /// Offset, Trim, Extend, Fillet and Chamfer: every click is on an object. Offset then wants a click on the
+    /// side (any point); Trim and Extend send at once; Fillet and Chamfer send at the second line.
+    private func clickModifyObject(_ modify: ModifyTool, _ point: SIMD2<Double>) {
+        Task {
+            if modify == .offset, let first = modifyPicks.first {
+                await sendModify("OFFSET \(CADText.format(offsetDistance)) \(first.reference) \(CADText.format(point))")
+                return
+            }
+            let snapshot = await session.snapshot()
+            guard let hit = snapshot.objectReference(at: point,
+                                                     aperture: CADModel.pickAperture,
+                                                     pixelSize: viewPixelSize) else {
+                return
+            }
+            let pick = ModifyPick(reference: hit.text, point: hit.point, entity: hit.entity)
+            switch modify {
+            case .trim, .extend:
+                await sendModify(edgeCommand(modify, object: pick))
+            case .fillet, .chamfer:
+                if let first = modifyPicks.first {
+                    await sendModify(cornerCommand(modify, first, pick))
+                } else {
+                    modifyPicks = [pick]
+                    await refresh()
+                    updatePreview()
+                }
+            default:
+                modifyPicks = [pick]
+                await refresh()
+                updatePreview()
+            }
+        }
+    }
+
+    /// `TRIM #4 #6 #9 30,5`: the selected objects are the edges, the clicked object comes last, then the click.
+    /// With nothing selected no edge is named and every drawn object is one.
+    private func edgeCommand(_ modify: ModifyTool, object: ModifyPick) -> String {
+        let edges = selection.sorted.map { "#\($0)" }.filter { $0 != object.reference }
+        return ([modify.command] + edges + [object.reference, CADText.format(object.point)]).joined(separator: " ")
+    }
+
+    /// `FILLET 10 #4 20,0 #6 60,30` or `CHAMFER 8 8 #4 20,0 #6 60,30`.
+    private func cornerCommand(_ modify: ModifyTool, _ a: ModifyPick, _ b: ModifyPick) -> String {
+        let sizes = modify == .fillet
+            ? CADText.format(filletRadius)
+            : "\(CADText.format(chamferFirst)) \(CADText.format(chamferSecond))"
+        return "\(modify.command) \(sizes) \(a.reference) \(CADText.format(a.point)) \(b.reference) \(CADText.format(b.point))"
+    }
+
+    /// Return or a right click: ends the choice of objects, or sends the COPY with the second points so far.
+    /// For the other tools it drops what was clicked so far.
+    private func finishModify(_ modify: ModifyTool) async {
+        if modifyChoosingObjects {
+            guard !selection.isEmpty else {
+                return
+            }
+            modifyChoosing = false
+            cancelDrawing()
+            await refresh()
+            updatePreview()
+            return
+        }
+        if modify == .copy, let base = modifyBase, !modifySeconds.isEmpty {
+            await sendModify("COPY \(selection.references) \(base.text) " + modifySeconds.joined(separator: " "))
+            return
+        }
+        cancelDrawing()
+        await refresh()
+    }
+
+    /// Goes back to choosing the objects, with the selection as it is.
+    func chooseModifyObjects() {
+        modifyChoosing = true
+        cancelDrawing()
+        Task {
+            await refresh()
+        }
+    }
+
+    private func sendModify(_ command: String) async {
+        cancelDrawing()
+        await send(command)
+        await refresh()
+        updatePreview()
+    }
+
+    /// The rubber band of a modify tool, in orange.
+    private func previewModify(_ modify: ModifyTool, token: Int) async {
+        guard let cursor, !modifyChoosingObjects else {
+            previewBatches = []
+            return
+        }
+        if modify.usesSelection {
+            await previewPointModify(modify, cursor: cursor, token: token)
+        } else {
+            await previewObjectModify(modify, cursor: cursor, token: token)
+        }
+    }
+
+    /// Move, Copy, Rotate, Scale, Mirror: a ring on the snap in reach, a line from the base point, and the
+    /// command with the cursor as the newest click.
+    private func previewPointModify(_ modify: ModifyTool, cursor: SIMD2<Double>, token: Int) async {
+        let base = modifyBase
+        let hit = await modifyHit(at: cursor, from: base?.position)
+        guard token == generation else {
+            return
+        }
+        let radius = CAD.defaultSnapAperture * viewPixelSize
+        var vertices: [CADVertex] = []
+        var batches: [CADLineBatch] = []
+        if let kind = hit.kind {
+            vertices += CADOverlay.snapMarkerVertices(kind: kind, at: hit.position, size: radius * 0.4, color: CADOverlay.snapColor)
+        }
+        if let base {
+            vertices += CADOverlay.segmentVertices(from: base.position, to: hit.position, color: CADOverlay.pickColor)
+            if let reference = modifyReference {
+                vertices += CADOverlay.segmentVertices(from: base.position, to: reference.position, color: CADOverlay.snapColor)
+            }
+            if let command = pointCommand(modify, base: base, hit: (hit.text, hit.position)) {
+                let result = await session.preview(command, pixelSize: CADDraw.flattenPixelSize)
+                guard token == generation else {
+                    return
+                }
+                if result.succeeded {
+                    batches += CADDraw.lineBatches(from: result.batch, color: CADDraw.previewColor)
+                }
+            }
+        }
+        if let marker = CADOverlay.batch(vertices) {
+            batches.append(marker)
+        }
+        previewBatches = batches
+    }
+
+    /// Offset, Trim, Extend, Fillet, Chamfer: the object under the cursor in cyan (the one a click would take),
+    /// an object already clicked in blue, and the command with the cursor as its newest click in orange.
+    private func previewObjectModify(_ modify: ModifyTool, cursor: SIMD2<Double>, token: Int) async {
+        let snapshot = await session.snapshot()
+        guard token == generation else {
+            return
+        }
+        // Offset, once its object is clicked, wants a side and not another object.
+        let wantsObject = !(modify == .offset && !modifyPicks.isEmpty)
+        var hovered: ModifyPick? = nil
+        if wantsObject, let hit = snapshot.objectReference(at: cursor,
+                                                          aperture: CADModel.pickAperture,
+                                                          pixelSize: viewPixelSize) {
+            hovered = ModifyPick(reference: hit.text, point: hit.point, entity: hit.entity)
+        }
+        var batches: [CADLineBatch] = []
+        for pick in modifyPicks {
+            if let entity = pick.entity {
+                let batch = snapshot.renderBatch(pixelSize: CADDraw.flattenPixelSize, origin: .zero, entities: [entity])
+                batches += CADDraw.lineBatches(from: batch, color: CADOverlay.selectedColor)
+            }
+        }
+        if let entity = hovered?.entity {
+            let batch = snapshot.renderBatch(pixelSize: CADDraw.flattenPixelSize, origin: .zero, entities: [entity])
+            batches += CADDraw.lineBatches(from: batch, color: CADOverlay.pickColor)
+        }
+        var command: String? = nil
+        switch modify {
+        case .offset:
+            if let first = modifyPicks.first {
+                command = "OFFSET \(CADText.format(offsetDistance)) \(first.reference) \(CADText.format(cursor))"
+            }
+        case .trim, .extend:
+            if let hovered {
+                command = edgeCommand(modify, object: hovered)
+            }
+        case .fillet, .chamfer:
+            if let first = modifyPicks.first, let hovered {
+                command = cornerCommand(modify, first, hovered)
+            }
+        default:
+            break
+        }
+        if let command {
+            let result = await session.preview(command, pixelSize: CADDraw.flattenPixelSize)
+            guard token == generation else {
+                return
+            }
+            if result.succeeded {
+                batches += CADDraw.lineBatches(from: result.batch, color: CADDraw.previewColor)
+            }
+        }
+        previewBatches = batches
     }
 }

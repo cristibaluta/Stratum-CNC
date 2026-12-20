@@ -8,6 +8,7 @@
 //
 
 import Foundation
+import StratumCAD
 
 enum ArcMode: String, CaseIterable, Identifiable {
     case threePoints, startCenterEnd, centerStartEnd
@@ -114,4 +115,102 @@ enum DrawTool: String, CaseIterable, Identifiable {
         case (.spline, _): "Click the next fit point | Right-click or Return to finish"
         }
     }
+}
+
+/// The tools of the title bar that change objects that are already drawn. Each one is sent as its own
+/// command: MOVE, COPY, ROTATE, SCALE, MIRROR, OFFSET, TRIM, EXTEND, FILLET or CHAMFER.
+///
+/// Move, Copy, Rotate, Scale and Mirror work on the selection and then take points. Offset, Trim, Extend, Fillet
+/// and Chamfer take the objects from the clicks themselves (Trim and Extend use the selection as the boundary
+/// edges when something is selected, and every drawn object when nothing is).
+enum ModifyTool: String, CaseIterable, Identifiable {
+    case move, copy, rotate, scale, mirror, offset, trim, extend, fillet, chamfer
+
+    var id: String {
+        rawValue
+    }
+
+    var title: String {
+        switch self {
+        case .move: "Move"
+        case .copy: "Copy"
+        case .rotate: "Rotate"
+        case .scale: "Scale"
+        case .mirror: "Mirror"
+        case .offset: "Offset"
+        case .trim: "Trim"
+        case .extend: "Extend"
+        case .fillet: "Fillet"
+        case .chamfer: "Chamfer"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .move: "arrow.up.and.down.and.arrow.left.and.right"
+        case .copy: "plus.square.on.square"
+        case .rotate: "rotate.right"
+        case .scale: "arrow.up.left.and.arrow.down.right"
+        case .mirror: "arrow.left.and.right.righttriangle.left.righttriangle.right"
+        case .offset: "square.dashed"
+        case .trim: "scissors"
+        case .extend: "arrow.right.to.line"
+        case .fillet: "point.topleft.down.curvedto.point.bottomright.up"
+        case .chamfer: "line.diagonal"
+        }
+    }
+
+    var command: String {
+        switch self {
+        case .move: "MOVE"
+        case .copy: "COPY"
+        case .rotate: "ROTATE"
+        case .scale: "SCALE"
+        case .mirror: "MIRROR"
+        case .offset: "OFFSET"
+        case .trim: "TRIM"
+        case .extend: "EXTEND"
+        case .fillet: "FILLET"
+        case .chamfer: "CHAMFER"
+        }
+    }
+
+    /// True for the tools that act on the selected objects and then take points.
+    var usesSelection: Bool {
+        switch self {
+        case .move, .copy, .rotate, .scale, .mirror: true
+        case .offset, .trim, .extend, .fillet, .chamfer: false
+        }
+    }
+
+    /// The tooltip of the title bar button.
+    var help: String {
+        switch self {
+        case .move: "Move: select objects, click a base point, then the second point"
+        case .copy: "Copy: select objects, click a base point, then one or more second points"
+        case .rotate: "Rotate: select objects, click a base point, then a point that sets the angle"
+        case .scale: "Scale: select objects, click a base point, a reference point, then the new distance"
+        case .mirror: "Mirror: select objects, then click the two points of the mirror line"
+        case .offset: "Offset: set the distance, click an object, then the side to offset to"
+        case .trim: "Trim: click the part of an object to cut away (selected objects are the edges)"
+        case .extend: "Extend: click near the end of an object to run it on to an edge (selected objects are the edges)"
+        case .fillet: "Fillet: set the radius, then click two lines on the parts to keep"
+        case .chamfer: "Chamfer: set the distances, then click two lines on the parts to keep"
+        }
+    }
+}
+
+/// An object clicked for OFFSET, FILLET or CHAMFER: its reference (`#12`), the nearest point of it to the click
+/// (a point that is on the object, as the commands want it) and its ID for highlighting.
+struct ModifyPick: Equatable {
+    let reference: String
+    let point: SIMD2<Double>
+    let entity: CAD.ID?
+}
+
+/// A point clicked for a modify tool: the command text of the click (`#11.center`, or `x,y` when nothing was
+/// in reach) and where it is.
+struct ModifyPoint: Equatable {
+    let text: String
+    let position: SIMD2<Double>
 }

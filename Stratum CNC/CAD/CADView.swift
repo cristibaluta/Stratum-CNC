@@ -26,6 +26,9 @@ struct CADView: View {
                       onClick: { point in
                           model.click(point)
                       },
+                      onScale: { scale in
+                          model.viewPixelSize = scale
+                      },
                       onRightClick: {
                           Task {
                               await model.finish()
@@ -45,6 +48,9 @@ struct CADView: View {
             .overlay(alignment: .topLeading) {
                 if let tool = model.tool {
                     CADToolPanel(model: model, tool: tool)
+                        .padding(12)
+                } else if model.selecting || model.modifyTool != nil {
+                    CADSelectPanel(model: model)
                         .padding(12)
                 }
             }

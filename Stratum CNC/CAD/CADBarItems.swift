@@ -17,6 +17,9 @@ struct CADBarItems: ToolbarContent {
             CADToolPicker(model: model)
         }
         ToolbarItem(placement: .primaryAction) {
+            CADSelectModifyButtons(model: model)
+        }
+        ToolbarItem(placement: .primaryAction) {
             CADUndoRedoButtons(model: model)
         }
     }
@@ -39,6 +42,44 @@ private struct CADToolPicker: View {
         .pickerStyle(.segmented)
         .labelStyle(.iconOnly)
         .help("Pick a shape, then click on the canvas to draw it")
+    }
+}
+
+/// The Select tool, and a menu with the tools that change objects that are already drawn.
+private struct CADSelectModifyButtons: View {
+
+    @ObservedObject var model: CADModel
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Toggle(isOn: $model.selecting) {
+                Label("Select", systemImage: "selection.pin.in.out")
+            }
+            .toggleStyle(.button)
+            .help("Click an object, or click empty space twice for a rectangle")
+
+            Menu {
+                ForEach(ModifyTool.allCases) { tool in
+                    Toggle(isOn: binding(for: tool)) {
+                        Label(tool.title, systemImage: tool.symbol)
+                    }
+                    .help(tool.help)
+                }
+            } label: {
+                Label(model.modifyTool?.title ?? "Modify",
+                      systemImage: model.modifyTool?.symbol ?? "slider.horizontal.3")
+            }
+            .help("Change the objects that are already drawn")
+        }
+    }
+
+    private func binding(for tool: ModifyTool) -> Binding<Bool> {
+        Binding(get: {
+                    model.modifyTool == tool
+                },
+                set: { isOn in
+                    model.modifyTool = isOn ? tool : nil
+                })
     }
 }
 
