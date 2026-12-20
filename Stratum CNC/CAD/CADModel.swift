@@ -11,6 +11,15 @@
 import SwiftUI
 import StratumCAD
 
+/// One command that was sent to the session, from the command line or from a tool, with what the session said about it.
+struct CADHistoryEntry: Identifiable {
+
+    let id = UUID()
+    let command: String
+    let succeeded: Bool
+    let messages: [CommandMessage]
+}
+
 /// Shows the cursor position. Only the view that reads it redraws when the mouse moves.
 @MainActor
 final class CADCursorReadout: ObservableObject {
@@ -56,6 +65,8 @@ final class CADModel: ObservableObject {
     @Published private(set) var documentBatches: [CADLineBatch] = []
     @Published private(set) var documentRevision = 0
     @Published private(set) var errorMessage: String?
+    /// Every command sent so far, oldest first. The command line shows it in its expanded view.
+    @Published private(set) var history: [CADHistoryEntry] = []
     @Published private(set) var canUndo = false
     @Published private(set) var canRedo = false
 
@@ -215,6 +226,10 @@ final class CADModel: ObservableObject {
 
     private func send(_ command: String) async {
         let result = await session.execute(command)
+        history.append(CADHistoryEntry(command: command, succeeded: result.succeeded, messages: result.messages))
+        if history.count > 500 {
+            history.removeFirst(history.count - 500)
+        }
         if result.succeeded {
             errorMessage = nil
         } else {

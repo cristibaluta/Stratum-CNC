@@ -2,8 +2,9 @@
 //  CADBarItems.swift
 //  Stratum CNC
 //
-//  The tools of the 2D CAD title bar, as in the StratumCAD demo: Pan and the shapes to draw in the
-//  middle (a segmented picker of icons), Undo and Redo on the right.
+//  The tools of the 2D CAD title bar, as in the StratumCAD demo, in one row in the middle: Pan and the
+//  shapes to draw, then Select and the tools that change what is drawn. The
+//  icons are drawn in code after the AutoCAD ribbon (`CADGlyphs.swift`).
 //
 
 import SwiftUI
@@ -14,13 +15,10 @@ struct CADBarItems: ToolbarContent {
 
     var body: some ToolbarContent {
         ToolbarItem(placement: .principal) {
-            CADToolPicker(model: model)
-        }
-        ToolbarItem(placement: .primaryAction) {
-            CADSelectModifyButtons(model: model)
-        }
-        ToolbarItem(placement: .primaryAction) {
-            CADUndoRedoButtons(model: model)
+            HStack(spacing: 14) {
+                CADToolPicker(model: model)
+                CADSelectModifyButtons(model: model)
+            }
         }
     }
 }
@@ -31,83 +29,49 @@ private struct CADToolPicker: View {
     @ObservedObject var model: CADModel
 
     var body: some View {
-        Picker("Tool", selection: $model.tool) {
-            Label("Pan", systemImage: "hand.draw")
-                .tag(DrawTool?.none)
+        HStack(spacing: 0) {
+            CADGlyphButton(kind: .pan, title: "Pan", isOn: model.tool == nil) {
+                model.tool = nil
+            }
+            .help("Pan and zoom only")
+
             ForEach(DrawTool.allCases) { tool in
-                Label(tool.title, systemImage: tool.symbol)
-                    .tag(DrawTool?.some(tool))
+                CADGlyphButton(kind: tool.glyph, title: tool.title, isOn: model.tool == tool) {
+                    model.tool = tool
+                }
+                .help(tool.title)
             }
         }
-        .pickerStyle(.segmented)
-        .labelStyle(.iconOnly)
-        .help("Pick a shape, then click on the canvas to draw it")
+        .padding(2)
+        .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 7))
     }
 }
 
-/// The Select tool, and a menu with the tools that change objects that are already drawn.
+/// The Select tool, and the tools that change objects that are already drawn, all in a row.
 private struct CADSelectModifyButtons: View {
 
     @ObservedObject var model: CADModel
 
     var body: some View {
-        HStack(spacing: 6) {
-            Toggle(isOn: $model.selecting) {
-                Label("Select", systemImage: "selection.pin.in.out")
+        HStack(spacing: 0) {
+            CADGlyphButton(kind: .select, title: "Select", isOn: model.selecting) {
+                model.selecting.toggle()
             }
-            .toggleStyle(.button)
             .help("Click an object, or click empty space twice for a rectangle")
 
-            Menu {
-                ForEach(ModifyTool.allCases) { tool in
-                    Toggle(isOn: binding(for: tool)) {
-                        Label(tool.title, systemImage: tool.symbol)
-                    }
-                    .help(tool.help)
+            Divider()
+                .frame(height: 18)
+                .padding(.horizontal, 3)
+
+            // Every tool that changes drawn objects, side by side
+            ForEach(ModifyTool.allCases) { tool in
+                CADGlyphButton(kind: tool.glyph, title: tool.title, isOn: model.modifyTool == tool) {
+                    model.modifyTool = model.modifyTool == tool ? nil : tool
                 }
-            } label: {
-                Label(model.modifyTool?.title ?? "Modify",
-                      systemImage: model.modifyTool?.symbol ?? "slider.horizontal.3")
+                .help(tool.help)
             }
-            .help("Change the objects that are already drawn")
         }
-    }
-
-    private func binding(for tool: ModifyTool) -> Binding<Bool> {
-        Binding(get: {
-                    model.modifyTool == tool
-                },
-                set: { isOn in
-                    model.modifyTool = isOn ? tool : nil
-                })
-    }
-}
-
-private struct CADUndoRedoButtons: View {
-
-    @ObservedObject var model: CADModel
-
-    var body: some View {
-        ControlGroup {
-            Button {
-                Task {
-                    await model.undo()
-                }
-            } label: {
-                Label("Undo", systemImage: "arrow.uturn.backward")
-            }
-            .disabled(!model.canUndo)
-            .help("Undo")
-
-            Button {
-                Task {
-                    await model.redo()
-                }
-            } label: {
-                Label("Redo", systemImage: "arrow.uturn.forward")
-            }
-            .disabled(!model.canRedo)
-            .help("Redo")
-        }
+        .padding(2)
+        .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 7))
     }
 }

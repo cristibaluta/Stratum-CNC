@@ -3,8 +3,10 @@
 //  Stratum CNC
 //
 //  The command line floating at the bottom center of the 2D CAD canvas, as in the StratumCAD demo:
-//  what is typed is sent to the session as one command. The button next to it opens a popover,
-//  without animation, with every command the library supports; picking one puts its name in the line.
+//  what is typed is sent to the session as one command. Undo and Redo are at its left. The button at
+//  its right end expands it into the history of every command sent so far, in a scroll view above
+//  the line, and the button next to it opens a popover, without animation, with every command the
+//  library supports; picking one puts its name in the line.
 //
 
 import SwiftUI
@@ -16,10 +18,35 @@ struct CADCommandLine: View {
 
     @State private var text = ""
     @State private var isShowingCommands = false
+    @State private var isExpanded = false
+    /// The history entry the up and down arrows have recalled, counted from the oldest.
+    @State private var recalled: Int?
     @FocusState private var isFocused: Bool
 
     var body: some View {
+        VStack(spacing: 0) {
+            if isExpanded {
+                CADHistoryView(history: model.history) { command in
+                    text = command
+                    isFocused = true
+                }
+                .frame(height: 200)
+
+                Divider()
+            }
+            line
+        }
+        .frame(width: 480)
+        .canvasChrome()
+    }
+
+    private var line: some View {
         HStack(spacing: 8) {
+            undoRedo
+
+            Divider()
+                .frame(height: 16)
+
             Text(">")
                 .font(.system(.body, design: .monospaced))
                 .foregroundStyle(.secondary)
@@ -32,10 +59,19 @@ struct CADCommandLine: View {
                 .onSubmit {
                     let command = text
                     text = ""
+                    recalled = nil
                     Task {
                         await model.submit(command)
                     }
                     isFocused = true
+                }
+                .onKeyPress(.upArrow) {
+                    recall(-1)
+                    return .handled
+                }
+                .onKeyPress(.downArrow) {
+                    recall(1)
+                    return .handled
                 }
 
             Button {
@@ -52,11 +88,130 @@ struct CADCommandLine: View {
                     isFocused = true
                 }
             }
+
+            Button {
+                isExpanded.toggle()
+            } label: {
+                Image(systemName: isExpanded ? "chevron.down" : "chevron.up")
+            }
+            .buttonStyle(.borderless)
+            .help(isExpanded ? "Hide the command history" : "Show the command history")
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
-        .frame(width: 420)
-        .canvasChrome()
+    }
+
+    private var undoRedo: some View {
+        HStack(spacing: 8) {
+            Button {
+                Task {
+                    await model.undo()
+                }
+            } label: {
+                Image(systemName: "arrow.uturn.backward")
+            }
+            .buttonStyle(.borderless)
+            .disabled(!model.canUndo)
+            .help("Undo")
+
+            Button {
+                Task {
+                    await model.redo()
+                }
+            } label: {
+                Image(systemName: "arrow.uturn.forward")
+            }
+            .buttonStyle(.borderless)
+            .disabled(!model.canRedo)
+            .help("Redo")
+        }
+    }
+
+    /// Up goes back through the commands sent so far, down comes forward again to an empty line.
+    private func recall(_ step: Int) {
+        let commands = model.history.map(\.command)
+        guard !commands.isEmpty else {
+            return
+        }
+        let next = (recalled ?? commands.count) + step
+        if next >= commands.count {
+            recalled = nil
+            text = ""
+        } else {
+            let index = max(0, next)
+            recalled = index
+            text = commands[index]
+        }
+    }
+}
+
+/// Every command sent so far with what the session answered, newest at the bottom. A click on an
+/// entry puts its command in the line again.
+private struct CADHistoryView: View {
+
+    let history: [CADHistoryEntry]
+    let onRecall: (String) -> Void
+
+    var body: some View {
+        ScrollViewReader { proxy in
+            ScrollView {
+                if history.isEmpty {
+                    Text("No commands yet")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity)
+                        .padding(.top, 12)
+                } else {
+                    LazyVStack(alignment: .leading, spacing: 6) {
+                        ForEach(history) { entry in
+                            row(for: entry)
+                                .id(entry.id)
+                        }
+                    }
+                    .padding(10)
+                }
+            }
+            .onAppear {
+                scrollToEnd(proxy)
+            }
+            .onChange(of: history.count) { _, _ in
+                scrollToEnd(proxy)
+            }
+        }
+    }
+
+    private func scrollToEnd(_ proxy: ScrollViewProxy) {
+        if let last = history.last {
+            proxy.scrollTo(last.id, anchor: .bottom)
+        }
+    }
+
+    private func row(for entry: CADHistoryEntry) -> some View {
+        VStack(alignment: .leading, spacing: 1) {
+            Text("> " + entry.command)
+                .font(.system(.callout, design: .monospaced))
+                .foregroundStyle(entry.succeeded ? Color.primary : Color.red)
+            ForEach(Array(entry.messages.enumerated()), id: \.offset) { _, message in
+                Text(message.text)
+                    .font(.caption)
+                    .foregroundStyle(color(of: message.severity))
+                    .padding(.leading, 14)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .textSelection(.enabled)
+        .contentShape(Rectangle())
+        .onTapGesture {
+            onRecall(entry.command)
+        }
+    }
+
+    private func color(of severity: CommandMessage.Severity) -> Color {
+        switch severity {
+        case .info: .secondary
+        case .warning: .orange
+        case .error: .red
+        }
     }
 }
 
