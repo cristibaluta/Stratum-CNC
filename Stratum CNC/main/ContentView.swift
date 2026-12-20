@@ -24,7 +24,7 @@ struct ContentView: View {
                     projectsStore.closeSession(session.id)
                 })
             } else {
-                SplashpageView(appModel: appModel, projectsStore: projectsStore)
+                SplashpageContainer(appModel: appModel, projectsStore: projectsStore)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)

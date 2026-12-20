@@ -15,7 +15,7 @@ struct SplashWindowContent: View {
     @ObservedObject var appModel: AppModel
 
     var body: some View {
-        SplashpageView(appModel: appModel, projectsStore: appModel.projectsStore)
+        SplashpageContainer(appModel: appModel, projectsStore: appModel.projectsStore)
             .frame(minWidth: 800, minHeight: 600)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .preferredColorScheme(appModel.isDarkMode ? .dark : .light)
