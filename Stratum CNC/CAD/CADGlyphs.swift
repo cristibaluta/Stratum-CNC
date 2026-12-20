@@ -64,7 +64,7 @@ struct CADGlyph: View {
             let painter = CADGlyphPainter(context: context, side: min(size.width, size.height))
             painter.draw(kind)
         }
-        .frame(width: 20, height: 20)
+        .frame(width: 30, height: 30)
     }
 }
 

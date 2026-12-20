@@ -3,7 +3,7 @@
 //  Stratum CNC
 //
 //  The command line floating at the bottom center of the 2D CAD canvas, as in the StratumCAD demo:
-//  what is typed is sent to the session as one command. Undo and Redo are at its left. The button at
+//  what is typed is sent to the session as one command. Undo and Redo are outside it, at its left, as bare symbols. The button at
 //  its right end expands it into the history of every command sent so far, in a scroll view above
 //  the line, and the button next to it opens a popover, without animation, with every command the
 //  library supports; picking one puts its name in the line.
@@ -42,11 +42,6 @@ struct CADCommandLine: View {
 
     private var line: some View {
         HStack(spacing: 8) {
-            undoRedo
-
-            Divider()
-                .frame(height: 16)
-
             Text(">")
                 .font(.system(.body, design: .monospaced))
                 .foregroundStyle(.secondary)
@@ -99,6 +94,13 @@ struct CADCommandLine: View {
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
+        .overlay(alignment: .leading) {
+            // Outside the line, at its left: the trailing edge of the buttons sits 8 pt before it
+            undoRedo
+                .alignmentGuide(.leading) { dimensions in
+                    dimensions[.trailing] + 8
+                }
+        }
     }
 
     private var undoRedo: some View {
@@ -109,8 +111,9 @@ struct CADCommandLine: View {
                 }
             } label: {
                 Image(systemName: "arrow.uturn.backward")
+                    .font(.system(size: 15))
             }
-            .buttonStyle(.borderless)
+            .buttonStyle(.plain)
             .disabled(!model.canUndo)
             .help("Undo")
 
@@ -120,8 +123,9 @@ struct CADCommandLine: View {
                 }
             } label: {
                 Image(systemName: "arrow.uturn.forward")
+                    .font(.system(size: 15))
             }
-            .buttonStyle(.borderless)
+            .buttonStyle(.plain)
             .disabled(!model.canRedo)
             .help("Redo")
         }
