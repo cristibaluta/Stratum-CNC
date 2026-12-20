@@ -97,7 +97,10 @@ struct SplashpageViewV2: View {
                 actionRow
                     .padding(.horizontal, 32)
                     .padding(.top, 16)
-                    .padding(.bottom, 8)
+                    .padding(.bottom, 16)
+
+                Divider()
+                    .padding(.horizontal, 32)
 
                 projectsHeader
                     .padding(.horizontal, 32)
@@ -111,8 +114,9 @@ struct SplashpageViewV2: View {
                     .clipShape(RoundedRectangle(cornerRadius: 14))
                     .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Color.stSeparator))
                     .padding(.horizontal, 32)
+                    .padding(.bottom, 16)
 
-                footer
+//                footer
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         }
@@ -131,7 +135,7 @@ struct SplashpageViewV2: View {
     #if os(macOS)
     /// Theme and Settings, floating at the top-right of the banner, level with the traffic lights.
     private var windowButtons: some View {
-        HStack(spacing: 2) {
+        HStack(spacing: 16) {
             AppearanceToggle(isDarkMode: $appModel.isDarkMode)
             settingsButton
         }
@@ -166,6 +170,13 @@ struct SplashpageViewV2: View {
                                        .init(color: .clear, location: 1)],
                                startPoint: .leading,
                                endPoint: .trailing)
+            )
+            .mask(
+                LinearGradient(stops: [.init(color: .black, location: 0),
+                                       .init(color: .black, location: 0.70),
+                                       .init(color: .clear, location: 1)],
+                               startPoint: .top,
+                               endPoint: .bottom)
             )
             .frame(maxWidth: .infinity)
             .frame(height: height)
@@ -289,11 +300,6 @@ struct SplashpageViewV2: View {
 
     private var projectsHeader: some View {
         HStack(spacing: 10) {
-            Text("Projects")
-                .font(.system(size: 13, weight: .semibold))
-            Text("\(projectsStore.projects.count)")
-                .font(.system(size: 12))
-                .foregroundStyle(.secondary)
 
             Spacer()
 

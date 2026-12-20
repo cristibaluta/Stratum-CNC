@@ -42,7 +42,7 @@ private func projectDateText(_ date: Date) -> String {
 
 struct ProjectCardV2: View {
 
-    static let height: CGFloat = 184
+    static let height: CGFloat = 216
 
     let project: Project
     let previewImage: STImage?
@@ -68,7 +68,7 @@ struct ProjectCardV2: View {
         VStack(alignment: .leading, spacing: 0) {
 
             preview
-                .frame(height: 118)
+                .frame(height: 150)
                 .frame(maxWidth: .infinity)
                 .background {
                     if let c = stockMaterial?.surfaceColor {
@@ -88,14 +88,14 @@ struct ProjectCardV2: View {
 
                 // Same line on every card, so the grid keeps its rhythm
                 Text(stockSummary ?? "No stock set")
-                    .font(.system(size: 12))
+                    .font(.system(size: 10))
                     .foregroundStyle(stockSummary == nil ? .tertiary : .secondary)
                     .lineLimit(1)
                     .truncationMode(.tail)
 
                 HStack {
                     Text(projectDateText(project.modifiedAt))
-                        .font(.system(size: 11))
+                        .font(.system(size: 10))
                         .foregroundStyle(.secondary)
                         .help(project.modifiedAt.formatted(date: .long, time: .shortened))
                     Spacer()
