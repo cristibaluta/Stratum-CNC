@@ -54,6 +54,20 @@ final class CADModel: ObservableObject {
     /// Zoom of the canvas, for the 100% button.
     let zoomModel = CanvasZoomModel()
 
+    /// Every command that worked, in the order it was sent, undo and redo included. Sending them again
+    /// to an empty drawing gives the same drawing with the same undo steps, which is how the history
+    /// comes back when a project is opened (see `restore`). Unlike `history`, it is never cut short.
+    private(set) var journal: [String] = []
+    /// A command worked since the project files were last written.
+    private(set) var needsSaving = false
+    /// Called when a command worked, so the project can count itself as having unsaved changes.
+    var onChanged: (() -> Void)?
+    /// The drawing as of the last refresh, for writing the file without waiting for the session.
+    private var latestDocument: CAD.Document?
+    /// A command worked and the drawing has not been refreshed since: `latestDocument` is behind.
+    private var isDocumentStale = false
+    private var isRestoring = false
+
     /// The layers the person switched off in the legend.
     @Published var hiddenLayers: Set<CanvasLayer> = []
 
@@ -258,6 +272,12 @@ final class CADModel: ObservableObject {
         }
         if result.succeeded {
             errorMessage = nil
+            journal.append(command)
+            if !isRestoring {
+                needsSaving = true
+                isDocumentStale = true
+                onChanged?()
+            }
         } else {
             let message = result.errorMessage ?? result.messages.first
             var text = message?.text ?? "The command failed"
@@ -283,8 +303,71 @@ final class CADModel: ObservableObject {
         }
         documentBatches = batches
         documentRevision += 1
+        latestDocument = snapshot.document
+        isDocumentStale = false
         canUndo = await session.canUndo
         canRedo = await session.canRedo
+    }
+
+    // MARK: - Saving and loading
+
+    /// The drawing as the library's native JSON file text, or nil before it has been read.
+    func documentJSON() throws -> String? {
+        guard let latestDocument else {
+            return nil
+        }
+        return try CAD.JSON.encode(latestDocument)
+    }
+
+    /// The journal as the text of the history file.
+    func historyData() throws -> Data {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        return try encoder.encode(CADHistoryFile(commands: journal))
+    }
+
+    /// The files were written. A command that came after the drawing was read still needs saving.
+    func markSaved() {
+        if !isDocumentStale {
+            needsSaving = false
+        }
+    }
+
+    /// Opens a saved drawing. The history comes back too when the commands that were saved with it
+    /// make that very drawing again: they are sent to an empty drawing one by one, the way they
+    /// were first, so the undo and redo steps and the command line's history are as they were. If
+    /// they do not (the file was edited, or the library changed what a command does), the drawing
+    /// opens as it was saved, with an empty history. Throws, and changes nothing, when the file
+    /// can't be read.
+    func restore(documentJSON: String, commands: [String]) async throws {
+        let saved = try CAD.JSON.decode(documentJSON)
+
+        isRestoring = true
+        defer {
+            isRestoring = false
+        }
+        cancelDrawing()
+        history = []
+        journal = []
+        errorMessage = nil
+
+        var restored = false
+        if !commands.isEmpty {
+            try await session.load(CAD.Document())
+            await session.setParameters(CAD.GlobalParameters())
+            for command in commands {
+                await send(command)
+            }
+            restored = (try? await session.save()) == documentJSON
+        }
+        if !restored {
+            try await session.load(saved)
+            history = []
+            journal = []
+            errorMessage = nil
+        }
+        needsSaving = false
+        await refresh()
     }
 
     // MARK: - Drawing with the mouse

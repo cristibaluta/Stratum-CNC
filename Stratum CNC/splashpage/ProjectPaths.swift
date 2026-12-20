@@ -63,6 +63,16 @@ struct ProjectPaths {
         projectDirectory.appendingPathComponent("operations.json")
     }
 
+    /// The 2D CAD drawing, in the StratumCAD library's own JSON file format.
+    var cadFile: URL {
+        projectDirectory.appendingPathComponent("drawing.json")
+    }
+
+    /// The commands that made the drawing, to bring its undo history back.
+    var cadHistoryFile: URL {
+        projectDirectory.appendingPathComponent("drawing-history.json")
+    }
+
     var assetsDirectory: URL {
         projectDirectory.appendingPathComponent("assets", isDirectory: true)
     }

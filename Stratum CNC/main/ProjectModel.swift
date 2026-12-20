@@ -84,6 +84,7 @@ class ProjectModel: ObservableObject {
     private var projectFileUnreadable = false
     private var toolsFileUnreadable = false
     private var operationsFileUnreadable = false
+    private var cadFileUnreadable = false
 
     /// What `tools.json` holds on disk. The project keeps its own copy of every tool it uses, so
     /// it opens the same on a computer whose tool library has other tools or other ids. A tool
@@ -230,6 +231,11 @@ class ProjectModel: ObservableObject {
             self?.projectData.stocks = stocks
         }
 
+        // A command of the 2D CAD screen worked
+        cadModel.onChanged = { [weak self] in
+            self?.hasUnsavedChanges = true
+        }
+
         camModel.onOperationsChanged = { [weak self] operations in
             self?.operations = operations
             self?.hasUnsavedChanges = true
@@ -343,6 +349,36 @@ class ProjectModel: ObservableObject {
         // Only the active setup's objects are shown, and it is the first setup (the top):
         // `ensureDefaultSetups` selects it once everything has loaded
         camModel.ensureDefaultSetups()
+
+        // 4. The 2D CAD drawing, with its history. It is replayed, so it arrives a moment later.
+        Task {
+            await loadCADDrawing()
+        }
+    }
+
+    /// Reads `drawing.json` and `drawing-history.json` into the 2D CAD screen. Without the first
+    /// there is nothing to open. A history that can't be read only means the drawing opens without it.
+    private func loadCADDrawing() async {
+        let documentURL = paths.cadFile
+        guard FileManager.default.fileExists(atPath: documentURL.path) else {
+            return
+        }
+        do {
+            let (document, commands) = try withFolderAccess { () -> (String, [String]) in
+                let document = try String(contentsOf: documentURL, encoding: .utf8)
+                var commands: [String] = []
+                if let data = try? Data(contentsOf: paths.cadHistoryFile),
+                   let file = try? decoder.decode(CADHistoryFile.self, from: data),
+                   file.version <= CADHistoryFile.currentVersion {
+                    commands = file.commands
+                }
+                return (document, commands)
+            }
+            try await cadModel.restore(documentJSON: document, commands: commands)
+        } catch {
+            print("Failed to load the 2D drawing: \(error)")
+            markUnreadable(documentURL, error: error)
+        }
     }
 
     /// A file that exists couldn't be read. Keeps a copy, turns saving that file off (it would be
@@ -353,6 +389,8 @@ class ProjectModel: ObservableObject {
             projectFileUnreadable = true
         } else if url == toolsFile {
             toolsFileUnreadable = true
+        } else if url == paths.cadFile {
+            cadFileUnreadable = true
         } else {
             operationsFileUnreadable = true
         }
@@ -544,9 +582,24 @@ class ProjectModel: ObservableObject {
     /// key actions ignore the thrown error), and cleared by the next save that works.
     func save() throws {
         do {
-            try saveProjectMetadata()
-            try saveOperations()
-            hasUnsavedChanges = false
+            // The drawing is written even when the operations can't be, and the other way round
+            var failure: Error?
+            do {
+                try saveProjectMetadata()
+                try saveOperations()
+            } catch {
+                failure = error
+            }
+            do {
+                try saveCADDrawing()
+            } catch {
+                failure = failure ?? error
+            }
+            if let failure {
+                throw failure
+            }
+            // A command that came after the drawing was last read is still to be written
+            hasUnsavedChanges = cadModel.needsSaving
             saveError = nil
         } catch {
             saveError = error.localizedDescription
@@ -613,6 +666,26 @@ class ProjectModel: ObservableObject {
         }
         lastSavedAt = Date()
         hasUnsavedChanges = false
+    }
+
+    /// Writes `drawing.json` and `drawing-history.json`, once the 2D CAD screen has been used: a
+    /// project that never had a drawing doesn't get the files.
+    private func saveCADDrawing() throws {
+        guard cadModel.needsSaving else {
+            return
+        }
+        if cadFileUnreadable {
+            throw ProjectError.fileUnreadable("drawing.json")
+        }
+        guard let document = try cadModel.documentJSON() else {
+            return
+        }
+        let history = try cadModel.historyData()
+        try withFolderAccess {
+            try Data(document.utf8).write(to: paths.cadFile, options: .atomic)
+            try history.write(to: paths.cadHistoryFile, options: .atomic)
+        }
+        cadModel.markSaved()
     }
 
     /// Runs `body` with the project folder's bookmark activated. Calls nest, so
