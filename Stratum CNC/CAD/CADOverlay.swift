@@ -15,6 +15,17 @@ enum CADOverlay {
     /// The object under the cursor while selecting or picking.
     static let pickColor = SIMD4<Float>(0.2, 0.9, 1.0, 1.0)
 
+    /// The alignment lines and the points they come from.
+    static let trackingColor = SIMD4<Float>(0.55, 0.8, 1.0, 1.0)
+
+    /// A segment whose distance runs along it, for a dashed batch.
+    static func dashedSegmentVertices(from a: SIMD2<Double>,
+                                      to b: SIMD2<Double>,
+                                      color: SIMD4<Float>) -> [CADVertex] {
+        [CADVertex(position: SIMD3(Float(a.x), Float(a.y), 0), color: color, dist: 0),
+         CADVertex(position: SIMD3(Float(b.x), Float(b.y), 0), color: color, dist: Float(a.distance(to: b)))]
+    }
+
     /// One batch of lines, or nil for no vertices.
     static func batch(_ vertices: [CADVertex], isDashed: Bool = false, dashLength: Float = 3) -> CADLineBatch? {
         guard !vertices.isEmpty else {

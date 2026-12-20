@@ -71,6 +71,11 @@ private struct CADSnapOption: View {
             ForEach(CAD.SnapKind.allCases, id: \.self) { kind in
                 Toggle(name(of: kind), isOn: binding(for: kind))
             }
+
+            Divider()
+
+            Toggle("Alignment tracking", isOn: $model.snapTracking)
+                .help("Rest the cursor on a snap point, then move away: its horizontal and vertical lines snap the cursor")
         }
         .padding(12)
     }

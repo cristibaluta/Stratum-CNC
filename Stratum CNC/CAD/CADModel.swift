@@ -165,6 +165,19 @@ final class CADModel: ObservableObject {
     @Published var snapsToObjects = true
     /// The kinds of snap that are on, the gear of the legend's option.
     @Published var snapKinds = Set(CAD.SnapKind.allCases)
+    /// Alignment tracking: with the cursor resting on a snap point (a circle's center, an end...) that
+    /// point is tracked, and its horizontal and vertical lines snap the cursor, like AutoCAD's object
+    /// snap tracking. The last point clicked is always tracked. Part of snapping, so it needs `snapsToObjects`.
+    @Published var snapTracking = true
+    /// The snap points the cursor rested on: tracked until the shape is finished or cancelled.
+    private var trackedPoints: [SIMD2<Double>] = []
+    /// The snap point the cursor is resting on, and the wait that tracks it when the cursor stays.
+    private var dwellPoint: SIMD2<Double>?
+    private var dwellTask: Task<Void, Never>?
+    /// The snaps that can be tracked: the ones that are a point of an object.
+    private static let trackableKinds: Set<CAD.SnapKind> = [.endpoint, .midpoint, .center, .intersection]
+    /// How long the cursor rests on a snap point before it is tracked, in nanoseconds.
+    private static let dwellTime: UInt64 = 400_000_000
     /// The snap the marker is showing, with the cursor position it was found for. A click close to
     /// that position takes the snap point, so the point drawn is the one the marker showed.
     private var currentSnap: (cursor: SIMD2<Double>, point: SIMD2<Double>)?
@@ -346,6 +359,8 @@ final class CADModel: ObservableObject {
 
     func cancelDrawing() {
         generation += 1
+        trackedPoints = []
+        trackDwell(on: nil)
         selectCorner = nil
         pending = []
         arcFlags = []
@@ -434,6 +449,38 @@ final class CADModel: ObservableObject {
         return raw
     }
 
+    /// The cursor rests on `point` (a snap point that can be tracked), or on none (nil). When it stays on
+    /// the same point for `dwellTime`, the point is tracked, and the preview is drawn again with its lines.
+    private func trackDwell(on point: SIMD2<Double>?) {
+        guard point != dwellPoint else {
+            return
+        }
+        dwellTask?.cancel()
+        dwellTask = nil
+        dwellPoint = point
+        guard let point, !trackedPoints.contains(where: { $0.distance(to: point) < 1e-9 }) else {
+            return
+        }
+        dwellTask = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: CADModel.dwellTime)
+            guard !Task.isCancelled, let self else {
+                return
+            }
+            self.track(point)
+        }
+    }
+
+    private func track(_ point: SIMD2<Double>) {
+        guard snapsToObjects, snapTracking, tool != nil else {
+            return
+        }
+        trackedPoints.append(point)
+        if trackedPoints.count > 6 {
+            trackedPoints.removeFirst()
+        }
+        updatePreview()
+    }
+
     /// The rubber band: the command with the cursor as its last point, drawn by `preview`.
     /// While one preview is being computed, newer mouse moves are not queued one by one: when it
     /// finishes, only the latest cursor position is used.
@@ -462,23 +509,52 @@ final class CADModel: ObservableObject {
                 var marker: [CADLineBatch] = []
                 if snapsToObjects {
                     let pixelSize = viewPixelSize
+                    let aperture = CAD.defaultSnapAperture * pixelSize
+                    let size = aperture * 0.4
                     let snapshot = await session.snapshot()
                     let best = snapshot.snap(at: rawCursor, pixelSize: pixelSize, from: pending.last, kinds: snapKinds)
                     guard token == generation else {
                         continue
                     }
+                    var solid: [CADVertex] = []
+                    var dashed: [CADVertex] = []
                     if let best {
+                        // An object snap wins; resting on one tracks it
                         target = best.point
                         currentSnap = (cursor: rawCursor, point: best.point)
-                        let size = CAD.defaultSnapAperture * pixelSize * 0.4
-                        let vertices = CADOverlay.snapMarkerVertices(kind: best.kind,
-                                                                     at: best.point,
-                                                                     size: size,
-                                                                     color: CADOverlay.snapColor)
-                        if let batch = CADOverlay.batch(vertices) {
-                            marker = [batch]
+                        solid += CADOverlay.snapMarkerVertices(kind: best.kind,
+                                                               at: best.point,
+                                                               size: size,
+                                                               color: CADOverlay.snapColor)
+                        trackDwell(on: snapTracking && CADModel.trackableKinds.contains(best.kind) ? best.point : nil)
+                    } else {
+                        trackDwell(on: nil)
+                        if snapTracking,
+                           let hit = CAD.tracking(at: rawCursor,
+                                                  aperture: aperture,
+                                                  origins: trackedPoints + (pending.last.map { [$0] } ?? [])) {
+                            target = hit.point
+                            currentSnap = (cursor: rawCursor, point: hit.point)
+                            solid += CADOverlay.snapMarkerVertices(kind: .intersection,
+                                                                   at: hit.point,
+                                                                   size: size,
+                                                                   color: CADOverlay.trackingColor)
+                            for line in hit.lines {
+                                dashed += CADOverlay.dashedSegmentVertices(from: line.origin,
+                                                                           to: hit.point,
+                                                                           color: CADOverlay.trackingColor)
+                            }
                         }
                     }
+                    // The tracked points, each with a small cross
+                    if snapTracking {
+                        for point in trackedPoints {
+                            solid += CADOverlay.crossVertices(center: point, size: size * 0.6, color: CADOverlay.trackingColor)
+                        }
+                    }
+                    marker = [CADOverlay.batch(solid),
+                              CADOverlay.batch(dashed, isDashed: true, dashLength: Float(pixelSize * 6))]
+                        .compactMap { $0 }
                 }
 
                 guard !pending.isEmpty || tool == .point,

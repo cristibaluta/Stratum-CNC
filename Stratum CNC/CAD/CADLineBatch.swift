@@ -14,7 +14,7 @@ struct CADVertex {
     var position: SIMD3<Float>
     var color: SIMD4<Float>
     /// Distance along the line, for dashing.
-    var dist: Float
+    var dist: Float = 0
 }
 
 /// A list of line segments (two vertices each). Construction geometry is a dashed batch.
