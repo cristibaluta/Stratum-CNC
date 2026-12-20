@@ -4,25 +4,25 @@
 //
 //  Draws the 2D CAD canvas. The background is the StratumCAD demo's: a dark ground, a grid with a
 //  line every 10 mm (a stronger one every 50 mm), the X axis in red and the Y axis in green.
-//  With the background switched off the canvas is cleared to the neutral gray the other canvases use.
+//  The drawing and the rubber band are drawn over it. With the background switched off the canvas is cleared to the neutral gray the other canvases use.
 //
 
 #if os(macOS)
 import MetalKit
 import simd
 
-private struct CADVertex {
-    var position: SIMD3<Float>
-    var color: SIMD4<Float>
-}
-
 private struct CADUniforms {
     var modelViewProjectionMatrix: matrix_float4x4
+    /// > 0 draws the lines dashed
+    var dashLength: Float
 }
 
+/// A `CADLineBatch` uploaded to the GPU.
 private struct CADBatch {
     var buffer: MTLBuffer
     var vertexCount: Int
+    var isDashed: Bool
+    var dashLength: Float
 }
 
 enum CADBackground {
@@ -47,6 +47,9 @@ final class CADMetalRenderer: NSObject, MTKViewDelegate {
     private let commandQueue: MTLCommandQueue
     private let pipelineState: MTLRenderPipelineState
     private var backgroundBatches: [CADBatch] = []
+    private var documentBatches: [CADBatch] = []
+    /// The rubber band, drawn on top of everything else.
+    private var previewBatches: [CADBatch] = []
 
     init?(metalView: MTKView) {
         guard let device = MTLCreateSystemDefaultDevice(),
@@ -74,6 +77,10 @@ final class CADMetalRenderer: NSObject, MTKViewDelegate {
         vertexDescriptor.attributes[1].format = .float4
         vertexDescriptor.attributes[1].offset = MemoryLayout<SIMD3<Float>>.stride
         vertexDescriptor.attributes[1].bufferIndex = 0
+        // Distance along the line, for dashing
+        vertexDescriptor.attributes[2].format = .float
+        vertexDescriptor.attributes[2].offset = MemoryLayout<SIMD3<Float>>.stride + MemoryLayout<SIMD4<Float>>.stride
+        vertexDescriptor.attributes[2].bufferIndex = 0
         vertexDescriptor.layouts[0].stride = MemoryLayout<CADVertex>.stride
         descriptor.vertexDescriptor = vertexDescriptor
 
@@ -98,8 +105,8 @@ final class CADMetalRenderer: NSObject, MTKViewDelegate {
         var axes: [CADVertex] = []
 
         func line(_ a: SIMD2<Float>, _ b: SIMD2<Float>, _ color: SIMD4<Float>, into array: inout [CADVertex]) {
-            array.append(CADVertex(position: SIMD3(a.x, a.y, 0), color: color))
-            array.append(CADVertex(position: SIMD3(b.x, b.y, 0), color: color))
+            array.append(CADVertex(position: SIMD3(a.x, a.y, 0), color: color, dist: 0))
+            array.append(CADVertex(position: SIMD3(b.x, b.y, 0), color: color, dist: 0))
         }
 
         let count = Int(extent / step)
@@ -116,18 +123,31 @@ final class CADMetalRenderer: NSObject, MTKViewDelegate {
         line(SIMD2(-extent, 0), SIMD2(extent, 0), CADBackground.xAxisColor, into: &axes)
         line(SIMD2(0, -extent), SIMD2(0, extent), CADBackground.yAxisColor, into: &axes)
 
-        return [minor, major, axes].compactMap { makeBatch($0) }
+        return [minor, major, axes].compactMap { upload(CADLineBatch(vertices: $0)) }
+    }
+
+    // MARK: - Geometry
+
+    func setDocument(_ batches: [CADLineBatch]) {
+        documentBatches = batches.compactMap { upload($0) }
+    }
+
+    func setPreview(_ batches: [CADLineBatch]) {
+        previewBatches = batches.compactMap { upload($0) }
     }
 
     /// Nil for no vertices: an empty `makeBuffer` call is invalid.
-    private func makeBatch(_ vertices: [CADVertex]) -> CADBatch? {
-        guard !vertices.isEmpty,
-              let buffer = device.makeBuffer(bytes: vertices,
-                                             length: vertices.count * MemoryLayout<CADVertex>.stride,
+    private func upload(_ batch: CADLineBatch) -> CADBatch? {
+        guard !batch.vertices.isEmpty,
+              let buffer = device.makeBuffer(bytes: batch.vertices,
+                                             length: batch.vertices.count * MemoryLayout<CADVertex>.stride,
                                              options: .storageModeShared) else {
             return nil
         }
-        return CADBatch(buffer: buffer, vertexCount: vertices.count)
+        return CADBatch(buffer: buffer,
+                        vertexCount: batch.vertices.count,
+                        isDashed: batch.isDashed,
+                        dashLength: batch.dashLength)
     }
 
     // MARK: - MTKViewDelegate
@@ -151,14 +171,21 @@ final class CADMetalRenderer: NSObject, MTKViewDelegate {
         }
         encoder.setRenderPipelineState(pipelineState)
 
-        var uniforms = CADUniforms(modelViewProjectionMatrix: camera.matrix())
-        encoder.setVertexBytes(&uniforms, length: MemoryLayout<CADUniforms>.stride, index: 1)
-
+        let matrix = camera.matrix()
+        var batches: [CADBatch] = []
         if showsBackground {
-            for batch in backgroundBatches {
-                encoder.setVertexBuffer(batch.buffer, offset: 0, index: 0)
-                encoder.drawPrimitives(type: .line, vertexStart: 0, vertexCount: batch.vertexCount)
-            }
+            batches += backgroundBatches
+        }
+        batches += documentBatches
+        batches += previewBatches
+
+        for batch in batches {
+            var uniforms = CADUniforms(modelViewProjectionMatrix: matrix,
+                                       dashLength: batch.isDashed ? batch.dashLength : 0)
+            encoder.setVertexBytes(&uniforms, length: MemoryLayout<CADUniforms>.stride, index: 1)
+            encoder.setFragmentBytes(&uniforms, length: MemoryLayout<CADUniforms>.stride, index: 1)
+            encoder.setVertexBuffer(batch.buffer, offset: 0, index: 0)
+            encoder.drawPrimitives(type: .line, vertexStart: 0, vertexCount: batch.vertexCount)
         }
 
         encoder.endEncoding()

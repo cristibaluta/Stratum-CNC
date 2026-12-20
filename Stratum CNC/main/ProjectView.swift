@@ -97,6 +97,10 @@ struct ProjectView: View {
                                    gCodeModel: projectModel.gCodeStore)
             }
 
+            if projectModel.workspace == .design {
+                CADBarItems(model: projectModel.cadModel)
+            }
+
             if projectModel.workspace.isCAM {
                 ToolbarItem(placement: .primaryAction) {
                     ControlGroup {

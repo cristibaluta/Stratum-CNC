@@ -3,7 +3,8 @@
 //  Stratum CNC
 //
 //  The 2D CAD screen: a 2D canvas with the legend at its bottom-left, where the other canvases
-//  have theirs. Drag pans, the scroll wheel zooms towards the cursor.
+//  have theirs, and the options of the picked shape tool at its top-left. The tools themselves
+//  are in the title bar (`CADBarItems`). Drag pans, the scroll wheel zooms towards the cursor.
 //
 
 import SwiftUI
@@ -15,7 +16,38 @@ struct CADView: View {
     var body: some View {
         #if os(macOS)
         CADCanvasView(showsBackground: model.isVisible(.background),
-                      resetViewToken: model.resetViewToken)
+                      documentBatches: model.documentBatches,
+                      documentRevision: model.documentRevision,
+                      previewChannel: model.previewChannel,
+                      resetViewToken: model.resetViewToken,
+                      onHover: { point in
+                          model.hover(point)
+                      },
+                      onClick: { point in
+                          model.click(point)
+                      },
+                      onRightClick: {
+                          Task {
+                              await model.finish()
+                          }
+                      })
+            .overlay(alignment: .top) {
+                if let message = model.errorMessage {
+                    Label(message, systemImage: "exclamationmark.triangle.fill")
+                        .font(.callout.weight(.semibold))
+                        .foregroundStyle(.white)
+                        .multilineTextAlignment(.leading)
+                        .padding(10)
+                        .background(Color.red.opacity(0.85), in: RoundedRectangle(cornerRadius: 6))
+                        .padding()
+                }
+            }
+            .overlay(alignment: .topLeading) {
+                if let tool = model.tool {
+                    CADToolPanel(model: model, tool: tool)
+                        .padding(12)
+                }
+            }
             .overlay(alignment: .bottomLeading) {
                 CADLayersOverlay(model: model)
                     .padding(12)
