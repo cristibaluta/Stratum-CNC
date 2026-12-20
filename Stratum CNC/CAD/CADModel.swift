@@ -160,8 +160,14 @@ final class CADModel: ObservableObject {
     /// Model units per screen point, reported by the canvas. Picking and snapping need it to turn
     /// the distances in pixels into model units.
     var viewPixelSize = 0.2
-    /// The snaps the modify tools take their points from.
-    private let snapKinds = Set(CAD.SnapKind.allCases)
+    /// Snapping, the legend's option: the points of the shape tools and of the modify tools go to the
+    /// ends, middles, centers... of the objects already drawn.
+    @Published var snapsToObjects = true
+    /// The kinds of snap that are on, the gear of the legend's option.
+    @Published var snapKinds = Set(CAD.SnapKind.allCases)
+    /// The snap the marker is showing, with the cursor position it was found for. A click close to
+    /// that position takes the snap point, so the point drawn is the one the marker showed.
+    private var currentSnap: (cursor: SIMD2<Double>, point: SIMD2<Double>)?
     private var pickGeneration = 0
 
     private var cursor: SIMD2<Double>?
@@ -273,18 +279,19 @@ final class CADModel: ObservableObject {
         }
     }
 
-    func click(_ point: SIMD2<Double>) {
+    func click(_ rawPoint: SIMD2<Double>) {
         if selecting {
-            clickSelect(point)
+            clickSelect(rawPoint)
             return
         }
         if let modifyTool {
-            clickModify(modifyTool, point)
+            clickModify(modifyTool, rawPoint)
             return
         }
         guard let tool else {
             return
         }
+        let point = snappedPoint(for: rawPoint)
         if let last = pending.last, last.distance(to: point) < 1e-9 {
             return
         }
@@ -419,6 +426,14 @@ final class CADModel: ObservableObject {
         }
     }
 
+    /// The snap point the marker showed for a click at `raw`, or `raw` itself without one.
+    private func snappedPoint(for raw: SIMD2<Double>) -> SIMD2<Double> {
+        if snapsToObjects, let currentSnap, currentSnap.cursor.distance(to: raw) < viewPixelSize * 4 {
+            return currentSnap.point
+        }
+        return raw
+    }
+
     /// The rubber band: the command with the cursor as its last point, drawn by `preview`.
     /// While one preview is being computed, newer mouse moves are not queued one by one: when it
     /// finishes, only the latest cursor position is used.
@@ -436,18 +451,49 @@ final class CADModel: ObservableObject {
                     await previewModify(modifyTool, token: token)
                     continue
                 }
-                guard let tool, let cursor, !pending.isEmpty || tool == .point,
-                      let command = shapeCommand(tool, pending + [cursor]) else {
+                currentSnap = nil
+                guard let tool, let rawCursor = cursor else {
                     previewBatches = []
+                    continue
+                }
+
+                // The point the next click would give: the snap under the cursor, if there is one
+                var target = rawCursor
+                var marker: [CADLineBatch] = []
+                if snapsToObjects {
+                    let pixelSize = viewPixelSize
+                    let snapshot = await session.snapshot()
+                    let best = snapshot.snap(at: rawCursor, pixelSize: pixelSize, from: pending.last, kinds: snapKinds)
+                    guard token == generation else {
+                        continue
+                    }
+                    if let best {
+                        target = best.point
+                        currentSnap = (cursor: rawCursor, point: best.point)
+                        let size = CAD.defaultSnapAperture * pixelSize * 0.4
+                        let vertices = CADOverlay.snapMarkerVertices(kind: best.kind,
+                                                                     at: best.point,
+                                                                     size: size,
+                                                                     color: CADOverlay.snapColor)
+                        if let batch = CADOverlay.batch(vertices) {
+                            marker = [batch]
+                        }
+                    }
+                }
+
+                guard !pending.isEmpty || tool == .point,
+                      let command = shapeCommand(tool, pending + [target]) else {
+                    previewBatches = marker
                     continue
                 }
                 let result = await session.preview(command, pixelSize: CADDraw.flattenPixelSize)
                 guard token == generation else {
                     continue
                 }
-                previewBatches = result.succeeded
+                let rubberBand = result.succeeded
                     ? CADDraw.lineBatches(from: result.batch, color: CADDraw.previewColor)
                     : []
+                previewBatches = rubberBand + marker
             }
             previewRunning = false
         }
@@ -612,6 +658,10 @@ final class CADModel: ObservableObject {
     /// (`#11.center`), or the click itself as coordinates.
     private func modifyHit(at point: SIMD2<Double>,
                            from origin: SIMD2<Double>?) async -> (text: String, position: SIMD2<Double>, kind: CAD.SnapKind?) {
+        // With snapping off a click is just its coordinates
+        guard snapsToObjects else {
+            return (CADText.format(point), point, nil)
+        }
         let click = await session.pointReference(at: point,
                                                  aperture: CAD.defaultSnapAperture,
                                                  pixelSize: viewPixelSize,
