@@ -174,7 +174,8 @@ final class CADModel: ObservableObject {
     /// The snap point the cursor is resting on, and the wait that tracks it when the cursor stays.
     private var dwellPoint: SIMD2<Double>?
     private var dwellTask: Task<Void, Never>?
-    /// The snaps that can be tracked: the ones that are a point of an object.
+    /// The snaps that are a point of an object. The cursor resting on one tracks it, and one wins over
+    /// the alignment lines; the others (nearest, tangent, perpendicular) give way to them.
     private static let trackableKinds: Set<CAD.SnapKind> = [.endpoint, .midpoint, .center, .intersection]
     /// How long the cursor rests on a snap point before it is tracked, in nanoseconds.
     private static let dwellTime: UInt64 = 400_000_000
@@ -513,13 +514,20 @@ final class CADModel: ObservableObject {
                     let size = aperture * 0.4
                     let snapshot = await session.snapshot()
                     let best = snapshot.snap(at: rawCursor, pixelSize: pixelSize, from: pending.last, kinds: snapKinds)
+                    // The alignment lines go on near a shape: where one crosses the shape the cursor snaps there
+                    let aligned = snapTracking
+                        ? snapshot.trackingSnap(at: rawCursor,
+                                                pixelSize: pixelSize,
+                                                origins: trackedPoints + (pending.last.map { [$0] } ?? []))
+                        : nil
                     guard token == generation else {
                         continue
                     }
                     var solid: [CADVertex] = []
                     var dashed: [CADVertex] = []
-                    if let best {
-                        // An object snap wins; resting on one tracks it
+                    if let best, aligned == nil || CADModel.trackableKinds.contains(best.kind) {
+                        // A point of an object wins over the alignment, and resting on it tracks it. The
+                        // weaker snaps (nearest, tangent, perpendicular) give way to an alignment.
                         target = best.point
                         currentSnap = (cursor: rawCursor, point: best.point)
                         solid += CADOverlay.snapMarkerVertices(kind: best.kind,
@@ -529,10 +537,7 @@ final class CADModel: ObservableObject {
                         trackDwell(on: snapTracking && CADModel.trackableKinds.contains(best.kind) ? best.point : nil)
                     } else {
                         trackDwell(on: nil)
-                        if snapTracking,
-                           let hit = CAD.tracking(at: rawCursor,
-                                                  aperture: aperture,
-                                                  origins: trackedPoints + (pending.last.map { [$0] } ?? [])) {
+                        if let hit = aligned {
                             target = hit.point
                             currentSnap = (cursor: rawCursor, point: hit.point)
                             solid += CADOverlay.snapMarkerVertices(kind: .intersection,
