@@ -18,6 +18,18 @@ struct CADHistoryEntry: Identifiable {
     let command: String
     let succeeded: Bool
     let messages: [CommandMessage]
+    /// Which step of the drawing this command made (counting from 0), or nil for a command that is
+    /// not one: it failed, changed nothing or only set a parameter. The history is a timeline: the
+    /// steps from `CADModel.timelineIndex` on are undone, and not drawn.
+    var stepNumber: Int?
+}
+
+/// A command that worked, as it is saved with the project.
+private struct CADJournalEntry {
+
+    let command: String
+    /// The step it made, nil for a parameter.
+    let stepNumber: Int?
 }
 
 /// Shows the cursor position. Only the view that reads it redraws when the mouse moves.
@@ -54,10 +66,16 @@ final class CADModel: ObservableObject {
     /// Zoom of the canvas, for the 100% button.
     let zoomModel = CanvasZoomModel()
 
-    /// Every command that worked, in the order it was sent, undo and redo included. Sending them again
-    /// to an empty drawing gives the same drawing with the same undo steps, which is how the history
-    /// comes back when a project is opened (see `restore`). Unlike `history`, it is never cut short.
-    private(set) var journal: [String] = []
+    /// The commands that made the drawing, in the order they were sent: the steps (see `timelineIndex`)
+    /// and the parameters. Undo and redo are not in it, they only move `timelineIndex`. Sending them
+    /// again to an empty drawing, and undoing back to the index, gives the same drawing with the same
+    /// undo and redo steps, which is how the history comes back when a project is opened (see `restore`).
+    /// Unlike `history`, it is never cut short.
+    private var journal: [CADJournalEntry] = []
+    /// How many steps of the timeline are drawn: the drawing is what the steps before this index made.
+    /// Undo moves it back and redo forward, and neither adds anything to the history. A new step
+    /// while it is behind the end drops the steps after it.
+    @Published private(set) var timelineIndex = 0
     /// A command worked since the project files were last written.
     private(set) var needsSaving = false
     /// Called when a command worked, so the project can count itself as having unsaved changes.
@@ -255,37 +273,115 @@ final class CADModel: ObservableObject {
     }
 
     func undo() async {
-        await send("U")
+        await stepBack()
         await refresh()
     }
 
     func redo() async {
-        await send("REDO")
+        await stepForward()
         await refresh()
     }
 
+    /// The name a command line starts with.
+    private static func commandName(of command: String) -> String {
+        let trimmed = command.trimmingCharacters(in: .whitespacesAndNewlines)
+        return String(trimmed.prefix { !$0.isWhitespace })
+    }
+
     private func send(_ command: String) async {
+        let action = session.registry.command(named: Self.commandName(of: command))?.action
+
+        // UNDO and REDO typed in the command line move along the timeline like the buttons do
+        if action == .undo {
+            await stepBack()
+            return
+        }
+        if action == .redo {
+            await stepForward()
+            return
+        }
+
+        let revisionBefore = await session.snapshot().revision
         let result = await session.execute(command)
-        history.append(CADHistoryEntry(command: command, succeeded: result.succeeded, messages: result.messages))
+        guard result.succeeded else {
+            history.append(CADHistoryEntry(command: command, succeeded: false, messages: result.messages))
+            trimHistory()
+            show(result)
+            return
+        }
+        errorMessage = nil
+
+        // A command that changed the drawing is a new step: what was undone is gone
+        var stepNumber: Int?
+        if result.revision != revisionBefore {
+            dropUndoneSteps()
+            stepNumber = timelineIndex
+            timelineIndex += 1
+        }
+        history.append(CADHistoryEntry(command: command,
+                                       succeeded: true,
+                                       messages: result.messages,
+                                       stepNumber: stepNumber))
+        trimHistory()
+        if stepNumber != nil || action == .parameter {
+            journal.append(CADJournalEntry(command: command, stepNumber: stepNumber))
+        }
+        didChange()
+    }
+
+    /// Undo: the timeline goes one step back, and the drawing stops there.
+    private func stepBack() async {
+        let result = await session.undo()
+        guard result.succeeded else {
+            show(result)
+            return
+        }
+        errorMessage = nil
+        timelineIndex -= 1
+        didChange()
+    }
+
+    /// Redo: the timeline goes one step forward.
+    private func stepForward() async {
+        let result = await session.redo()
+        guard result.succeeded else {
+            show(result)
+            return
+        }
+        errorMessage = nil
+        timelineIndex += 1
+        didChange()
+    }
+
+    /// The steps from the index on were undone, and a new step replaces them.
+    private func dropUndoneSteps() {
+        history.removeAll { ($0.stepNumber ?? -1) >= timelineIndex }
+        journal.removeAll { ($0.stepNumber ?? -1) >= timelineIndex }
+    }
+
+    private func trimHistory() {
         if history.count > 500 {
             history.removeFirst(history.count - 500)
         }
-        if result.succeeded {
-            errorMessage = nil
-            journal.append(command)
-            if !isRestoring {
-                needsSaving = true
-                isDocumentStale = true
-                onChanged?()
-            }
-        } else {
-            let message = result.errorMessage ?? result.messages.first
-            var text = message?.text ?? "The command failed"
-            if let range = message?.range {
-                text += " (column \(range.lowerBound + 1))"
-            }
-            errorMessage = text
+    }
+
+    /// The drawing changed: the project has something to save.
+    private func didChange() {
+        guard !isRestoring else {
+            return
         }
+        needsSaving = true
+        isDocumentStale = true
+        onChanged?()
+    }
+
+    private func show(_ result: CommandResult) {
+        let message = result.errorMessage ?? result.messages.first
+        var text = message?.text ?? "The command failed"
+        if let range = message?.range {
+            text += " (column \(range.lowerBound + 1))"
+        }
+        errorMessage = text
     }
 
     /// Redraws the document from a fresh snapshot.
@@ -319,11 +415,11 @@ final class CADModel: ObservableObject {
         return try CAD.JSON.encode(latestDocument)
     }
 
-    /// The journal as the text of the history file.
+    /// The journal and the timeline index, as the text of the history file.
     func historyData() throws -> Data {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        return try encoder.encode(CADHistoryFile(commands: journal))
+        return try encoder.encode(CADHistoryFile(index: timelineIndex, commands: journal.map(\.command)))
     }
 
     /// The files were written. A command that came after the drawing was read still needs saving.
@@ -335,11 +431,11 @@ final class CADModel: ObservableObject {
 
     /// Opens a saved drawing. The history comes back too when the commands that were saved with it
     /// make that very drawing again: they are sent to an empty drawing one by one, the way they
-    /// were first, so the undo and redo steps and the command line's history are as they were. If
-    /// they do not (the file was edited, or the library changed what a command does), the drawing
-    /// opens as it was saved, with an empty history. Throws, and changes nothing, when the file
-    /// can't be read.
-    func restore(documentJSON: String, commands: [String]) async throws {
+    /// were first, and the timeline is taken back to `index` by undoing, so the steps after it can
+    /// be redone, as they could when it was saved. If they do not make the drawing (the file was
+    /// edited, or the library changed what a command does), the drawing opens as it was saved, with
+    /// an empty history. Throws, and changes nothing, when the file can't be read.
+    func restore(documentJSON: String, commands: [String], index: Int) async throws {
         let saved = try CAD.JSON.decode(documentJSON)
 
         isRestoring = true
@@ -349,6 +445,7 @@ final class CADModel: ObservableObject {
         cancelDrawing()
         history = []
         journal = []
+        timelineIndex = 0
         errorMessage = nil
 
         var restored = false
@@ -358,12 +455,18 @@ final class CADModel: ObservableObject {
             for command in commands {
                 await send(command)
             }
-            restored = (try? await session.save()) == documentJSON
+            if index >= 0, index <= timelineIndex {
+                while timelineIndex > index {
+                    await stepBack()
+                }
+                restored = (try? await session.save()) == documentJSON
+            }
         }
         if !restored {
             try await session.load(saved)
             history = []
             journal = []
+            timelineIndex = 0
             errorMessage = nil
         }
         needsSaving = false

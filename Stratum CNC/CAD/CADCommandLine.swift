@@ -3,9 +3,10 @@
 //  Stratum CNC
 //
 //  The command line floating at the bottom center of the 2D CAD canvas, as in the StratumCAD demo:
-//  what is typed is sent to the session as one command. Undo and Redo are outside it, at its left, as bare symbols. The button at
-//  its right end expands it into the history of every command sent so far, in a scroll view above
-//  the line, and the button next to it opens a popover, without animation, with every command the
+//  what is typed is sent to the session as one command. Undo and Redo are outside it, at its left,
+//  as bare symbols. The button at its right end expands it into the history of the commands sent
+//  so far, in a scroll view above the line; it is a timeline, so the steps that were undone are
+//  dimmed there. The button next to it opens a popover, without animation, with every command the
 //  library supports; picking one puts its name in the line.
 //
 
@@ -26,7 +27,7 @@ struct CADCommandLine: View {
     var body: some View {
         VStack(spacing: 0) {
             if isExpanded {
-                CADHistoryView(history: model.history) { command in
+                CADHistoryView(history: model.history, appliedSteps: model.timelineIndex) { command in
                     text = command
                     isFocused = true
                 }
@@ -154,6 +155,8 @@ struct CADCommandLine: View {
 private struct CADHistoryView: View {
 
     let history: [CADHistoryEntry]
+    /// The steps from this one on were undone: their rows are dimmed.
+    let appliedSteps: Int
     let onRecall: (String) -> Void
 
     var body: some View {
@@ -203,6 +206,7 @@ private struct CADHistoryView: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        .opacity((entry.stepNumber ?? -1) >= appliedSteps ? 0.4 : 1)
         .textSelection(.enabled)
         .contentShape(Rectangle())
         .onTapGesture {

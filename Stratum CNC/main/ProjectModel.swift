@@ -364,17 +364,19 @@ class ProjectModel: ObservableObject {
             return
         }
         do {
-            let (document, commands) = try withFolderAccess { () -> (String, [String]) in
+            let (document, history) = try withFolderAccess { () -> (String, CADHistoryFile?) in
                 let document = try String(contentsOf: documentURL, encoding: .utf8)
-                var commands: [String] = []
+                var history: CADHistoryFile?
                 if let data = try? Data(contentsOf: paths.cadHistoryFile),
                    let file = try? decoder.decode(CADHistoryFile.self, from: data),
                    file.version <= CADHistoryFile.currentVersion {
-                    commands = file.commands
+                    history = file
                 }
-                return (document, commands)
+                return (document, history)
             }
-            try await cadModel.restore(documentJSON: document, commands: commands)
+            try await cadModel.restore(documentJSON: document,
+                                       commands: history?.commands ?? [],
+                                       index: history?.index ?? 0)
         } catch {
             print("Failed to load the 2D drawing: \(error)")
             markUnreadable(documentURL, error: error)
