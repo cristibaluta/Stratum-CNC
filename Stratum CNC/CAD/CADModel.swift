@@ -472,7 +472,8 @@ final class CADModel: ObservableObject {
     }
 
     private func track(_ point: SIMD2<Double>) {
-        guard snapsToObjects, snapTracking, tool != nil else {
+        let isPickingPoints = tool != nil || (modifyTool?.usesSelection == true && !modifyChoosingObjects)
+        guard snapsToObjects, snapTracking, isPickingPoints else {
             return
         }
         trackedPoints.append(point)
@@ -735,27 +736,47 @@ final class CADModel: ObservableObject {
 
     // MARK: - Modify tools (phase 7)
 
-    /// The text and place of a click for a modify tool: the best snap in reach as the library writes it
-    /// (`#11.center`), or the click itself as coordinates.
+    /// The point a click of a point tool gives, as command text: a snap to an object (with its reference, so
+    /// the command shares the point), or an alignment with a tracked point, or the click itself. A point of an
+    /// object wins over an alignment; the weaker snaps give way to it. `guides` are the alignment lines the
+    /// point is on, for the preview to draw.
     private func modifyHit(at point: SIMD2<Double>,
-                           from origin: SIMD2<Double>?) async -> (text: String, position: SIMD2<Double>, kind: CAD.SnapKind?) {
+                           from origin: SIMD2<Double>?) async -> (text: String,
+                                                                  position: SIMD2<Double>,
+                                                                  kind: CAD.SnapKind?,
+                                                                  guides: [CAD.TrackingLine]) {
         // With snapping off a click is just its coordinates
         guard snapsToObjects else {
-            return (CADText.format(point), point, nil)
+            return (CADText.format(point), point, nil, [])
         }
         let click = await session.pointReference(at: point,
                                                  aperture: CAD.defaultSnapAperture,
                                                  pixelSize: viewPixelSize,
                                                  from: origin,
                                                  kinds: snapKinds)
-        guard let click else {
-            return (CADText.format(point), point, nil)
-        }
         var kind: CAD.SnapKind? = nil
-        if case .snap(let found) = click.source {
+        if let click, case .snap(let found) = click.source {
             kind = found
         }
-        return (click.text, click.point, kind)
+
+        var aligned: CAD.TrackingResult? = nil
+        if snapTracking {
+            let snapshot = await session.snapshot()
+            aligned = snapshot.trackingSnap(at: point,
+                                            pixelSize: viewPixelSize,
+                                            origins: trackedPoints + (origin.map { [$0] } ?? []))
+        }
+
+        if let click, aligned == nil || kind.map({ CADModel.trackableKinds.contains($0) }) == true {
+            return (click.text, click.point, kind, [])
+        }
+        if let aligned {
+            return (CADText.format(aligned.point), aligned.point, nil, aligned.lines)
+        }
+        if let click {
+            return (click.text, click.point, kind, [])
+        }
+        return (CADText.format(point), point, nil, [])
     }
 
     /// A click of a modify tool. For the tools that work on the selection, a click first toggles objects in the
@@ -930,12 +951,14 @@ final class CADModel: ObservableObject {
     /// The rubber band of a modify tool, in orange.
     private func previewModify(_ modify: ModifyTool, token: Int) async {
         guard let cursor, !modifyChoosingObjects else {
+            trackDwell(on: nil)
             previewBatches = []
             return
         }
         if modify.usesSelection {
             await previewPointModify(modify, cursor: cursor, token: token)
         } else {
+            trackDwell(on: nil)
             await previewObjectModify(modify, cursor: cursor, token: token)
         }
     }
@@ -950,9 +973,29 @@ final class CADModel: ObservableObject {
         }
         let radius = CAD.defaultSnapAperture * viewPixelSize
         var vertices: [CADVertex] = []
+        var dashed: [CADVertex] = []
         var batches: [CADLineBatch] = []
         if let kind = hit.kind {
             vertices += CADOverlay.snapMarkerVertices(kind: kind, at: hit.position, size: radius * 0.4, color: CADOverlay.snapColor)
+        }
+        // Resting on a point of an object tracks it; the alignment lines of the tracked points are drawn
+        // as dotted lines, and the cursor snaps to them
+        trackDwell(on: snapTracking && hit.kind.map({ CADModel.trackableKinds.contains($0) }) == true ? hit.position : nil)
+        if !hit.guides.isEmpty {
+            vertices += CADOverlay.snapMarkerVertices(kind: .intersection,
+                                                      at: hit.position,
+                                                      size: radius * 0.4,
+                                                      color: CADOverlay.trackingColor)
+            for line in hit.guides {
+                dashed += CADOverlay.dashedSegmentVertices(from: line.origin,
+                                                           to: hit.position,
+                                                           color: CADOverlay.trackingColor)
+            }
+        }
+        if snapTracking {
+            for point in trackedPoints {
+                vertices += CADOverlay.crossVertices(center: point, size: radius * 0.24, color: CADOverlay.trackingColor)
+            }
         }
         if let base {
             vertices += CADOverlay.segmentVertices(from: base.position, to: hit.position, color: CADOverlay.pickColor)
@@ -971,6 +1014,9 @@ final class CADModel: ObservableObject {
         }
         if let marker = CADOverlay.batch(vertices) {
             batches.append(marker)
+        }
+        if let guides = CADOverlay.batch(dashed, isDashed: true, dashLength: Float(viewPixelSize * 6)) {
+            batches.append(guides)
         }
         previewBatches = batches
     }
