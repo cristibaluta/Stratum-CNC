@@ -2,7 +2,7 @@
 //  CADShaders.metal
 //  Stratum CNC
 //
-//  Flat colored lines for the Sketch canvas. Named apart from the controller's shaders, which
+//  Flat colored lines for the 2D CAD canvas. Named apart from the controller's shaders, which
 //  share the app's Metal library.
 //
 

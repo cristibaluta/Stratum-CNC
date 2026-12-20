@@ -2,7 +2,7 @@
 //  CADView.swift
 //  Stratum CNC
 //
-//  The Sketch screen: a 2D canvas with the legend at its bottom-left, where the other canvases
+//  The 2D CAD screen: a 2D canvas with the legend at its bottom-left, where the other canvases
 //  have theirs. Drag pans, the scroll wheel zooms towards the cursor.
 //
 
@@ -35,7 +35,7 @@ struct CADView: View {
                 .help("Center the view on the origin")
             }
         #else
-        Text("The Sketch canvas is available on macOS.")
+        Text("The 2D CAD canvas is available on macOS.")
             .foregroundStyle(.secondary)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         #endif

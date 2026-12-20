@@ -2,8 +2,8 @@
 //  CADLayersOverlay.swift
 //  Stratum CNC
 //
-//  The legend of the Sketch canvas: the same list the controller and CAM canvases have
-//  (`CanvasLayersList`), with the layers the Sketch canvas draws. Only the background for now.
+//  The legend of the 2D CAD canvas: the same list the controller and CAM canvases have
+//  (`CanvasLayersList`), with the layers the 2D CAD canvas draws. Only the background for now.
 //
 
 import SwiftUI

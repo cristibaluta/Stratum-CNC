@@ -55,13 +55,12 @@ struct ProjectView: View {
         NavigationStack {
 
             switch projectModel.workspace {
-                // Design and Manufacture are the two sides of the CAM screen
-                case .design, .manufacture:
+                case .design:
+                    CADView(model: projectModel.cadModel)
+
+                case .manufacture:
                     CAMView(appModel: appModel, camModel: projectModel.camModel, projectModel: projectModel)
                         .environmentObject(appModel)
-
-                case .sketch:
-                    CADView(model: projectModel.cadModel)
 
                 case .controller:
                     ControllerView(model: projectModel.controllerModel,

@@ -2,7 +2,7 @@
 //  CADCanvasView.swift
 //  Stratum CNC
 //
-//  The Metal view of the Sketch canvas. Drag pans, the scroll wheel zooms towards the cursor.
+//  The Metal view of the 2D CAD canvas. Drag pans, the scroll wheel zooms towards the cursor.
 //  Taken from the StratumCAD demo's canvas without the orbit, hover and click handling, which
 //  come with the drawing tools.
 //

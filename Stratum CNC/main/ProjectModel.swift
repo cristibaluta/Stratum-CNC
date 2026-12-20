@@ -109,7 +109,7 @@ class ProjectModel: ObservableObject {
 
     @Published var camModel: CAMModel
     @Published var controllerModel = ControllerModel()
-    /// The Sketch screen's canvas (StratumCAD)
+    /// The 2D CAD screen's canvas (StratumCAD)
     let cadModel = CADModel()
 
     @Published var gCodeStore = GCodeStore()

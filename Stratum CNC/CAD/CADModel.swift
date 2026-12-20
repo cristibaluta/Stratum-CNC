@@ -2,7 +2,7 @@
 //  CADModel.swift
 //  Stratum CNC
 //
-//  The state of the Sketch screen, the CAD side of a project: what its 2D canvas shows and the
+//  The state of the 2D CAD screen, the CAD side of a project: what its 2D canvas shows and the
 //  StratumCAD session that will hold the drawing. For now the canvas has the demo's background
 //  and nothing else; the legend lists that one layer (`CADLayersOverlay`).
 //

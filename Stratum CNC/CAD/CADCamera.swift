@@ -2,7 +2,7 @@
 //  CADCamera.swift
 //  Stratum CNC
 //
-//  The camera of the Sketch canvas: a flat, orthographic view of the model plane (z = 0), looking
+//  The camera of the 2D CAD canvas: a flat, orthographic view of the model plane (z = 0), looking
 //  straight down. The 2D canvas has no orbit, so it is just a center and a zoom (`distance`).
 //  Taken from the StratumCAD demo's camera without the rotation.
 //

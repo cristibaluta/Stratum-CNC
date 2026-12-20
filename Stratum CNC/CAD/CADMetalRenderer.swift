@@ -2,7 +2,7 @@
 //  CADMetalRenderer.swift
 //  Stratum CNC
 //
-//  Draws the Sketch canvas. The background is the StratumCAD demo's: a dark ground, a grid with a
+//  Draws the 2D CAD canvas. The background is the StratumCAD demo's: a dark ground, a grid with a
 //  line every 10 mm (a stronger one every 50 mm), the X axis in red and the Y axis in green.
 //  With the background switched off the canvas is cleared to the neutral gray the other canvases use.
 //

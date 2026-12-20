@@ -10,7 +10,7 @@
 import SwiftUI
 
 /// The icon of a workspace: a simple glyph of filled shapes in the current foreground color.
-/// CAD is a cube, CAM an end mill over its work surface, the Controller a dial.
+/// 2D CAD is a square with a circle in it, CAM an end mill over its work surface, the Controller a dial.
 struct WorkspaceIcon: View {
 
     let workspace: Workspace
@@ -35,24 +35,6 @@ struct WorkspaceIcon: View {
             }
 
             switch workspace {
-                case .design:
-                    // An isometric cube: three faces, three tones
-                    let top = point(0.5, 0.06)
-                    let upperRight = point(0.9, 0.28)
-                    let lowerRight = point(0.9, 0.72)
-                    let bottom = point(0.5, 0.94)
-                    let lowerLeft = point(0.1, 0.72)
-                    let upperLeft = point(0.1, 0.28)
-                    let center = point(0.5, 0.5)
-
-                    var layer = context
-                    layer.opacity = 1
-                    layer.fill(polygon([top, upperRight, center, upperLeft]), with: .foreground)
-                    layer.opacity = 0.65
-                    layer.fill(polygon([upperLeft, center, bottom, lowerLeft]), with: .foreground)
-                    layer.opacity = 0.35
-                    layer.fill(polygon([center, upperRight, lowerRight, bottom]), with: .foreground)
-
                 case .manufacture:
                     // An end mill: shank, pointed tip, and the surface it cuts
                     context.fill(Path(roundedRect: rect(0.36, 0.04, 0.28, 0.46), cornerRadius: w * 0.04),
@@ -64,8 +46,8 @@ struct WorkspaceIcon: View {
                     layer.fill(Path(roundedRect: rect(0.08, 0.86, 0.84, 0.1), cornerRadius: w * 0.05),
                                with: .foreground)
 
-                case .sketch:
-                    // A drafting set: a square outline with a circle inside it
+                case .design:
+                    // 2D CAD: a square outline with a circle inside it
                     var square = Path(roundedRect: rect(0.08, 0.08, 0.84, 0.84), cornerRadius: w * 0.06)
                     square = square.strokedPath(StrokeStyle(lineWidth: w * 0.11))
                     context.fill(square, with: .foreground)
@@ -98,8 +80,8 @@ struct WorkspaceList: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             ForEach(Workspace.allCases) { option in
-                // The CAM side (Design, Manufacture), the Sketch and the machine side are set apart
-                if option == .sketch || option == .controller {
+                // The machine side is set apart
+                if option == .controller {
                     Divider()
                         .padding(.vertical, 4)
                 }

@@ -31,7 +31,7 @@ enum CanvasLayer: String, CaseIterable, Identifiable {
     case shapes
     /// CAM canvas: the generated toolpath previews of every face, the rest areas and the holding tabs
     case toolpaths
-    /// Sketch canvas: the dark ground with its grid and axes
+    /// 2D CAD canvas: the dark ground with its grid and axes
     case background
 
     var id: String {

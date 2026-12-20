@@ -11,7 +11,6 @@ import SwiftUI
 enum Workspace: String, CaseIterable, Identifiable {
     case design
     case manufacture
-    case sketch
     case controller
 
     var id: String {
@@ -20,9 +19,8 @@ enum Workspace: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-            case .design: "CAD"
+            case .design: "2D CAD"
             case .manufacture: "CAM"
-            case .sketch: "Sketch"
             case .controller: "Controller"
         }
     }
@@ -30,17 +28,15 @@ enum Workspace: String, CaseIterable, Identifiable {
     /// One short line, under the title in the dropdown.
     var summary: String {
         switch self {
-            case .design: "Import and arrange your parts, define the stock and setups."
+            case .design: "Draw 2D geometry with StratumCAD."
             case .manufacture: "Create toolpaths and preview the cut."
-            case .sketch: "Draw 2D geometry with StratumCAD."
             case .controller: "Connect to the machine, run jobs and monitor them."
         }
     }
 
-    /// Design and Manufacture are both sides of the CAM screen; the Sketch and the Controller are
-    /// screens of their own.
+    /// Only Manufacture is the CAM screen. The 2D CAD and the Controller are screens of their own.
     var isCAM: Bool {
-        self == .design || self == .manufacture
+        self == .manufacture
     }
 
     /// Whether the right section of the title bar has something to show for this workspace.
