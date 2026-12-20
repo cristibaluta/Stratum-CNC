@@ -44,6 +44,21 @@ class Camera {
     private var viewStandoff: Float = 1000.0
     private(set) var zoomLimits: ClosedRange<Float> = 2...2000
 
+    /// The 2D CAD canvas: where its camera starts (the view is 160 mm tall at 90° of field of view)
+    /// and how far it can zoom.
+    static let home2DDistance: Float = 80
+    static let zoomLimits2D: ClosedRange<Float> = 0.5...5000
+
+    /// A flat view that stays looking straight down at the XY plane (the 2D CAD canvas): orbiting
+    /// and snapping to the standard views do nothing, so only the target and the zoom change.
+    var isLocked2D = false
+
+    /// Replaces the zoom limits (`distance`), for a canvas that is not framed by a fit.
+    func limitZoom(to limits: ClosedRange<Float>) {
+        zoomLimits = limits
+        distance = min(max(distance, limits.lowerBound), limits.upperBound)
+    }
+
     /// STEP opts in; existing 2D/controller fits keep their historic limits.
     func fit(center: SIMD3<Float>, radius: Float, aspect: Float, padding: Float = 1.3, adaptive: Bool = false) {
         guard radius.isFinite, radius > 0, aspect.isFinite, aspect > 0 else {
@@ -190,6 +205,9 @@ class Camera {
     /// same stop a turntable has at straight-up/straight-down; spin 180° first
     /// to tilt toward the back.
     func orbit(yaw: Float, pitch: Float) {
+        guard !isLocked2D else {
+            return
+        }
         var q = orientation
         if yaw != 0 {
             q = simd_mul(simd_quatf(angle: yaw, axis: turntableAxis), q)
@@ -219,6 +237,9 @@ class Camera {
     /// the scene turns about the pivot, which stays where it is on screen. The target moves with
     /// it, so it keeps its place relative to the pivot as seen from the camera.
     func orbit(yaw: Float, pitch: Float, around pivot: SIMD3<Float>) {
+        guard !isLocked2D else {
+            return
+        }
         let offset = target - pivot
         let a = simd_dot(offset, right)
         let b = simd_dot(offset, up)
@@ -230,6 +251,9 @@ class Camera {
     /// Jumps to one of the six standard views, keeping the current target
     /// and zoom.
     func snap(to view: StandardView) {
+        guard !isLocked2D else {
+            return
+        }
         orientation = view.orientation
         turntableAxis = Camera.preferredTurntableAxis(for: orientation)
     }
@@ -238,6 +262,9 @@ class Camera {
     /// machine's Z up on screen. Keeps the current target and zoom. `eye` must not be vertical:
     /// use `snap(to: .top)` for that.
     func setView(eye: SIMD3<Float>) {
+        guard !isLocked2D else {
+            return
+        }
         let back = simd_normalize(eye)
         let right = simd_normalize(simd_cross(Camera.machineUp, back))
         let screenUp = simd_cross(back, right)
@@ -303,6 +330,9 @@ class Camera {
     ///   - dx: horizontal scroll delta, positive = fingers moving right.
     ///   - dy: vertical scroll delta, positive = fingers moving down.
     func snapToFace(forSwipe dx: Float, _ dy: Float) {
+        guard !isLocked2D else {
+            return
+        }
         // Where the eye moves to: a swipe to the right brings the screen's right side round to
         // face you, a swipe down the screen's lower side.
         let screenRight = orientation.act(SIMD3<Float>(1, 0, 0))

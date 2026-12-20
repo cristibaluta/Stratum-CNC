@@ -27,6 +27,53 @@ struct MetalCanvasView: STViewRepresentable {
         var onMouseUp: ((CanvasMouseEvent, _ cancelled: Bool) -> Void)?
 
         #if os(macOS)
+        /// The pointer moved over the view without a button down, or left it (nil). Only when the
+        /// owner installs it (the 2D CAD canvas).
+        var onMouseMoved: ((CanvasMouseEvent?) -> Void)?
+        var onRightClick: (() -> Void)?
+
+        private var hoverArea: NSTrackingArea?
+
+        override func updateTrackingAreas() {
+            super.updateTrackingAreas()
+            if let hoverArea {
+                removeTrackingArea(hoverArea)
+                self.hoverArea = nil
+            }
+            guard onMouseMoved != nil else {
+                return
+            }
+            let area = NSTrackingArea(rect: .zero,
+                                      options: [.mouseMoved, .mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect],
+                                      owner: self,
+                                      userInfo: nil)
+            addTrackingArea(area)
+            hoverArea = area
+        }
+
+        override func mouseMoved(with event: NSEvent) {
+            if let onMouseMoved {
+                onMouseMoved(CanvasMouseEvent(event, in: self))
+            } else {
+                super.mouseMoved(with: event)
+            }
+        }
+
+        override func mouseExited(with event: NSEvent) {
+            if let onMouseMoved {
+                onMouseMoved(nil)
+            } else {
+                super.mouseExited(with: event)
+            }
+        }
+
+        override func rightMouseDown(with event: NSEvent) {
+            if let onRightClick {
+                onRightClick()
+            } else {
+                super.rightMouseDown(with: event)
+            }
+        }
 
         override func scrollWheel(with event: NSEvent) {
             onScroll?(CanvasScrollEvent(event, in: self))
@@ -218,6 +265,19 @@ struct MetalCanvasView: STViewRepresentable {
     /// What the panels over the canvas cover; a fit centres the model in the rest.
     var fitInsets = CanvasFitInsets()
 
+    /// A flat canvas (the 2D CAD canvas): the camera is locked looking straight down, so there is
+    /// no orbit, no standard views and no orientation cube. A drag or a scroll that the input
+    /// settings assign to Orbit pans instead. Read once in `makeNSView`.
+    var locks2D = false
+    /// Changing this value puts a locked 2D camera back to its start view: the origin in the
+    /// middle, `Camera.home2DDistance` of zoom.
+    var resetViewToken = 0
+    /// The pointer moved over the canvas (with where it is on the shapes' plane), or left it (nil).
+    /// macOS only. Read once in `makeNSView`.
+    var onHover: ((CanvasPointerEvent?) -> Void)? = nil
+    /// The right button went down on the canvas. macOS only. Read once in `makeNSView`.
+    var onRightClick: (() -> Void)? = nil
+
     func makeCoordinator() -> Coordinator {
         Coordinator(self)
     }
@@ -250,6 +310,13 @@ struct MetalCanvasView: STViewRepresentable {
         context.coordinator.renderer = renderer
         mtkView.delegate = renderer
         renderer.adaptiveModelFit = adaptiveModelFit
+        if locks2D {
+            renderer.camera.isLocked2D = true
+            renderer.camera.limitZoom(to: Camera.zoomLimits2D)
+            renderer.camera.distance = Camera.home2DDistance
+            renderer.showOrientationCube = false
+        }
+        context.coordinator.lastResetToken = resetViewToken
         if !adaptiveModelFit {
             renderer.fitIncludedRoles = fitRoles
         }
@@ -338,6 +405,19 @@ struct MetalCanvasView: STViewRepresentable {
             }
         }
 
+        #if os(macOS)
+        if onHover != nil {
+            mtkView.onMouseMoved = { [weak coordinator = context.coordinator] event in
+                coordinator?.handleHover(event)
+            }
+        }
+        if onRightClick != nil {
+            mtkView.onRightClick = { [weak coordinator = context.coordinator] in
+                coordinator?.parent.onRightClick?()
+            }
+        }
+        #endif
+
         context.coordinator.installGestures(on: mtkView, usesPointerHandler: pointerHandler != nil || onClick != nil)
 
         return mtkView
@@ -374,6 +454,13 @@ struct MetalCanvasView: STViewRepresentable {
         if context.coordinator.lastFitRequest != fitRequest {
             context.coordinator.lastFitRequest = fitRequest
             context.coordinator.renderer?.requestFit()
+        }
+        if context.coordinator.lastResetToken != resetViewToken {
+            context.coordinator.lastResetToken = resetViewToken
+            if let camera = context.coordinator.renderer?.camera, camera.isLocked2D {
+                camera.target = .zero
+                camera.distance = Camera.home2DDistance
+            }
         }
         context.coordinator.renderer?.renderMode = renderMode
         context.coordinator.renderer?.xyOffset = xyOffset
@@ -426,6 +513,7 @@ struct MetalCanvasView: STViewRepresentable {
         /// `serial` of the last `HeightmapGPURequest` handed to the renderer.
         var lastHeightmapGPUSerial: Int?
         var lastFitRequest = 0
+        var lastResetToken = 0
 
         private var updateWindowStart = PerfLog.now()
         private var updateCallsInWindow = 0
@@ -484,7 +572,7 @@ struct MetalCanvasView: STViewRepresentable {
             // Reassigning a trigger in CanvasControlsSettingsView takes
             // effect immediately since this looks the mapping up fresh
             // on every drag rather than caching it.
-            let action = CanvasInputSettings.shared.action(for: trigger)
+            let action = effectiveAction(for: trigger)
 
             switch action {
             case .orbit:
@@ -504,6 +592,29 @@ struct MetalCanvasView: STViewRepresentable {
             }
 
             metalView?.draw()
+        }
+
+        /// What the input settings assign to `trigger`, for this canvas: a locked 2D camera can't
+        /// orbit, so what is assigned to Orbit pans, and Snap to Face does nothing.
+        private func effectiveAction(for trigger: CanvasInputTrigger) -> CanvasControlAction {
+            let action = CanvasInputSettings.shared.action(for: trigger)
+            guard renderer?.camera.isLocked2D == true else {
+                return action
+            }
+            switch action {
+            case .orbit: return .pan
+            case .snapToFace: return .none
+            default: return action
+            }
+        }
+
+        /// The pointer moved over the view (or left it, nil), for `onHover`.
+        func handleHover(_ event: CanvasMouseEvent?) {
+            guard let event else {
+                parent.onHover?(nil)
+                return
+            }
+            parent.onHover?(pointerEvent(for: event))
         }
 
         /// Rotates the camera around `target`, or around `pivot` when there is one.
@@ -700,7 +811,7 @@ struct MetalCanvasView: STViewRepresentable {
                 return
             }
             let trigger: CanvasInputTrigger = event.modifiers.contains(.shift) ? .modified : .primary
-            switch CanvasInputSettings.shared.action(for: trigger) {
+            switch effectiveAction(for: trigger) {
                 case .orbit: performOrbit(translation: translation)
                 case .pan: performPan(translation: translation)
                 case .zoom: performDragZoom(translation: translation)
@@ -822,7 +933,7 @@ struct MetalCanvasView: STViewRepresentable {
                 trigger = .scroll
             }
 
-            let action = CanvasInputSettings.shared.action(for: trigger)
+            let action = effectiveAction(for: trigger)
 
             switch action {
                 case .zoom:

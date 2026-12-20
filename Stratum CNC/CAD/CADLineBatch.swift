@@ -3,7 +3,7 @@
 //  Stratum CNC
 //
 //  What the 2D CAD canvas draws: lines with a color, built from the library's `CAD.RenderBatch`.
-//  The batches are plain arrays; the renderer turns them into GPU buffers.
+//  The batches are plain arrays; `CADSceneModel` turns them into the shared canvas's `RenderObject`s.
 //
 
 import Foundation

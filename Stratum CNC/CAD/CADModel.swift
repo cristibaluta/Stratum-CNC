@@ -51,6 +51,8 @@ final class CADModel: ObservableObject {
     let session = CADSession()
     let readout = CADCursorReadout()
     let previewChannel = CADPreviewChannel()
+    /// Zoom of the canvas, for the 100% button.
+    let zoomModel = CanvasZoomModel()
 
     /// The layers the person switched off in the legend.
     @Published var hiddenLayers: Set<CanvasLayer> = []
@@ -192,6 +194,10 @@ final class CADModel: ObservableObject {
         didSet {
             previewChannel.handler?(previewBatches)
         }
+    }
+    /// The rubber band as it is now, for a canvas that has just appeared.
+    var currentPreview: [CADLineBatch] {
+        previewBatches
     }
     private var generation = 0
     private var previewRunning = false

@@ -99,7 +99,7 @@ private struct CADGlyphPainter {
     static let accent = Color(red: 0.36, green: 0.67, blue: 1.0)
 
     private var lineWidth: CGFloat {
-        side * 0.075
+        side * 0.0375
     }
 
     // MARK: - Pieces
