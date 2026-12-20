@@ -10,9 +10,6 @@
 
 import SwiftUI
 import StratumLink
-#if os(macOS)
-import AppKit
-#endif
 
 struct SplashpageViewV2: View {
 
@@ -70,14 +67,13 @@ struct SplashpageViewV2: View {
     @ViewBuilder
     private var platformBody: some View {
         #if os(macOS)
-        // No title bar and no toolbar: the banner runs up to the top edge of the window, and the
-        // traffic lights and the two buttons below sit on top of it.
+        // The window has no title bar (`.windowStyle(.hiddenTitleBar)` on its scene): the banner runs
+        // up to the top edge, and the traffic lights and the two buttons below sit on top of it.
         content
             .overlay(alignment: .topTrailing) {
                 windowButtons
             }
             .ignoresSafeArea(.container, edges: .top)
-            .background(TitleBarHider())
         #else
         NavigationStack {
             content
@@ -564,32 +560,3 @@ extension View {
         #endif
     }
 }
-
-#if os(macOS)
-/// Hides the title bar of the window it sits in: no title, a transparent bar, and the content
-/// runs up to the top edge. The traffic lights stay, drawn over the content. Used by the v2
-/// splash only, so the v1 splash keeps its title bar and toolbar.
-private struct TitleBarHider: NSViewRepresentable {
-
-    func makeNSView(context: Context) -> NSView {
-        Probe()
-    }
-
-    func updateNSView(_ nsView: NSView, context: Context) {}
-
-    private final class Probe: NSView {
-
-        override func viewDidMoveToWindow() {
-            super.viewDidMoveToWindow()
-            guard let window else {
-                return
-            }
-            window.titleVisibility = .hidden
-            window.titlebarAppearsTransparent = true
-            window.styleMask.insert(.fullSizeContentView)
-            // Nothing draws a title bar to drag by any more, so the banner can be dragged instead
-            window.isMovableByWindowBackground = true
-        }
-    }
-}
-#endif

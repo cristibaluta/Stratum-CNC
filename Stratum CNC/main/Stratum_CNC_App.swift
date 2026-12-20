@@ -19,6 +19,10 @@ struct Stratum_CNC_App: App {
         Window("Stratum", id: WindowID.splash) {
             SplashWindowContent(appModel: model)
         }
+        // No title bar or toolbar: the v2 splash draws its banner to the window edge and its own
+        // buttons on top of it. (The v1 splash keeps its search, theme and settings in the
+        // toolbar, which this style removes: remove this line to see v1 as it was.)
+        .windowStyle(.hiddenTitleBar)
         .defaultSize(width: 1200, height: 800)
         .windowResizability(.contentMinSize)
         .restorationBehavior(.disabled)
