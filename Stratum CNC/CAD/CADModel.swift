@@ -144,6 +144,7 @@ final class CADModel: ObservableObject {
             readout.pick = nil
             Task {
                 await refresh()
+                updatePreview()
             }
         }
     }
@@ -182,6 +183,45 @@ final class CADModel: ObservableObject {
     @Published var chamferSecond = 8.0
     /// Mirror: erase the originals (`E`) instead of keeping them.
     @Published var mirrorErasesOriginals = false
+    /// The pattern tools. Changing any of these draws the preview again, as the panel is where they are set.
+    /// Rectangular: the rows are stacked along Y and the columns run along X, a negative distance goes the other way.
+    @Published var patternRows = 2 {
+        didSet {
+            updatePreview()
+        }
+    }
+    @Published var patternColumns = 3 {
+        didSet {
+            updatePreview()
+        }
+    }
+    @Published var patternRowSpacing = 20.0 {
+        didSet {
+            updatePreview()
+        }
+    }
+    @Published var patternColumnSpacing = 20.0 {
+        didSet {
+            updatePreview()
+        }
+    }
+    /// Circular: the number of items in all (the original is one), the angle they are spread over (positive is
+    /// counter-clockwise) and whether each item turns with its place on the circle.
+    @Published var patternCount = 6 {
+        didSet {
+            updatePreview()
+        }
+    }
+    @Published var patternAngle = 360.0 {
+        didSet {
+            updatePreview()
+        }
+    }
+    @Published var patternRotatesItems = true {
+        didSet {
+            updatePreview()
+        }
+    }
     /// What the next result of the Select tool does to the selection.
     @Published var selectCombine = CAD.SelectionCombine.replace
     @Published private(set) var selection = CAD.Selection()
@@ -1112,6 +1152,12 @@ final class CADModel: ObservableObject {
             default:
                 return "Click the second point"
             }
+        case .rectangularPattern:
+            return "Set the rows, the columns and the distances in the panel | Return to apply"
+        case .circularPattern:
+            return modifyBase == nil
+                ? "Click the center of the pattern (it snaps to ends, middles and centers)"
+                : "Set the items and the angle in the panel | Click again to move the center | Return to apply"
         case .offset:
             return modifyPicks.isEmpty
                 ? "Click the object to offset (the distance is set in the panel)"
@@ -1285,7 +1331,17 @@ final class CADModel: ObservableObject {
     /// collects second points until it is finished.
     private func clickModifyPoint(_ modify: ModifyTool, _ point: SIMD2<Double>) {
         Task {
+            if modify == .rectangularPattern {
+                return
+            }
             let hit = await modifyHit(at: point, from: modifyBase?.position)
+            if modify == .circularPattern {
+                // Every click sets the center again; the pattern is sent from the panel or with Return
+                modifyBase = ModifyPoint(text: hit.text, position: hit.position)
+                await refresh()
+                updatePreview()
+                return
+            }
             guard let base = modifyBase else {
                 modifyBase = ModifyPoint(text: hit.text, position: hit.position)
                 await refresh()
@@ -1343,6 +1399,34 @@ final class CADModel: ObservableObject {
             return "SCALE \(objects) \(base.text) \(CADText.format(t / r))"
         case .mirror:
             return "MIRROR \(objects) \(base.text) \(hit.text)" + (mirrorErasesOriginals ? " E" : "")
+        case .circularPattern:
+            return patternCommand(modify, center: base)
+        default:
+            return nil
+        }
+    }
+
+    /// The ARRAY command of a pattern tool from the panel's settings and the selection, which makes the copies
+    /// (the library does the geometry). Nil while something is missing: no objects, no center for the circular
+    /// pattern, or settings that would change nothing, which the library refuses too.
+    func patternCommand(_ modify: ModifyTool, center: ModifyPoint?) -> String? {
+        guard !selection.isEmpty else {
+            return nil
+        }
+        let objects = selection.references
+        switch modify {
+        case .rectangularPattern:
+            guard patternRows >= 1, patternColumns >= 1, patternRows * patternColumns > 1 else {
+                return nil
+            }
+            let distances = "\(CADText.format(patternRowSpacing)) \(CADText.format(patternColumnSpacing))"
+            return "ARRAY \(objects) RECT \(patternRows) \(patternColumns) \(distances)"
+        case .circularPattern:
+            guard let center, patternCount >= 2, abs(patternAngle) > 1e-9 else {
+                return nil
+            }
+            let command = "ARRAY \(objects) POLAR \(center.text) \(patternCount) \(CADText.format(patternAngle))"
+            return patternRotatesItems ? command : command + " N"
         default:
             return nil
         }
@@ -1410,6 +1494,13 @@ final class CADModel: ObservableObject {
             updatePreview()
             return
         }
+        if modify.isPattern {
+            guard let command = patternCommand(modify, center: modifyBase) else {
+                return
+            }
+            await sendModify(command)
+            return
+        }
         if modify == .copy, let base = modifyBase, !modifySeconds.isEmpty {
             await sendModify("COPY \(selection.references) \(base.text) " + modifySeconds.joined(separator: " "))
             return
@@ -1436,6 +1527,12 @@ final class CADModel: ObservableObject {
 
     /// The rubber band of a modify tool, in orange.
     private func previewModify(_ modify: ModifyTool, token: Int) async {
+        // A pattern is previewed from its settings, not from the cursor, so it stays while the mouse is in the
+        // panel. The circular one follows the cursor (snap ring) only until its center is clicked.
+        if modify.isPattern && !modifyChoosingObjects && (modify == .rectangularPattern || modifyBase != nil) {
+            await previewPattern(modify, token: token)
+            return
+        }
         guard let cursor, !modifyChoosingObjects else {
             trackDwell(on: nil)
             previewBatches = []
@@ -1447,6 +1544,29 @@ final class CADModel: ObservableObject {
             trackDwell(on: nil)
             await previewObjectModify(modify, cursor: cursor, token: token)
         }
+    }
+
+    /// The pattern tools: a cross on the center of the circular one, and the copies the command would make, in orange.
+    private func previewPattern(_ modify: ModifyTool, token: Int) async {
+        trackDwell(on: nil)
+        var batches: [CADLineBatch] = []
+        if let center = modifyBase {
+            let size = CAD.defaultSnapAperture * viewPixelSize * 0.4
+            let cross = CADOverlay.crossVertices(center: center.position, size: size, color: CADOverlay.pickColor)
+            if let marker = CADOverlay.batch(cross) {
+                batches.append(marker)
+            }
+        }
+        if let command = patternCommand(modify, center: modifyBase) {
+            let result = await session.preview(command, pixelSize: CADDraw.flattenPixelSize)
+            guard token == generation else {
+                return
+            }
+            if result.succeeded {
+                batches += CADDraw.lineBatches(from: result.batch, color: CADDraw.previewColor)
+            }
+        }
+        previewBatches = batches
     }
 
     /// Move, Copy, Rotate, Scale, Mirror: a ring on the snap in reach, a line from the base point, and the

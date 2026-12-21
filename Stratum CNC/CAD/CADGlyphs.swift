@@ -16,7 +16,7 @@ enum CADGlyphKind {
     // Draw
     case line, polyline, rectangle, polygon, slot, gear, point, circle, arc, spline
     // Modify
-    case move, copy, rotate, scale, mirror, offset, trim, extend, fillet, chamfer
+    case move, copy, rotate, scale, mirror, rectangularPattern, circularPattern, offset, trim, extend, fillet, chamfer
 }
 
 extension DrawTool {
@@ -46,6 +46,8 @@ extension ModifyTool {
         case .rotate: .rotate
         case .scale: .scale
         case .mirror: .mirror
+        case .rectangularPattern: .rectangularPattern
+        case .circularPattern: .circularPattern
         case .offset: .offset
         case .trim: .trim
         case .extend: .extend
@@ -262,6 +264,25 @@ private struct CADGlyphPainter {
             blue(lines([p(0.5, 0.06), p(0.5, 0.94)]), dashed: true)
             ink(lines([p(0.08, 0.8), p(0.4, 0.8), p(0.4, 0.26)], closed: true))
             ink(lines([p(0.92, 0.8), p(0.6, 0.8), p(0.6, 0.26)], closed: true), dashed: true)
+        case .rectangularPattern:
+            for row in 0..<3 {
+                for column in 0..<3 {
+                    let square = rect(0.06 + CGFloat(column) * 0.32, 0.06 + CGFloat(row) * 0.32, 0.24, 0.24)
+                    if row == 0 && column == 0 {
+                        ink(square)
+                    } else {
+                        blue(square)
+                    }
+                }
+            }
+        case .circularPattern:
+            blue(Path(ellipseIn: CGRect(x: 0.14 * side, y: 0.14 * side, width: 0.72 * side, height: 0.72 * side)),
+                 dashed: true)
+            ink(rect(0.4, 0.04, 0.2, 0.2))
+            blue(rect(0.76, 0.4, 0.2, 0.2))
+            blue(rect(0.4, 0.76, 0.2, 0.2))
+            blue(rect(0.04, 0.4, 0.2, 0.2))
+            grip(0.5, 0.5)
         case .offset:
             var outer = Path()
             outer.move(to: p(0.1, 0.9))

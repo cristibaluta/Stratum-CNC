@@ -18,6 +18,9 @@ struct CADSelectPanel: View {
         VStack(alignment: .leading, spacing: 8) {
             if let modify = model.modifyTool {
                 modifyControls(modify)
+                if modify.isPattern && !model.modifyChoosingObjects {
+                    patternControls(modify)
+                }
             } else {
                 selectControls
             }
@@ -71,6 +74,30 @@ struct CADSelectPanel: View {
         .fixedSize()
     }
 
+    /// The settings of a pattern tool. The panel only collects numbers: the ARRAY command made from them does
+    /// the work, and the preview on the canvas is that command run without being kept.
+    @ViewBuilder
+    private func patternControls(_ modify: ModifyTool) -> some View {
+        switch modify {
+        case .rectangularPattern:
+            HStack(spacing: 12) {
+                Stepper("Rows: \(model.patternRows)", value: $model.patternRows, in: 1...200)
+                Stepper("Columns: \(model.patternColumns)", value: $model.patternColumns, in: 1...200)
+                CADNumberField(title: "Row distance", value: $model.patternRowSpacing)
+                CADNumberField(title: "Column distance", value: $model.patternColumnSpacing)
+            }
+        case .circularPattern:
+            HStack(spacing: 12) {
+                Stepper("Items: \(model.patternCount)", value: $model.patternCount, in: 2...200)
+                CADNumberField(title: "Angle", value: $model.patternAngle)
+                Toggle("Rotate items", isOn: $model.patternRotatesItems)
+                    .toggleStyle(.button)
+            }
+        default:
+            EmptyView()
+        }
+    }
+
     private func modifyControls(_ modify: ModifyTool) -> some View {
         HStack(spacing: 8) {
             if model.modifyChoosingObjects {
@@ -90,6 +117,15 @@ struct CADSelectPanel: View {
                     }
                     .keyboardShortcut(.return, modifiers: [])
                     .disabled(model.modifySeconds.isEmpty)
+                }
+                if modify.isPattern {
+                    Button("Apply") {
+                        Task {
+                            await model.finish()
+                        }
+                    }
+                    .keyboardShortcut(.return, modifiers: [])
+                    .disabled(model.patternCommand(modify, center: model.modifyBase) == nil)
                 }
                 if modify.usesSelection {
                     Button("Change objects") {
@@ -128,6 +164,23 @@ struct CADSelectPanel: View {
             }
             .keyboardShortcut(.cancelAction)
             .disabled(!model.modifyInProgress)
+        }
+    }
+}
+
+/// A number typed into the panel, with its title in front. Whatever is typed that is not a number is ignored.
+struct CADNumberField: View {
+
+    let title: String
+    @Binding var value: Double
+
+    var body: some View {
+        HStack(spacing: 4) {
+            Text(title + ":")
+            TextField(title, value: $value, format: .number.precision(.fractionLength(0...4)))
+                .textFieldStyle(.roundedBorder)
+                .multilineTextAlignment(.trailing)
+                .frame(width: 64)
         }
     }
 }

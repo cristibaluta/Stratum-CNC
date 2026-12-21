@@ -137,13 +137,14 @@ enum DrawTool: String, CaseIterable, Identifiable {
 }
 
 /// The tools of the title bar that change objects that are already drawn. Each one is sent as its own
-/// command: MOVE, COPY, ROTATE, SCALE, MIRROR, OFFSET, TRIM, EXTEND, FILLET or CHAMFER.
+/// command: MOVE, COPY, ROTATE, SCALE, MIRROR, ARRAY, OFFSET, TRIM, EXTEND, FILLET or CHAMFER.
 ///
-/// Move, Copy, Rotate, Scale and Mirror work on the selection and then take points. Offset, Trim, Extend, Fillet
+/// Move, Copy, Rotate, Scale and Mirror work on the selection and then take points. The two patterns work on the
+/// selection too: the rectangular one is set up in the panel alone, the circular one also takes a click for its center. Offset, Trim, Extend, Fillet
 /// and Chamfer take the objects from the clicks themselves (Trim and Extend use the selection as the boundary
 /// edges when something is selected, and every drawn object when nothing is).
 enum ModifyTool: String, CaseIterable, Identifiable {
-    case move, copy, rotate, scale, mirror, offset, trim, extend, fillet, chamfer
+    case move, copy, rotate, scale, mirror, rectangularPattern, circularPattern, offset, trim, extend, fillet, chamfer
 
     var id: String {
         rawValue
@@ -156,6 +157,8 @@ enum ModifyTool: String, CaseIterable, Identifiable {
         case .rotate: "Rotate"
         case .scale: "Scale"
         case .mirror: "Mirror"
+        case .rectangularPattern: "Rectangular Pattern"
+        case .circularPattern: "Circular Pattern"
         case .offset: "Offset"
         case .trim: "Trim"
         case .extend: "Extend"
@@ -171,6 +174,8 @@ enum ModifyTool: String, CaseIterable, Identifiable {
         case .rotate: "rotate.right"
         case .scale: "arrow.up.left.and.arrow.down.right"
         case .mirror: "arrow.left.and.right.righttriangle.left.righttriangle.right"
+        case .rectangularPattern: "square.grid.3x3"
+        case .circularPattern: "circle.dotted"
         case .offset: "square.dashed"
         case .trim: "scissors"
         case .extend: "arrow.right.to.line"
@@ -186,6 +191,7 @@ enum ModifyTool: String, CaseIterable, Identifiable {
         case .rotate: "ROTATE"
         case .scale: "SCALE"
         case .mirror: "MIRROR"
+        case .rectangularPattern, .circularPattern: "ARRAY"
         case .offset: "OFFSET"
         case .trim: "TRIM"
         case .extend: "EXTEND"
@@ -197,8 +203,16 @@ enum ModifyTool: String, CaseIterable, Identifiable {
     /// True for the tools that act on the selected objects and then take points.
     var usesSelection: Bool {
         switch self {
-        case .move, .copy, .rotate, .scale, .mirror: true
+        case .move, .copy, .rotate, .scale, .mirror, .rectangularPattern, .circularPattern: true
         case .offset, .trim, .extend, .fillet, .chamfer: false
+        }
+    }
+
+    /// True for the two pattern tools, which copy the selection many times from settings in the panel.
+    var isPattern: Bool {
+        switch self {
+        case .rectangularPattern, .circularPattern: true
+        default: false
         }
     }
 
@@ -210,6 +224,8 @@ enum ModifyTool: String, CaseIterable, Identifiable {
         case .rotate: "Rotate: select objects, click a base point, then a point that sets the angle"
         case .scale: "Scale: select objects, click a base point, a reference point, then the new distance"
         case .mirror: "Mirror: select objects, then click the two points of the mirror line"
+        case .rectangularPattern: "Rectangular pattern: select objects, then set the rows, the columns and the distances in the panel"
+        case .circularPattern: "Circular pattern: select objects, click the center, then set the number of items and the angle in the panel"
         case .offset: "Offset: set the distance, click an object, then the side to offset to"
         case .trim: "Trim: click the part of an object to cut away (selected objects are the edges)"
         case .extend: "Extend: click near the end of an object to run it on to an edge (selected objects are the edges)"
