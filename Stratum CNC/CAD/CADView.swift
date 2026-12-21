@@ -17,6 +17,9 @@ struct CADView: View {
     var body: some View {
         #if os(macOS)
         CADCanvas(model: model)
+            .onDeleteCommand {
+                model.deleteSelection()
+            }
             .overlay(alignment: .top) {
                 if let message = model.errorMessage {
                     Label(message, systemImage: "exclamationmark.triangle.fill")

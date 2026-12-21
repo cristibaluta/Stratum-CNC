@@ -1259,6 +1259,30 @@ final class CADModel: ObservableObject {
         }
     }
 
+    /// True when the Delete key and the Delete button have something to do: objects are selected and no shape
+    /// is half drawn, where the keys belong to the drawing.
+    var canDeleteSelection: Bool {
+        !selection.isEmpty && pending.isEmpty
+    }
+
+    /// Erases the selected objects with the library's ERASE, which is one undo step. The selection is cleared
+    /// when it worked; when it did not (objects on a locked layer) it stays and the error is shown. The command
+    /// text is left alone, as the user may be typing.
+    func deleteSelection() {
+        guard canDeleteSelection else {
+            return
+        }
+        let command = "ERASE " + selection.references
+        Task {
+            let result = await send(command)
+            if result?.succeeded == true {
+                selection.clear()
+            }
+            await refresh()
+            updatePreview()
+        }
+    }
+
     func clearSelection() {
         selection.clear()
         Task {

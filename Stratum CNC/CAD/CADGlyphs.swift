@@ -16,7 +16,7 @@ enum CADGlyphKind {
     // Draw
     case line, polyline, rectangle, polygon, slot, gear, point, circle, arc, spline
     // Modify
-    case move, copy, rotate, scale, mirror, rectangularPattern, circularPattern, offset, trim, extend, fillet, chamfer
+    case move, copy, rotate, scale, mirror, rectangularPattern, circularPattern, offset, trim, extend, fillet, chamfer, erase
 }
 
 extension DrawTool {
@@ -264,6 +264,10 @@ private struct CADGlyphPainter {
             blue(lines([p(0.5, 0.06), p(0.5, 0.94)]), dashed: true)
             ink(lines([p(0.08, 0.8), p(0.4, 0.8), p(0.4, 0.26)], closed: true))
             ink(lines([p(0.92, 0.8), p(0.6, 0.8), p(0.6, 0.26)], closed: true), dashed: true)
+        case .erase:
+            ink(rect(0.1, 0.1, 0.5, 0.5))
+            blue(lines([p(0.5, 0.5), p(0.9, 0.9)]))
+            blue(lines([p(0.9, 0.5), p(0.5, 0.9)]))
         case .rectangularPattern:
             for row in 0..<3 {
                 for column in 0..<3 {

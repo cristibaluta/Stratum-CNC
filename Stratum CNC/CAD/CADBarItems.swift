@@ -89,6 +89,12 @@ private struct CADModifyButtons: View {
                 }
                 .help(tool.help)
             }
+
+            CADGlyphButton(kind: .erase, title: "Delete", isOn: false) {
+                model.deleteSelection()
+            }
+            .disabled(!model.canDeleteSelection)
+            .help("Delete the selected objects (Delete key, or Backspace when the command line is empty)")
         }
     }
 }
