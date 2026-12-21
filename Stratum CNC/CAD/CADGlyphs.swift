@@ -14,7 +14,7 @@ enum CADGlyphKind {
     // Navigation and selection
     case pan, select
     // Draw
-    case line, polyline, rectangle, polygon, slot, point, circle, arc, spline
+    case line, polyline, rectangle, polygon, slot, gear, point, circle, arc, spline
     // Modify
     case move, copy, rotate, scale, mirror, offset, trim, extend, fillet, chamfer
 }
@@ -28,6 +28,7 @@ extension DrawTool {
         case .rectangle: .rectangle
         case .polygon: .polygon
         case .slot: .slot
+        case .gear: .gear
         case .point: .point
         case .circle: .circle
         case .arc: .arc
@@ -205,6 +206,18 @@ private struct CADGlyphPainter {
             ink(rect(0.08, 0.32, 0.84, 0.36, radius: 0.18))
             grip(0.26, 0.5)
             grip(0.74, 0.5)
+        case .gear:
+            // Eight teeth: each one is a short flat tip on the outer radius and a gap on the inner radius.
+            var corners: [CGPoint] = []
+            for i in 0..<8 {
+                let middle = CGFloat(i) * .pi / 4
+                for (offset, radius) in [(-0.34, 0.31), (-0.2, 0.41), (0.2, 0.41), (0.34, 0.31)] as [(CGFloat, CGFloat)] {
+                    let angle = middle + offset
+                    corners.append(p(0.5 + cos(angle) * radius, 0.5 + sin(angle) * radius))
+                }
+            }
+            ink(lines(corners, closed: true))
+            grip(0.5, 0.5)
         case .point:
             ink(lines([p(0.34, 0.34), p(0.66, 0.66)]))
             ink(lines([p(0.66, 0.34), p(0.34, 0.66)]))

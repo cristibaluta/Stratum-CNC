@@ -184,6 +184,14 @@ final class CADModel: ObservableObject {
     @Published var slotWidth = 10.0
     /// Slot tool: the two clicks are the outermost ends (overall) instead of the arc centers.
     @Published var slotOverall = false
+    /// The Gear tool: the module, the number of teeth and the options of the gear that the next click draws.
+    @Published var gearModule = 2.0
+    @Published var gearTeeth = 20
+    @Published var gearPressureAngle = 20.0
+    @Published var gearShift = 0.0
+    @Published var gearBacklash = 0.0
+    /// The diameter of the hole in the middle, 0 for none.
+    @Published var gearBore = 0.0
 
     /// The pick distance of the selecting and the modify tools, in screen points.
     static let pickAperture = CAD.defaultPickAperture
@@ -606,6 +614,24 @@ final class CADModel: ObservableObject {
             }
             let type = slotOverall ? "O" : "C"
             return "SLOT \(type) \(CADText.format(points[0])) \(CADText.format(points[1])) \(CADText.format(slotWidth))"
+        case .gear:
+            guard points.count == 1, gearModule > 0, gearTeeth >= 6 else {
+                return nil
+            }
+            var command = "GEAR \(CADText.format(gearModule)) \(gearTeeth) \(CADText.format(points[0]))"
+            if abs(gearPressureAngle - 20) > 1e-9 {
+                command += " PA \(CADText.format(gearPressureAngle))"
+            }
+            if abs(gearShift) > 1e-9 {
+                command += " X \(CADText.format(gearShift))"
+            }
+            if gearBacklash > 1e-9 {
+                command += " BACKLASH \(CADText.format(gearBacklash))"
+            }
+            if gearBore > 1e-9 {
+                command += " BORE \(CADText.format(gearBore))"
+            }
+            return command
         case .spline:
             return points.count >= 2 ? CADText.splineCommand(points) : nil
         case .point:
@@ -755,7 +781,7 @@ final class CADModel: ObservableObject {
                         .compactMap { $0 }
                 }
 
-                guard !pending.isEmpty || tool == .point,
+                guard !pending.isEmpty || tool == .point || tool == .gear,
                       let command = shapeCommand(tool, pending + [target]) else {
                     previewBatches = marker
                     continue

@@ -3,7 +3,7 @@
 //  Stratum CNC
 //
 //  The options of the picked shape tool over the canvas: what to click next, the settings of the
-//  shape (arc mode, slot width, polygon sides...) and Finish / Close / Cancel for the shapes that
+//  shape (arc mode, slot width, polygon sides, gear module and teeth...) and Finish / Close / Cancel for the shapes that
 //  go on until they are finished. Like the demo's drawing panel, without its demo-only controls.
 //
 
@@ -56,11 +56,42 @@ struct CADToolPanel: View {
                     Toggle("Circumscribed", isOn: $model.polygonCircumscribed)
                         .toggleStyle(.button)
                 }
+                if tool == .gear {
+                    Stepper("Module: \(CADText.format(model.gearModule))",
+                            value: $model.gearModule,
+                            in: 0.1...50,
+                            step: 0.25)
+                    Stepper("Teeth: \(model.gearTeeth)", value: $model.gearTeeth, in: 6...300)
+                    Picker("Pressure angle", selection: $model.gearPressureAngle) {
+                        Text("14.5°").tag(14.5)
+                        Text("20°").tag(20.0)
+                        Text("25°").tag(25.0)
+                    }
+                    .pickerStyle(.menu)
+                    .fixedSize()
+                }
                 Button("Cancel") {
                     model.cancelDrawing()
                 }
                 .keyboardShortcut(.cancelAction)
                 .disabled(model.pending.isEmpty)
+            }
+
+            if tool == .gear {
+                HStack(spacing: 8) {
+                    Stepper("Shift: \(CADText.format(model.gearShift))",
+                            value: $model.gearShift,
+                            in: -1...1,
+                            step: 0.1)
+                    Stepper("Backlash: \(CADText.format(model.gearBacklash))",
+                            value: $model.gearBacklash,
+                            in: 0...2,
+                            step: 0.01)
+                    Stepper(model.gearBore > 0 ? "Bore: \(CADText.format(model.gearBore))" : "Bore: none",
+                            value: $model.gearBore,
+                            in: 0...500,
+                            step: 1)
+                }
             }
 
             Text(tool == .arc

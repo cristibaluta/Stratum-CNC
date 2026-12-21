@@ -3,7 +3,7 @@
 //  Stratum CNC
 //
 //  The shapes of the 2D CAD title bar and how an arc is clicked, as in the StratumCAD demo.
-//  Every shape is sent as its own command: LINE, PLINE, RECTANG, POLYGON, SLOT, POINT, CIRCLE,
+//  Every shape is sent as its own command: LINE, PLINE, RECTANG, POLYGON, SLOT, GEAR, POINT, CIRCLE,
 //  ARC or SPLINE.
 //
 
@@ -48,9 +48,9 @@ enum ArcMode: String, CaseIterable, Identifiable {
 }
 
 /// The shapes that can be drawn with the mouse. Every shape is sent as its own command: LINE, PLINE, RECTANG,
-/// POLYGON, SLOT, POINT, CIRCLE, ARC or SPLINE.
+/// POLYGON, SLOT, GEAR, POINT, CIRCLE, ARC or SPLINE.
 enum DrawTool: String, CaseIterable, Identifiable {
-    case line, polyline, rectangle, polygon, slot, point, circle, arc, spline
+    case line, polyline, rectangle, polygon, slot, gear, point, circle, arc, spline
 
     var id: String {
         rawValue
@@ -63,6 +63,7 @@ enum DrawTool: String, CaseIterable, Identifiable {
         case .rectangle: "Rectangle"
         case .polygon: "Polygon"
         case .slot: "Slot"
+        case .gear: "Gear"
         case .point: "Point"
         case .circle: "Circle"
         case .arc: "Arc"
@@ -77,6 +78,7 @@ enum DrawTool: String, CaseIterable, Identifiable {
         case .rectangle: "rectangle"
         case .polygon: "hexagon"
         case .slot: "capsule"
+        case .gear: "gearshape"
         case .point: "smallcircle.filled.circle"
         case .circle: "circle"
         case .arc: "circle.bottomhalf.filled"
@@ -88,7 +90,7 @@ enum DrawTool: String, CaseIterable, Identifiable {
     var clicksNeeded: Int {
         switch self {
         case .line, .polyline, .spline: return 0
-        case .point: return 1
+        case .point, .gear: return 1
         case .rectangle, .polygon, .slot, .circle: return 2
         case .arc: return 3
         }
@@ -107,6 +109,7 @@ enum DrawTool: String, CaseIterable, Identifiable {
         case (.polygon, _): "Click a corner (sets size and rotation)"
         case (.slot, 0): "Click the first end"
         case (.slot, _): "Click the second end (the width is set in the panel)"
+        case (.gear, _): "Click the center of the gear (module, teeth and the rest are set in the panel)"
         case (.point, _): "Click the location of the point"
         case (.circle, 0): "Click the center"
         case (.circle, _): "Click a point on the circle (sets the radius)"
