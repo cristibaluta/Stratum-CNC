@@ -3,7 +3,10 @@
 //  Stratum CNC
 //
 //  The command line floating at the bottom center of the 2D CAD canvas, as in the StratumCAD demo:
-//  what is typed is sent to the session as one command. Undo and Redo are outside it, at its left,
+//  what is typed is sent to the session as one command. Its text lives in the model and goes both
+//  ways: picking a shape tool puts its command word in the line and each clicked point is added to
+//  it, and what is typed (or recalled from the history) is previewed on the canvas as it will be
+//  drawn, and takes the points that are clicked next. Undo and Redo are outside it, at its left,
 //  as bare symbols. The button at its right end expands it into the history of the commands sent
 //  so far, in a scroll view above the line; it is a timeline, so the steps that were undone are
 //  dimmed there. The button next to it opens a popover, without animation, with every command the
@@ -17,7 +20,6 @@ struct CADCommandLine: View {
 
     @ObservedObject var model: CADModel
 
-    @State private var text = ""
     @State private var isShowingCommands = false
     @State private var isExpanded = false
     /// The history entry the up and down arrows have recalled, counted from the oldest.
@@ -28,7 +30,7 @@ struct CADCommandLine: View {
         VStack(spacing: 0) {
             if isExpanded {
                 CADHistoryView(history: model.history, appliedSteps: model.timelineIndex) { command in
-                    text = command
+                    model.commandText = command
                     isFocused = true
                 }
                 .frame(height: 200)
@@ -47,17 +49,18 @@ struct CADCommandLine: View {
                 .font(.system(.body, design: .monospaced))
                 .foregroundStyle(.secondary)
 
-            TextField("LINE 0,0 @100,0", text: $text)
+            TextField("LINE 0,0 @100,0", text: $model.commandText)
                 .textFieldStyle(.plain)
                 .font(.system(.body, design: .monospaced))
                 .autocorrectionDisabled()
                 .focused($isFocused)
+                .onChange(of: model.commandText) { _, _ in
+                    model.commandTextChanged()
+                }
                 .onSubmit {
-                    let command = text
-                    text = ""
                     recalled = nil
                     Task {
-                        await model.submit(command)
+                        await model.submitCommandLine()
                     }
                     isFocused = true
                 }
@@ -79,7 +82,7 @@ struct CADCommandLine: View {
             .help("Supported commands")
             .instantPopover(isPresented: $isShowingCommands) {
                 CADCommandList(commands: model.session.registry.commands.map(\.spec)) { name in
-                    text = name + " "
+                    model.commandText = name + " "
                     isShowingCommands = false
                     isFocused = true
                 }
@@ -141,11 +144,11 @@ struct CADCommandLine: View {
         let next = (recalled ?? commands.count) + step
         if next >= commands.count {
             recalled = nil
-            text = ""
+            model.commandText = ""
         } else {
             let index = max(0, next)
             recalled = index
-            text = commands[index]
+            model.commandText = commands[index]
         }
     }
 }

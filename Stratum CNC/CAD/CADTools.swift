@@ -71,6 +71,22 @@ enum DrawTool: String, CaseIterable, Identifiable {
         }
     }
 
+    /// The command the tool sends, which the command line starts with while the tool is picked.
+    var command: String {
+        switch self {
+        case .line: "LINE"
+        case .polyline: "PLINE"
+        case .rectangle: "RECTANG"
+        case .polygon: "POLYGON"
+        case .slot: "SLOT"
+        case .gear: "GEAR"
+        case .point: "POINT"
+        case .circle: "CIRCLE"
+        case .arc: "ARC"
+        case .spline: "SPLINE"
+        }
+    }
+
     var symbol: String {
         switch self {
         case .line: "line.diagonal"

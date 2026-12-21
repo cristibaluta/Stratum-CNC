@@ -74,7 +74,7 @@ struct CADToolPanel: View {
                     model.cancelDrawing()
                 }
                 .keyboardShortcut(.cancelAction)
-                .disabled(model.pending.isEmpty)
+                .disabled(model.pending.isEmpty && !model.isTypingCommand)
             }
 
             if tool == .gear {

@@ -100,6 +100,15 @@ final class CADModel: ObservableObject {
     @Published private(set) var canUndo = false
     @Published private(set) var canRedo = false
 
+    // The command line.
+    /// What the command line shows. The model writes it while a shape tool is used: the command word of the
+    /// tool when it is picked, then each point that is clicked. Once the person edits it, or recalls a
+    /// command into it, the text is theirs: the canvas previews it as typed (see `typedCommand`) and a
+    /// click adds its point to it, until it is sent or cancelled.
+    @Published var commandText = ""
+    /// The text that the model last wrote itself. `commandText` being different means it was edited.
+    private var mirroredText = ""
+
     // Drawing with the mouse.
     /// The shape tool picked in the title bar; nil means the mouse only pans and zooms.
     @Published var tool: DrawTool? {
@@ -176,17 +185,41 @@ final class CADModel: ObservableObject {
     @Published private(set) var selectCorner: SIMD2<Double>?
     /// The points clicked so far for the shape being drawn.
     @Published private(set) var pending: [SIMD2<Double>] = []
-    @Published var polygonSides = 6
-    @Published var polygonCircumscribed = false
-    @Published var arcMode = ArcMode.threePoints
+    @Published var polygonSides = 6 {
+        didSet {
+            refreshCommandText()
+        }
+    }
+    @Published var polygonCircumscribed = false {
+        didSet {
+            refreshCommandText()
+        }
+    }
+    @Published var arcMode = ArcMode.threePoints {
+        didSet {
+            refreshCommandText()
+        }
+    }
     /// The polyline tool: the segments clicked from now on are arcs tangent to the previous segment.
     @Published var polylineArcs = false
     @Published var slotWidth = 10.0
     /// Slot tool: the two clicks are the outermost ends (overall) instead of the arc centers.
-    @Published var slotOverall = false
+    @Published var slotOverall = false {
+        didSet {
+            refreshCommandText()
+        }
+    }
     /// The Gear tool: the module, the number of teeth and the options of the gear that the next click draws.
-    @Published var gearModule = 2.0
-    @Published var gearTeeth = 20
+    @Published var gearModule = 2.0 {
+        didSet {
+            refreshCommandText()
+        }
+    }
+    @Published var gearTeeth = 20 {
+        didSet {
+            refreshCommandText()
+        }
+    }
     @Published var gearPressureAngle = 20.0
     @Published var gearShift = 0.0
     @Published var gearBacklash = 0.0
@@ -274,6 +307,20 @@ final class CADModel: ObservableObject {
         cancelDrawing()
         await send(command)
         await refresh()
+    }
+
+    /// Return in the command line. A command that was typed or recalled is sent. Text that the model wrote
+    /// itself while a shape was being clicked is the same as the Finish button: it sends the shape so far.
+    /// The text is read here, when the command runs, and not by the view, so that Return and the Finish
+    /// button (which both answer to it) can't send the shape twice.
+    func submitCommandLine() async {
+        if let typed = typedCommand {
+            await submit(typed)
+            return
+        }
+        if tool == .line || tool == .polyline || tool == .spline {
+            await finish()
+        }
     }
 
     func undo() async {
@@ -509,6 +556,13 @@ final class CADModel: ObservableObject {
         if let last = pending.last, last.distance(to: point) < 1e-9 {
             return
         }
+        // The person typed (or recalled) a command: the click adds its point to their text, and Return sends it
+        if let typed = typedCommand {
+            commandText = typed + " " + CADText.format(point) + " "
+            pending.append(point)
+            updatePreview()
+            return
+        }
         if tool == .polyline && !pending.isEmpty {
             arcFlags.append(polylineArcs)
         }
@@ -528,6 +582,7 @@ final class CADModel: ObservableObject {
             }
             return
         }
+        setCommandText(writtenCommandText())
         updatePreview()
     }
 
@@ -558,6 +613,90 @@ final class CADModel: ObservableObject {
         await refresh()
     }
 
+    // MARK: - The text of the command line
+
+    /// The command line text when the person changed it: nil while it is the one the model wrote.
+    private var typedCommand: String? {
+        let typed = commandText.trimmingCharacters(in: .whitespacesAndNewlines)
+        let written = mirroredText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !typed.isEmpty, typed != written else {
+            return nil
+        }
+        return typed
+    }
+
+    /// True while the command line holds text of the person's own, which Cancel then throws away.
+    var isTypingCommand: Bool {
+        typedCommand != nil
+    }
+
+    /// The command line changed: show what it would draw.
+    func commandTextChanged() {
+        updatePreview()
+    }
+
+    private func setCommandText(_ text: String) {
+        mirroredText = text
+        commandText = text
+    }
+
+    /// A setting of the panel changed: the text that the model wrote follows it, the person's own text does not.
+    private func refreshCommandText() {
+        if typedCommand == nil {
+            setCommandText(writtenCommandText())
+        }
+    }
+
+    /// The command line as the picked tool and the clicks so far would have typed it, each word and point
+    /// followed by a space, ready for the next one.
+    private func writtenCommandText() -> String {
+        guard let tool else {
+            return ""
+        }
+        var points = ""
+        for point in pending {
+            points += CADText.format(point) + " "
+        }
+        switch tool {
+        case .line, .rectangle, .circle, .spline:
+            return tool.command + " " + points
+        case .polyline:
+            if pending.count >= 2 {
+                return CADText.plineCommand(pending, arcs: arcFlags) + " "
+            }
+            return "PLINE " + points
+        case .polygon:
+            var text = "POLYGON \(polygonSides) "
+            if let first = pending.first {
+                text += CADText.format(first) + (polygonCircumscribed ? " C " : " I ")
+            }
+            return text
+        case .slot:
+            let type = slotOverall ? "O" : "C"
+            return "SLOT \(type) " + points
+        case .gear:
+            return "GEAR \(CADText.format(gearModule)) \(gearTeeth) "
+        case .point:
+            return "POINT "
+        case .arc:
+            switch arcMode {
+            case .threePoints:
+                return "ARC " + points
+            case .startCenterEnd:
+                var text = "ARC "
+                if pending.count > 0 {
+                    text += CADText.format(pending[0]) + " "
+                }
+                if pending.count > 1 {
+                    text += "C " + CADText.format(pending[1]) + " "
+                }
+                return text
+            case .centerStartEnd:
+                return "ARC C " + points
+            }
+        }
+    }
+
     func cancelDrawing() {
         generation += 1
         trackedPoints = []
@@ -570,6 +709,7 @@ final class CADModel: ObservableObject {
         modifyReference = nil
         modifyPicks = []
         previewBatches = []
+        setCommandText(writtenCommandText())
     }
 
     /// The command that draws a shape from its clicked points, or nil when they make no shape
@@ -714,13 +854,22 @@ final class CADModel: ObservableObject {
             while previewDirty {
                 previewDirty = false
                 let token = generation
+                let typed = typedCommand
                 if let modifyTool {
-                    await previewModify(modifyTool, token: token)
+                    if let typed {
+                        await previewTyped(typed, cursor: nil, marker: [], token: token)
+                    } else {
+                        await previewModify(modifyTool, token: token)
+                    }
                     continue
                 }
                 currentSnap = nil
                 guard let tool, let rawCursor = cursor else {
-                    previewBatches = []
+                    if let typed {
+                        await previewTyped(typed, cursor: nil, marker: [], token: token)
+                    } else {
+                        previewBatches = []
+                    }
                     continue
                 }
 
@@ -781,6 +930,12 @@ final class CADModel: ObservableObject {
                         .compactMap { $0 }
                 }
 
+                // A command typed in the line is drawn as it is, or with the cursor as its next point
+                if let typed {
+                    await previewTyped(typed, cursor: target, marker: marker, token: token)
+                    continue
+                }
+
                 guard !pending.isEmpty || tool == .point || tool == .gear,
                       let command = shapeCommand(tool, pending + [target]) else {
                     previewBatches = marker
@@ -797,6 +952,30 @@ final class CADModel: ObservableObject {
             }
             previewRunning = false
         }
+    }
+
+    /// The preview of a command that was typed in the command line: the command as it is when that works,
+    /// otherwise with the cursor added as its last point (a line that has its first point typed follows the
+    /// mouse), otherwise nothing but the snap marker.
+    private func previewTyped(_ typed: String,
+                              cursor: SIMD2<Double>?,
+                              marker: [CADLineBatch],
+                              token: Int) async {
+        var candidates = [typed]
+        if let cursor {
+            candidates.append(typed + " " + CADText.format(cursor))
+        }
+        for candidate in candidates {
+            let result = await session.preview(candidate, pixelSize: CADDraw.flattenPixelSize)
+            guard token == generation else {
+                return
+            }
+            if result.succeeded {
+                previewBatches = CADDraw.lineBatches(from: result.batch, color: CADDraw.previewColor) + marker
+                return
+            }
+        }
+        previewBatches = marker
     }
 
     // MARK: - Selecting and the modify tools
