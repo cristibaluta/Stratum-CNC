@@ -253,7 +253,7 @@ private struct CADGlyphPainter {
         case .rotate:
             let points = arcPoints(center: CGPoint(x: 0.5, y: 0.52), radius: 0.34, from: -60, to: 200)
             ink(lines(points))
-            blue(arrowHead(tip: points[points.count - 1], from: points[points.count - 3], size: 0.24))
+            ink(arrowHead(tip: points[points.count - 1], from: points[points.count - 3], size: 0.24))
             grip(0.5, 0.52)
         case .scale:
             ink(rect(0.12, 0.38, 0.5, 0.5))
@@ -271,7 +271,7 @@ private struct CADGlyphPainter {
         case .rectangularPattern:
             for row in 0..<3 {
                 for column in 0..<3 {
-                    let square = rect(0.06 + CGFloat(column) * 0.32, 0.06 + CGFloat(row) * 0.32, 0.24, 0.24)
+                    let square = rect(0.1 + CGFloat(column) * 0.28, 0.1 + CGFloat(row) * 0.28, 0.18, 0.18)
                     if row == 0 && column == 0 {
                         ink(square)
                     } else {
@@ -280,13 +280,18 @@ private struct CADGlyphPainter {
                 }
             }
         case .circularPattern:
-            blue(Path(ellipseIn: CGRect(x: 0.14 * side, y: 0.14 * side, width: 0.72 * side, height: 0.72 * side)),
-                 dashed: true)
-            ink(rect(0.4, 0.04, 0.2, 0.2))
-            blue(rect(0.76, 0.4, 0.2, 0.2))
-            blue(rect(0.4, 0.76, 0.2, 0.2))
-            blue(rect(0.04, 0.4, 0.2, 0.2))
-            grip(0.5, 0.5)
+            // Top-middle (-90°)
+            ink(Path(ellipseIn: CGRect(x: 0.4 * side, y: 0.04 * side, width: 0.2 * side, height: 0.2 * side)))
+            // Top-right (-30°)
+            blue(Path(ellipseIn: CGRect(x: 0.7118 * side, y: 0.22 * side, width: 0.2 * side, height: 0.2 * side)))
+            // Bottom-right (30°)
+            blue(Path(ellipseIn: CGRect(x: 0.7118 * side, y: 0.58 * side, width: 0.2 * side, height: 0.2 * side)))
+            // Bottom-middle (90°)
+            blue(Path(ellipseIn: CGRect(x: 0.4 * side, y: 0.76 * side, width: 0.2 * side, height: 0.2 * side)))
+            // Bottom-left (150°)
+            blue(Path(ellipseIn: CGRect(x: 0.0882 * side, y: 0.58 * side, width: 0.2 * side, height: 0.2 * side)))
+            // Top-left (210°)
+            blue(Path(ellipseIn: CGRect(x: 0.0882 * side, y: 0.22 * side, width: 0.2 * side, height: 0.2 * side)))
         case .offset:
             var outer = Path()
             outer.move(to: p(0.1, 0.9))

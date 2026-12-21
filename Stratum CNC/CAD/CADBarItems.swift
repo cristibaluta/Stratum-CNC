@@ -194,7 +194,7 @@ private struct CADModifyButtons: View {
                 button(for: tool)
             }
 
-            CADGroupButton(items: group([.rectangularPattern, .circularPattern]))
+            CADGroupButton(items: group([.circularPattern, .rectangularPattern]))
 
             button(for: .offset)
 
