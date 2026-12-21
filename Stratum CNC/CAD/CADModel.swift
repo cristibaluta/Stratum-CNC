@@ -586,6 +586,14 @@ final class CADModel: ObservableObject {
     }
 
     /// Checks that the text is a parameters file that the library accepts. Throws what is wrong with it.
+    /// True when the text of a drawing file has something drawn in it.
+    static func hasDrawing(json: String) -> Bool {
+        guard let document = try? CAD.JSON.decode(json) else {
+            return false
+        }
+        return !document.modelSpace.entities.isEmpty || !document.modelSpace.points.isEmpty
+    }
+
     static func checkParameters(json: String) throws {
         _ = try CAD.JSON.decodeParameters(json)
     }
@@ -700,6 +708,10 @@ final class CADModel: ObservableObject {
             return
         }
         guard let tool else {
+            // Panning: a click that did not drag deselects
+            if !selection.isEmpty {
+                clearSelection()
+            }
             return
         }
         let point = snappedPoint(for: rawPoint)
@@ -1279,6 +1291,9 @@ final class CADModel: ObservableObject {
                 previewBatches = []
             } else if let hit = snapshot.pick(at: point, aperture: CADModel.pickAperture, pixelSize: pixelSize) {
                 selection.apply(hit, how)
+            } else if how == .replace && !selection.isEmpty {
+                // A click on empty space deselects; the next one starts a rectangle
+                selection.clear()
             } else {
                 selectCorner = point
             }

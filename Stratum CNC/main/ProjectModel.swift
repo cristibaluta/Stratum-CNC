@@ -283,6 +283,9 @@ class ProjectModel: ObservableObject {
             projectData.alignmentPins = nil
         }
 
+        // A project with a 2D design opens on it; a new or empty one opens on CAM
+        workspace = hasCADDrawing() ? .design : .manufacture
+
         // What the subtitle shows until something is saved in this session: the file's own date.
         lastSavedAt = (try? FileManager.default.attributesOfItem(atPath: paths.projectMetadata.path))?[.modificationDate] as? Date
         hasUnsavedChanges = migrated.didMigrate && !projectFileUnreadable
@@ -355,6 +358,17 @@ class ProjectModel: ObservableObject {
         Task {
             await loadCADDrawing()
         }
+    }
+
+    /// Read right away, as the drawing itself is loaded a moment later.
+    private func hasCADDrawing() -> Bool {
+        let text = try? withFolderAccess {
+            try String(contentsOf: paths.cadFile, encoding: .utf8)
+        }
+        guard let text else {
+            return false
+        }
+        return CADModel.hasDrawing(json: text)
     }
 
     /// Reads `drawing.json`, `drawing-history.json` and `parameters.json` into the 2D CAD screen. Without

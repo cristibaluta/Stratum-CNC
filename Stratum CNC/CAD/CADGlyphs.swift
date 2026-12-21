@@ -230,12 +230,12 @@ private struct CADGlyphPainter {
             grip(0.86, 0.5)
         case .arc:
             var path = Path()
-            path.move(to: p(0.1, 0.8))
-            path.addQuadCurve(to: p(0.9, 0.8), control: p(0.5, -0.12))
+            path.move(to: p(0.15, 0.85))
+            path.addQuadCurve(to: p(0.85, 0.15), control: p(0.20, 0.20))
             ink(path)
-            grip(0.1, 0.8)
-            grip(0.5, 0.34)
-            grip(0.9, 0.8)
+            grip(0.15, 0.85)
+            grip(0.35, 0.35)
+            grip(0.85, 0.15)
         case .spline:
             let points = (0...24).map { i -> CGPoint in
                 let t = CGFloat(i) / 24

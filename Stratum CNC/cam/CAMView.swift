@@ -158,20 +158,46 @@ struct CAMView: View {
     }
 
     private var emptyView: some View {
-        VStack {
-            Spacer()
-            Text("No objects added yet!")
+        VStack(spacing: 20) {
+            Text("No model to work with yet")
                 .font(.headline)
-                .foregroundColor(.primary)
-            Text("File types you can import: STEP, SVG, DXF, Gerber (zipped)")
-                .font(.caption)
-                .foregroundColor(.secondary)
-            Button("Import") {
-                camModel.showingFilePicker = true
+            HStack(spacing: 16) {
+                startOption(title: "Design a new model",
+                            detail: "Draw it in 2D CAD",
+                            symbol: "pencil.and.ruler") {
+                    projectModel.workspace = .design
+                }
+                startOption(title: "Import from file",
+                            detail: "STEP, SVG, DXF, Gerber (zipped)",
+                            symbol: "square.and.arrow.down") {
+                    camModel.showingFilePicker = true
+                }
             }
-            .padding(8)
-            Spacer()
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    /// One of the two ways to start, as a large button.
+    private func startOption(title: String,
+                             detail: String,
+                             symbol: String,
+                             action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(spacing: 10) {
+                Image(systemName: symbol)
+                    .font(.system(size: 32))
+                    .foregroundStyle(Color.accentColor)
+                Text(title)
+                    .font(.headline)
+                Text(detail)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            .frame(width: 220, height: 140)
+            .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 12))
+            .contentShape(RoundedRectangle(cornerRadius: 12))
+        }
+        .buttonStyle(.plain)
     }
 
     private var camView: some View {
