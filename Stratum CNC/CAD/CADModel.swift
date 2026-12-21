@@ -78,6 +78,8 @@ final class CADModel: ObservableObject {
     var onChanged: (() -> Void)?
     /// The drawing as of the last refresh, for writing the file without waiting for the session.
     private var latestDocument: CAD.Document?
+    /// The global parameters as of the last refresh, for the same reason.
+    private var latestParameters: CAD.GlobalParameters?
     /// A command worked and the drawing has not been refreshed since: `latestDocument` is behind.
     private var isDocumentStale = false
     private var isRestoring = false
@@ -99,6 +101,8 @@ final class CADModel: ObservableObject {
     @Published private(set) var history: [CADHistoryEntry] = []
     @Published private(set) var canUndo = false
     @Published private(set) var canRedo = false
+    /// The global parameters, in the order they were added, for the parameters popover.
+    @Published private(set) var parameters: [CADParameterRow] = []
 
     // The command line.
     /// What the command line shows. The model writes it while a shape tool is used: the command word of the
@@ -309,6 +313,42 @@ final class CADModel: ObservableObject {
         await refresh()
     }
 
+    // MARK: - Parameters
+
+    /// Adds a global parameter, or changes the one with that name. It is sent as a `PARAM` command, like one
+    /// typed in the command line, so it is in the history and comes back with it when the project is opened.
+    /// Returns what was wrong with it, or nil when it worked. Unlike the command line this does not
+    /// disturb a shape that is being drawn.
+    func setParameter(name: String, expression: String) async -> String? {
+        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        var value = expression.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty, !name.contains(where: { $0.isWhitespace }) else {
+            return "A name is letters, digits and underscores, with no spaces"
+        }
+        guard !value.isEmpty else {
+            return "Give \(name) a value: a number, 10mm, 45deg or an expression of other parameters"
+        }
+        // A value with spaces or parentheses is one argument only inside parentheses
+        if value.contains(where: { $0.isWhitespace || $0 == "(" || $0 == ")" }) {
+            value = "(" + value + ")"
+        }
+        return await sendParameterCommand("PARAM \(name) \(value)")
+    }
+
+    /// Removes a global parameter that no other parameter uses (`PARAMDEL`). Returns what went wrong, or nil.
+    func removeParameter(named name: String) async -> String? {
+        await sendParameterCommand("PARAMDEL \(name)")
+    }
+
+    private func sendParameterCommand(_ command: String) async -> String? {
+        let result = await send(command, showsErrors: false)
+        await refresh()
+        guard let result, !result.succeeded else {
+            return nil
+        }
+        return result.errorMessage?.text ?? "The parameter was refused"
+    }
+
     /// Return in the command line. A command that was typed or recalled is sent. Text that the model wrote
     /// itself while a shape was being clicked is the same as the Finish button: it sends the shape so far.
     /// The text is read here, when the command runs, and not by the view, so that Return and the Finish
@@ -339,17 +379,20 @@ final class CADModel: ObservableObject {
         return String(trimmed.prefix { !$0.isWhitespace })
     }
 
-    private func send(_ command: String) async {
+    /// Runs one command and records it in the history. Returns what the session answered, nil for UNDO and REDO.
+    /// With `showsErrors` off a refused command is only in the history, not in the red banner over the canvas.
+    @discardableResult
+    private func send(_ command: String, showsErrors: Bool = true) async -> CommandResult? {
         let action = session.registry.command(named: Self.commandName(of: command))?.action
 
         // UNDO and REDO typed in the command line move along the timeline like the buttons do
         if action == .undo {
             await stepBack()
-            return
+            return nil
         }
         if action == .redo {
             await stepForward()
-            return
+            return nil
         }
 
         let revisionBefore = await session.snapshot().revision
@@ -358,8 +401,10 @@ final class CADModel: ObservableObject {
         guard result.succeeded else {
             history.append(CADHistoryEntry(command: command, succeeded: false, messages: result.messages))
             trimHistory()
-            show(result)
-            return
+            if showsErrors {
+                show(result)
+            }
+            return result
         }
         errorMessage = nil
 
@@ -376,6 +421,7 @@ final class CADModel: ObservableObject {
                                        stepNumber: stepNumber))
         trimHistory()
         didChange()
+        return result
     }
 
     /// Undo: the timeline goes one step back, and the drawing stops there.
@@ -453,6 +499,9 @@ final class CADModel: ObservableObject {
         isDocumentStale = false
         canUndo = await session.canUndo
         canRedo = await session.canRedo
+        let global = await session.globalParameters
+        latestParameters = global
+        parameters = global.all.map { CADParameterRow(parameter: $0, quantity: global.value(of: $0.name)) }
     }
 
     // MARK: - Saving and loading
@@ -463,6 +512,32 @@ final class CADModel: ObservableObject {
             return nil
         }
         return try CAD.JSON.encode(latestDocument)
+    }
+
+    /// True when there is at least one global parameter.
+    var hasParameters: Bool {
+        !(latestParameters?.isEmpty ?? true)
+    }
+
+    /// The global parameters as the text of the parameters file, made by the library: every name with its
+    /// whole expression. Nil before the first refresh.
+    func parametersJSON() -> String? {
+        guard let latestParameters else {
+            return nil
+        }
+        return CAD.JSON.encode(latestParameters)
+    }
+
+    /// Checks that the text is a parameters file that the library accepts. Throws what is wrong with it.
+    static func checkParameters(json: String) throws {
+        _ = try CAD.JSON.decodeParameters(json)
+    }
+
+    /// Gives the library the parameters of a parameters file, when there is no drawing to restore. Throws, and
+    /// changes nothing, when the file can't be read.
+    func loadParameters(json: String) async throws {
+        try await session.loadParameters(json: json)
+        await refresh()
     }
 
     /// The log and the timeline index, as the text of the history file.
@@ -483,11 +558,16 @@ final class CADModel: ObservableObject {
     /// one by one, the way they were first, so the history list, the undo and redo steps and the timeline
     /// come back.
     ///
+    /// The saved parameters (the text of the parameters file, if there is one) are given back to the library
+    /// once the history is replayed. The replay starts without parameters, since the commands in the history
+    /// that set them (`PARAM`) are replayed in their place and give the commands after them the values they
+    /// had; at the end the file's parameters replace the replayed ones.
+    ///
     /// If the replay does not make the saved drawing (the file was edited, or the library changed what a
     /// command does), the drawing opens as it was saved, without undo and redo, but the commands are
     /// still in the history, so they can be recalled from the command line. Throws, and changes nothing,
     /// when the file can't be read.
-    func restore(documentJSON: String, commands: [String], index: Int) async throws {
+    func restore(documentJSON: String, commands: [String], index: Int, parametersJSON: String?) async throws {
         let saved = try CAD.JSON.decode(documentJSON)
 
         isRestoring = true
@@ -516,6 +596,15 @@ final class CADModel: ObservableObject {
             }
             trimHistory()
             print("CAD history: replaying \(commands.count) commands did not make drawing.json, so the drawing opened without undo steps")
+        }
+        // The parameters file has the last word: the replay made the parameters that the commands set, and
+        // the file is what was saved
+        if let parametersJSON {
+            do {
+                try await session.loadParameters(json: parametersJSON)
+            } catch {
+                print("CAD parameters: the parameters file was not used: \(error)")
+            }
         }
         needsSaving = false
         await refresh()

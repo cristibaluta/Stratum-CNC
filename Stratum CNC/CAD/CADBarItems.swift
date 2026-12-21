@@ -5,7 +5,8 @@
 //  The tools of the 2D CAD title bar, as in the StratumCAD demo, in one row in the middle: Pan and the
 //  shapes to draw, Select, and the tools that change what is drawn, in three groups with only a
 //  divider and some spacing between them, and no background. The
-//  icons are drawn in code after the AutoCAD ribbon (`CADGlyphs.swift`).
+//  icons are drawn in code after the AutoCAD ribbon (`CADGlyphs.swift`). The Parameters button is at
+//  the right end of the bar (`CADParametersView.swift`).
 //
 
 import SwiftUI
@@ -23,6 +24,10 @@ struct CADBarItems: ToolbarContent {
                 CADBarDivider()
                 CADModifyButtons(model: model)
             }
+        }
+        // At the right end of the title bar
+        ToolbarItem(placement: .primaryAction) {
+            CADParametersButton(model: model)
         }
     }
 }

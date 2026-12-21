@@ -85,6 +85,7 @@ class ProjectModel: ObservableObject {
     private var toolsFileUnreadable = false
     private var operationsFileUnreadable = false
     private var cadFileUnreadable = false
+    private var cadParametersUnreadable = false
 
     /// What `tools.json` holds on disk. The project keeps its own copy of every tool it uses, so
     /// it opens the same on a computer whose tool library has other tools or other ids. A tool
@@ -356,11 +357,21 @@ class ProjectModel: ObservableObject {
         }
     }
 
-    /// Reads `drawing.json` and `drawing-history.json` into the 2D CAD screen. Without the first
-    /// there is nothing to open. A history that can't be read only means the drawing opens without it.
+    /// Reads `drawing.json`, `drawing-history.json` and `parameters.json` into the 2D CAD screen. Without
+    /// the first there is no drawing to open (the parameters are still given to the library). A history that
+    /// can't be read only means the drawing opens without it, and parameters that can't be read mean there
+    /// are none (see `markUnreadable`).
     private func loadCADDrawing() async {
+        let parameters = readCADParameters()
         let documentURL = paths.cadFile
         guard FileManager.default.fileExists(atPath: documentURL.path) else {
+            if let parameters {
+                do {
+                    try await cadModel.loadParameters(json: parameters)
+                } catch {
+                    print("Failed to load the 2D parameters: \(error)")
+                }
+            }
             return
         }
         do {
@@ -378,10 +389,31 @@ class ProjectModel: ObservableObject {
             }
             try await cadModel.restore(documentJSON: document,
                                        commands: history?.commands ?? [],
-                                       index: history?.index ?? 0)
+                                       index: history?.index ?? 0,
+                                       parametersJSON: parameters)
         } catch {
             print("Failed to load the 2D drawing: \(error)")
             markUnreadable(documentURL, error: error)
+        }
+    }
+
+    /// The text of `parameters.json`, checked by the library, or nil when there is no such file or it can't
+    /// be read. The unreadable file is kept as it is and not overwritten.
+    private func readCADParameters() -> String? {
+        let url = paths.cadParametersFile
+        guard FileManager.default.fileExists(atPath: url.path) else {
+            return nil
+        }
+        do {
+            return try withFolderAccess { () -> String in
+                let text = try String(contentsOf: url, encoding: .utf8)
+                try CADModel.checkParameters(json: text)
+                return text
+            }
+        } catch {
+            print("Failed to read the 2D parameters: \(error)")
+            markUnreadable(url, error: error)
+            return nil
         }
     }
 
@@ -395,6 +427,8 @@ class ProjectModel: ObservableObject {
             toolsFileUnreadable = true
         } else if url == paths.cadFile {
             cadFileUnreadable = true
+        } else if url == paths.cadParametersFile {
+            cadParametersUnreadable = true
         } else {
             operationsFileUnreadable = true
         }
@@ -672,8 +706,9 @@ class ProjectModel: ObservableObject {
         hasUnsavedChanges = false
     }
 
-    /// Writes `drawing.json` and `drawing-history.json`, once the 2D CAD screen has been used: a
-    /// project that never had a drawing doesn't get the files.
+    /// Writes `drawing.json`, `drawing-history.json` and `parameters.json`, once the 2D CAD screen has been
+    /// used: a project that never had a drawing doesn't get the files, and one that never had a parameter
+    /// doesn't get the parameters file.
     private func saveCADDrawing() throws {
         guard cadModel.needsSaving else {
             return
@@ -685,9 +720,15 @@ class ProjectModel: ObservableObject {
             return
         }
         let history = try cadModel.historyData()
+        let parameters = cadModel.parametersJSON()
         try withFolderAccess {
             try Data(document.utf8).write(to: paths.cadFile, options: .atomic)
             try history.write(to: paths.cadHistoryFile, options: .atomic)
+            // A file that exists is written even when the last parameter was removed
+            let hasFile = FileManager.default.fileExists(atPath: paths.cadParametersFile.path)
+            if let parameters, !cadParametersUnreadable, cadModel.hasParameters || hasFile {
+                try Data(parameters.utf8).write(to: paths.cadParametersFile, options: .atomic)
+            }
         }
         cadModel.markSaved()
     }

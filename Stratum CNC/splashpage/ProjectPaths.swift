@@ -73,6 +73,12 @@ struct ProjectPaths {
         projectDirectory.appendingPathComponent("drawing-history.json")
     }
 
+    /// The 2D CAD's global parameters (names and their whole expressions), in the StratumCAD library's own
+    /// JSON file format.
+    var cadParametersFile: URL {
+        projectDirectory.appendingPathComponent("parameters.json")
+    }
+
     var assetsDirectory: URL {
         projectDirectory.appendingPathComponent("assets", isDirectory: true)
     }
