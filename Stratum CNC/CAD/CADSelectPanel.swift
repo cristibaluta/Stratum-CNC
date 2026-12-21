@@ -17,7 +17,10 @@ struct CADSelectPanel: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             if let modify = model.modifyTool {
-                modifyControls(modify)
+                // While a corner is sized its overlay has the value and the buttons
+                if model.cornerEdit == nil {
+                    modifyControls(modify)
+                }
                 if modify.isPattern && !model.modifyChoosingObjects {
                     patternControls(modify)
                 }

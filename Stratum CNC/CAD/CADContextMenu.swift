@@ -15,6 +15,7 @@ enum CADContextMenu {
 
     /// The tools of the menu, in the order of the title bar, in two groups.
     private static let moveTools: [ModifyTool] = [.move, .copy, .rotate, .scale, .mirror]
+    private static let cornerTools: [ModifyTool] = [.fillet, .chamfer]
     private static let patternTools: [ModifyTool] = [.rectangularPattern, .circularPattern]
 
     static func make(for model: CADModel) -> NSMenu {
@@ -24,6 +25,12 @@ enum CADContextMenu {
         for tool in moveTools {
             menu.addItem(item(tool.title, symbol: tool.symbol) {
                 model.modifyTool = tool
+            })
+        }
+        menu.addItem(.separator())
+        for tool in cornerTools {
+            menu.addItem(item(tool.title, symbol: tool.symbol) {
+                model.startCorner(tool)
             })
         }
         menu.addItem(.separator())

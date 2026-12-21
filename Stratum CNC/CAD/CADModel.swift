@@ -177,12 +177,17 @@ final class CADModel: ObservableObject {
     /// The reference point of Scale: its distance from the base point is a factor of 1.
     @Published private(set) var modifyReference: ModifyPoint?
     /// The objects clicked so far by Offset (one) and Fillet and Chamfer (up to two).
-    @Published private(set) var modifyPicks: [ModifyPick] = []
+    @Published var modifyPicks: [ModifyPick] = []
     @Published var offsetDistance = 10.0
     @Published var filletRadius = 10.0
     /// Chamfer: the distances along the first and the second line.
     @Published var chamferFirst = 8.0
     @Published var chamferSecond = 8.0
+    /// The fillet or chamfer being sized (see `CADCornerEdit`), and why it can't be applied.
+    @Published var cornerEdit: CornerEdit?
+    @Published var cornerError: String?
+    /// The handle of it that the mouse is dragging.
+    var draggedHandle: CornerEdit.Handle?
     /// Mirror: erase the originals (`E`) instead of keeping them.
     @Published var mirrorErasesOriginals = false
     /// The pattern tools. Changing any of these draws the preview again, as the panel is where they are set.
@@ -305,7 +310,7 @@ final class CADModel: ObservableObject {
     /// For the polyline tool: whether the segment that ends on each clicked point after the first is an arc.
     private var arcFlags: [Bool] = []
     /// Not published: a new rubber band goes to the canvas directly, so it never redraws the window.
-    private var previewBatches: [CADLineBatch] = [] {
+    var previewBatches: [CADLineBatch] = [] {
         didSet {
             previewChannel.handler?(previewBatches)
         }
@@ -314,7 +319,7 @@ final class CADModel: ObservableObject {
     var currentPreview: [CADLineBatch] {
         previewBatches
     }
-    private var generation = 0
+    private(set) var generation = 0
     private var previewRunning = false
     private var previewDirty = false
 
@@ -396,6 +401,10 @@ final class CADModel: ObservableObject {
     /// The text is read here, when the command runs, and not by the view, so that Return and the Finish
     /// button (which both answer to it) can't send the shape twice.
     func submitCommandLine() async {
+        if cornerEdit != nil && typedCommand == nil {
+            await applyCornerEdit()
+            return
+        }
         if let typed = typedCommand {
             await submit(typed)
             return
@@ -406,11 +415,17 @@ final class CADModel: ObservableObject {
     }
 
     func undo() async {
+        if cornerEdit != nil {
+            cancelCornerEdit()
+        }
         await stepBack()
         await refresh()
     }
 
     func redo() async {
+        if cornerEdit != nil {
+            cancelCornerEdit()
+        }
         await stepForward()
         await refresh()
     }
@@ -523,7 +538,7 @@ final class CADModel: ObservableObject {
     }
 
     /// Redraws the document from a fresh snapshot.
-    private func refresh() async {
+    func refresh() async {
         let snapshot = await session.snapshot()
         let batch = snapshot.renderBatch(pixelSize: CADDraw.flattenPixelSize, origin: .zero)
         var batches = CADDraw.lineBatches(from: batch)
@@ -677,6 +692,10 @@ final class CADModel: ObservableObject {
             return
         }
         if let modifyTool {
+            // While a corner is sized, the mouse only drags its handles and moves the view
+            guard cornerEdit == nil else {
+                return
+            }
             clickModify(modifyTool, rawPoint)
             return
         }
@@ -839,6 +858,9 @@ final class CADModel: ObservableObject {
         modifySeconds = []
         modifyReference = nil
         modifyPicks = []
+        cornerEdit = nil
+        cornerError = nil
+        draggedHandle = nil
         previewBatches = []
         setCommandText(writtenCommandText())
     }
@@ -975,7 +997,7 @@ final class CADModel: ObservableObject {
     /// The rubber band: the command with the cursor as its last point, drawn by `preview`.
     /// While one preview is being computed, newer mouse moves are not queued one by one: when it
     /// finishes, only the latest cursor position is used.
-    private func updatePreview() {
+    func updatePreview() {
         previewDirty = true
         guard !previewRunning else {
             return
@@ -1128,6 +1150,9 @@ final class CADModel: ObservableObject {
         guard let modifyTool else {
             return ""
         }
+        if cornerEdit != nil {
+            return "Drag the green handle or type a size | OK or Return to apply"
+        }
         if modifyChoosingObjects {
             return "Click objects to add or remove them, or two corners for a box | Return when done"
         }
@@ -1264,7 +1289,7 @@ final class CADModel: ObservableObject {
     /// True when the Delete key and the Delete button have something to do: objects are selected and no shape
     /// is half drawn, where the keys belong to the drawing.
     var canDeleteSelection: Bool {
-        !selection.isEmpty && pending.isEmpty
+        !selection.isEmpty && pending.isEmpty && cornerEdit == nil
     }
 
     /// Erases the selected objects with the library's ERASE, which is one undo step. The selection is cleared
@@ -1504,7 +1529,7 @@ final class CADModel: ObservableObject {
                 await sendModify(edgeCommand(modify, object: pick))
             case .fillet, .chamfer:
                 if let first = modifyPicks.first {
-                    await sendModify(cornerCommand(modify, first, pick))
+                    beginCornerEdit(modify, first, pick)
                 } else {
                     modifyPicks = [pick]
                     await refresh()
@@ -1526,7 +1551,7 @@ final class CADModel: ObservableObject {
     }
 
     /// `FILLET 10 #4 20,0 #6 60,30` or `CHAMFER 8 8 #4 20,0 #6 60,30`.
-    private func cornerCommand(_ modify: ModifyTool, _ a: ModifyPick, _ b: ModifyPick) -> String {
+    func cornerCommand(_ modify: ModifyTool, _ a: ModifyPick, _ b: ModifyPick) -> String {
         let sizes = modify == .fillet
             ? CADText.format(filletRadius)
             : "\(CADText.format(chamferFirst)) \(CADText.format(chamferSecond))"
@@ -1536,6 +1561,10 @@ final class CADModel: ObservableObject {
     /// Return or a right click: ends the choice of objects, or sends the COPY with the second points so far.
     /// For the other tools it drops what was clicked so far.
     private func finishModify(_ modify: ModifyTool) async {
+        if cornerEdit != nil {
+            await applyCornerEdit()
+            return
+        }
         if modifyChoosingObjects {
             guard !selection.isEmpty else {
                 return
@@ -1570,7 +1599,7 @@ final class CADModel: ObservableObject {
         }
     }
 
-    private func sendModify(_ command: String) async {
+    func sendModify(_ command: String) async {
         cancelDrawing()
         await send(command)
         await refresh()
@@ -1579,6 +1608,11 @@ final class CADModel: ObservableObject {
 
     /// The rubber band of a modify tool, in orange.
     private func previewModify(_ modify: ModifyTool, token: Int) async {
+        if let cornerEdit {
+            trackDwell(on: nil)
+            await previewCornerEdit(cornerEdit, token: token)
+            return
+        }
         // A pattern is previewed from its settings, not from the cursor, so it stays while the mouse is in the
         // panel. The circular one follows the cursor (snap ring) only until its center is clicked.
         if modify.isPattern && !modifyChoosingObjects && (modify == .rectangularPattern || modifyBase != nil) {

@@ -31,6 +31,9 @@ struct CADView: View {
                         .padding()
                 }
             }
+            .overlay {
+                CADCornerOverlay(model: model)
+            }
             .overlay(alignment: .topLeading) {
                 if let tool = model.tool {
                     CADToolPanel(model: model, tool: tool)

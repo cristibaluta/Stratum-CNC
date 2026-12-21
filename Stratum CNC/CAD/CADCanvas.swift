@@ -26,6 +26,8 @@ struct CADCanvas: View {
                         },
                         set: { _ in }),
                         clearColor: scene.clearColor,
+                        // Drags the fillet and chamfer handles
+                        pointerHandler: model,
                         zoomModel: model.zoomModel,
                         onClick: { click in
                             if let pointer = click.pointer {
