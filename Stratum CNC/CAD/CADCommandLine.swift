@@ -43,16 +43,6 @@ struct CADCommandLine: View {
         .canvasChrome()
     }
 
-    /// Delete and Backspace delete the selected objects when nothing is typed on the line, so they never take
-    /// a character away from a command being written.
-    private func deleteSelectionKey() -> KeyPress.Result {
-        guard model.commandText.isEmpty, model.canDeleteSelection else {
-            return .ignored
-        }
-        model.deleteSelection()
-        return .handled
-    }
-
     private var line: some View {
         HStack(spacing: 8) {
             Text(">")
@@ -64,6 +54,9 @@ struct CADCommandLine: View {
                 .font(.system(.body, design: .monospaced))
                 .autocorrectionDisabled()
                 .focused($isFocused)
+                .onChange(of: isFocused) { _, focused in
+                    model.commandLineFocused = focused
+                }
                 .onChange(of: model.commandText) { _, _ in
                     model.commandTextChanged()
                 }
@@ -81,12 +74,6 @@ struct CADCommandLine: View {
                 .onKeyPress(.downArrow) {
                     recall(1)
                     return .handled
-                }
-                .onKeyPress(.delete) {
-                    deleteSelectionKey()
-                }
-                .onKeyPress(.deleteForward) {
-                    deleteSelectionKey()
                 }
 
             Button {

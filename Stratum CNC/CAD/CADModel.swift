@@ -110,6 +110,8 @@ final class CADModel: ObservableObject {
     /// command into it, the text is theirs: the canvas previews it as typed (see `typedCommand`) and a
     /// click adds its point to it, until it is sent or cancelled.
     @Published var commandText = ""
+    /// True while the command line field has the keyboard, set by the field. Not published: nothing draws from it.
+    var commandLineFocused = false
     /// The text that the model last wrote itself. `commandText` being different means it was edited.
     private var mirroredText = ""
 
@@ -1281,6 +1283,32 @@ final class CADModel: ObservableObject {
             await refresh()
             updatePreview()
         }
+    }
+
+    /// The Delete or Backspace key was pressed. True when it deleted the selection and the key is used up.
+    /// In a text field the key belongs to the field, except in the command line while it is empty.
+    func handleDeleteKey(inTextField: Bool) -> Bool {
+        if inTextField && !(commandLineFocused && commandText.isEmpty) {
+            return false
+        }
+        guard canDeleteSelection else {
+            return false
+        }
+        deleteSelection()
+        return true
+    }
+
+    /// True when a right click at `point` is on one of the selected objects, with no tool in use: the click
+    /// that opens the context menu.
+    func selectionIsHit(at point: SIMD2<Double>) async -> Bool {
+        guard tool == nil, modifyTool == nil, pending.isEmpty, !selection.isEmpty else {
+            return false
+        }
+        let snapshot = await session.snapshot()
+        let hits = snapshot.pickCandidates(at: point,
+                                           aperture: CADModel.pickAperture,
+                                           pixelSize: viewPixelSize)
+        return hits.contains { selection.contains($0.entity) }
     }
 
     func clearSelection() {

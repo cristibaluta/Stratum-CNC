@@ -311,18 +311,23 @@ private struct CADGlyphPainter {
             blue(lines([p(0.5, 0.5), p(0.84, 0.5)]), dashed: true)
             blue(arrowHead(tip: p(0.84, 0.5), from: p(0.5, 0.5), size: 0.22))
         case .fillet:
-            var path = Path()
-            path.move(to: p(0.9, 0.14))
-            path.addLine(to: p(0.84, 0.14))
-            path.addQuadCurve(to: p(0.14, 0.84), control: p(0.14, 0.14))
-            path.addLine(to: p(0.14, 0.9))
-            ink(path)
-            blue(lines([p(0.64, 0.14), p(0.14, 0.14), p(0.14, 0.64)]), dashed: true)
-            grip(0.14, 0.14)
+            let o = 0.6
+            var path1 = Path()
+            path1.move(to: p(0.9, 0.14))
+            path1.addLine(to: p(o, 0.14))
+            var path2 = Path()
+            path2.move(to: p(0.14, o))
+            path2.addLine(to: p(0.14, 0.9))
+            ink(path1)
+            ink(path2)
+            var inner = Path()
+            inner.move(to: p(o, 0.14))
+            inner.addQuadCurve(to: p(0.14, o), control: p(0.14, 0.14))
+            blue(inner)
         case .chamfer:
-            ink(lines([p(0.9, 0.14), p(0.56, 0.14), p(0.14, 0.56), p(0.14, 0.9)]))
-            blue(lines([p(0.56, 0.14), p(0.14, 0.14), p(0.14, 0.56)]), dashed: true)
-            grip(0.14, 0.14)
+            ink(lines([p(0.9, 0.14), p(0.56, 0.14)]))
+            ink(lines([p(0.14, 0.56), p(0.14, 0.9)]))
+            blue(lines([p(0.56, 0.14), p(0.14, 0.56)]), dashed: false)
         }
     }
 

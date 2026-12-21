@@ -31,6 +31,9 @@ struct MetalCanvasView: STViewRepresentable {
         /// owner installs it (the 2D CAD canvas).
         var onMouseMoved: ((CanvasMouseEvent?) -> Void)?
         var onRightClick: (() -> Void)?
+        /// The right button went down. The owner decides, maybe after some work, whether there is a menu and
+        /// passes it to the closure, which pops it up where the click was. Wins over `onRightClick`.
+        var onContextClick: ((CanvasMouseEvent, @escaping (NSMenu) -> Void) -> Void)?
 
         private var hoverArea: NSTrackingArea?
 
@@ -68,7 +71,15 @@ struct MetalCanvasView: STViewRepresentable {
         }
 
         override func rightMouseDown(with event: NSEvent) {
-            if let onRightClick {
+            if let onContextClick {
+                let location = convert(event.locationInWindow, from: nil)
+                onContextClick(CanvasMouseEvent(event, in: self)) { [weak self] menu in
+                    guard let self else {
+                        return
+                    }
+                    menu.popUp(positioning: nil, at: location, in: self)
+                }
+            } else if let onRightClick {
                 onRightClick()
             } else {
                 super.rightMouseDown(with: event)
@@ -277,6 +288,12 @@ struct MetalCanvasView: STViewRepresentable {
     var onHover: ((CanvasPointerEvent?) -> Void)? = nil
     /// The right button went down on the canvas. macOS only. Read once in `makeNSView`.
     var onRightClick: (() -> Void)? = nil
+    /// The right button went down on the canvas, with where it is on the shapes' plane (nil when there is
+    /// none) and a closure that pops a menu up at the click. Wins over `onRightClick`. macOS only. Read once
+    /// in `makeNSView`.
+    #if os(macOS)
+    var onContextClick: ((CanvasPointerEvent?, @escaping (NSMenu) -> Void) -> Void)? = nil
+    #endif
 
     func makeCoordinator() -> Coordinator {
         Coordinator(self)
@@ -409,6 +426,11 @@ struct MetalCanvasView: STViewRepresentable {
         if onHover != nil {
             mtkView.onMouseMoved = { [weak coordinator = context.coordinator] event in
                 coordinator?.handleHover(event)
+            }
+        }
+        if onContextClick != nil {
+            mtkView.onContextClick = { [weak coordinator = context.coordinator] event, show in
+                coordinator?.handleContextClick(event, show: show)
             }
         }
         if onRightClick != nil {
@@ -615,6 +637,11 @@ struct MetalCanvasView: STViewRepresentable {
                 return
             }
             parent.onHover?(pointerEvent(for: event))
+        }
+
+        /// The right button went down, for `onContextClick`.
+        func handleContextClick(_ event: CanvasMouseEvent, show: @escaping (NSMenu) -> Void) {
+            parent.onContextClick?(pointerEvent(for: event), show)
         }
 
         /// Rotates the camera around `target`, or around `pivot` when there is one.
