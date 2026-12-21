@@ -221,7 +221,7 @@ private struct CADGlyphPainter {
         case .point:
             ink(lines([p(0.34, 0.34), p(0.66, 0.66)]))
             ink(lines([p(0.66, 0.34), p(0.34, 0.66)]))
-            blue(Path(ellipseIn: CGRect(x: 0.14 * side, y: 0.14 * side, width: 0.72 * side, height: 0.72 * side)))
+            grip(0.5, 0.5)
         case .circle:
             ink(Path(ellipseIn: CGRect(x: 0.14 * side, y: 0.14 * side, width: 0.72 * side, height: 0.72 * side)))
             grip(0.5, 0.5)
@@ -288,15 +288,15 @@ private struct CADGlyphPainter {
         case .fillet:
             var path = Path()
             path.move(to: p(0.9, 0.14))
-            path.addLine(to: p(0.44, 0.14))
-            path.addQuadCurve(to: p(0.14, 0.44), control: p(0.14, 0.14))
+            path.addLine(to: p(0.84, 0.14))
+            path.addQuadCurve(to: p(0.14, 0.84), control: p(0.14, 0.14))
             path.addLine(to: p(0.14, 0.9))
             ink(path)
-            blue(lines([p(0.44, 0.14), p(0.14, 0.14), p(0.14, 0.44)]), dashed: true)
+            blue(lines([p(0.64, 0.14), p(0.14, 0.14), p(0.14, 0.64)]), dashed: true)
             grip(0.14, 0.14)
         case .chamfer:
-            ink(lines([p(0.9, 0.14), p(0.46, 0.14), p(0.14, 0.46), p(0.14, 0.9)]))
-            blue(lines([p(0.46, 0.14), p(0.14, 0.14), p(0.14, 0.46)]), dashed: true)
+            ink(lines([p(0.9, 0.14), p(0.56, 0.14), p(0.14, 0.56), p(0.14, 0.9)]))
+            blue(lines([p(0.56, 0.14), p(0.14, 0.14), p(0.14, 0.56)]), dashed: true)
             grip(0.14, 0.14)
         }
     }
