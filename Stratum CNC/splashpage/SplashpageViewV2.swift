@@ -115,8 +115,6 @@ struct SplashpageViewV2: View {
                     .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Color.stSeparator))
                     .padding(.horizontal, 32)
                     .padding(.bottom, 16)
-
-//                footer
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         }
@@ -191,7 +189,7 @@ struct SplashpageViewV2: View {
             openMenu
             librariesMenu
             Spacer()
-            controllerMenu
+//            controllerMenu
         }
     }
 
@@ -459,18 +457,6 @@ struct SplashpageViewV2: View {
         }
     }
 
-    private var footer: some View {
-        HStack(spacing: 4) {
-            Text("Open-source and work in progress. Some features may not work as expected.")
-            Spacer()
-            Link("GitHub", destination: URL(string: "https://github.com/cristibaluta/Stratum-CNC")!)
-        }
-        .font(.system(size: 11))
-        .foregroundStyle(.secondary)
-        .padding(.horizontal, 32)
-        .padding(.vertical, 10)
-    }
-
     // MARK: - Actions
 
     private func newProject() {
@@ -525,8 +511,6 @@ private struct ActionPill: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            Image(systemName: systemImage)
-                .font(.system(size: 13))
             Text(title)
                 .font(.system(size: 13, weight: .medium))
             Image(systemName: "chevron.down")
