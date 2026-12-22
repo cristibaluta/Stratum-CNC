@@ -101,7 +101,7 @@ struct CADParametersView: View {
             }
         }
         .padding(14)
-        .frame(width: 460)
+        .frame(width: 260)
     }
 
     @ViewBuilder
@@ -132,7 +132,7 @@ struct CADParametersView: View {
             TextField("name", text: $newName)
                 .textFieldStyle(.roundedBorder)
                 .font(.system(.body, design: .monospaced))
-                .frame(width: 120)
+                .frame(width: 100)
             TextField("value, such as 10mm or a * 2", text: $newValue)
                 .textFieldStyle(.roundedBorder)
                 .font(.system(.body, design: .monospaced))

@@ -17,8 +17,7 @@ extension View {
                                        @ViewBuilder content: @escaping () -> Content) -> some View {
         #if os(macOS)
         background {
-            InstantPopoverAnchor(isPresented: isPresented,
-                                 content: content)
+            InstantPopoverAnchor(isPresented: isPresented, content: content)
                 .allowsHitTesting(false)
         }
         #else
