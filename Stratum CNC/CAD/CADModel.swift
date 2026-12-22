@@ -571,6 +571,14 @@ final class CADModel: ObservableObject {
         return try CAD.JSON.encode(latestDocument)
     }
 
+    /// The drawing as it is now, for CAM. Nil before the drawing has been read.
+    func currentDocument() async -> CAD.Document? {
+        if isDocumentStale {
+            await refresh()
+        }
+        return latestDocument
+    }
+
     /// True when there is at least one global parameter.
     var hasParameters: Bool {
         !(latestParameters?.isEmpty ?? true)

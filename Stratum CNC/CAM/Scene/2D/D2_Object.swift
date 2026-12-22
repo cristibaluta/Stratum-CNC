@@ -70,6 +70,15 @@ final class D2_Object {
     /// on that stock and use fixtures (see `CAMModel.applyActivePlacement`).
     var fixtureStockID: UUID?
 
+    /// Set for the object made from the 2D CAD drawing: where the drawing's lower left corner is in CAD
+    /// coordinates. `position` minus this is how far the object was moved in CAM, which is kept when
+    /// the drawing changes (see `CAMModel.setCADDrawing`).
+    var cadOrigin: CGPoint?
+
+    var isCADDrawing: Bool {
+        cadOrigin != nil
+    }
+
     /// The object is built from parameters, not placed by hand.
     var isParametric: Bool {
         alignmentPins != nil
@@ -259,5 +268,42 @@ extension D2_Object {
             }
         }
         return result
+    }
+}
+
+// MARK: Placement of the 2D drawing
+
+/// How the object of the 2D drawing was moved, scaled and turned in CAM, relative to the drawing,
+/// so it can be put back after the drawing changes or the project is reopened.
+struct CADPlacement: Codable, Hashable {
+    /// From the drawing's lower left corner, mm.
+    var offsetX: Double
+    var offsetY: Double
+    /// Width on the canvas over the drawing's width; 1 when it was never resized.
+    var scale: Double
+    var rotation: Double
+}
+
+extension D2_Object {
+
+    /// Nil unless this is the object of the 2D drawing.
+    var cadPlacement: CADPlacement? {
+        guard let cadOrigin else {
+            return nil
+        }
+        return CADPlacement(offsetX: position.x - cadOrigin.x,
+                            offsetY: position.y - cadOrigin.y,
+                            scale: scale,
+                            rotation: rotationDegrees)
+    }
+
+    /// Moves, scales and turns the object as `placement` says. It must hold the drawing's geometry already.
+    func apply(_ placement: CADPlacement) {
+        guard let cadOrigin else {
+            return
+        }
+        position = CGPoint(x: cadOrigin.x + placement.offsetX, y: cadOrigin.y + placement.offsetY)
+        width = max(originalSize.width * placement.scale, 0.001)
+        setRotation(placement.rotation)
     }
 }

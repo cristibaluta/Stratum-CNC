@@ -12,7 +12,8 @@ import StratumCAM
 struct ObjectFactory {
 
     /// - Parameter contours: index-aligned with `paths` (see `D2_Object.contours`).
-    func makeObject(name: String,
+    func makeObject(id: UUID = UUID(),
+                    name: String,
                     paths: [STBezierPath],
                     entities: [DXF.Entity],
                     contours: [[SC.Contour]]) -> D2_Object? {
@@ -48,6 +49,7 @@ struct ObjectFactory {
         }
 
         return D2_Object(
+            id: id,
             name: name,
             paths: normalizedPaths,
             entities: normalizedEntities,

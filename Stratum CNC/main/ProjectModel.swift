@@ -39,6 +39,7 @@ ProjectModel (owns ProjectData)
 
 import SwiftUI
 import Combine
+import StratumCAD
 
 /// How the project was opened. Only `.project` has a CAM side; the other two
 /// are Controller-only sessions started from the Projects page.
@@ -62,7 +63,16 @@ class ProjectModel: ObservableObject {
         sessionKind != .project
     }
 
-    @Published var workspace: Workspace = .design
+    @Published var workspace: Workspace = .design {
+        didSet {
+            // Leaving the 2D drawing: CAM and the Controller work from what was drawn
+            if oldValue == .design && workspace != .design {
+                Task {
+                    await syncCADDrawingToCAM()
+                }
+            }
+        }
+    }
 
     @Published var project: Project
     @Published var projectData: ProjectData {
@@ -86,6 +96,8 @@ class ProjectModel: ObservableObject {
     private var operationsFileUnreadable = false
     private var cadFileUnreadable = false
     private var cadParametersUnreadable = false
+    /// The drawing the CAM canvas was last made from, to leave CAM alone when it hasn't changed.
+    private var syncedCADDocument: CAD.Document?
 
     /// What `tools.json` holds on disk. The project keeps its own copy of every tool it uses, so
     /// it opens the same on a computer whose tool library has other tools or other ids. A tool
@@ -405,10 +417,21 @@ class ProjectModel: ObservableObject {
                                        commands: history?.commands ?? [],
                                        index: history?.index ?? 0,
                                        parametersJSON: parameters)
+            // The drawing is on the CAM canvas from the start, where it was left
+            await syncCADDrawingToCAM()
         } catch {
             print("Failed to load the 2D drawing: \(error)")
             markUnreadable(documentURL, error: error)
         }
+    }
+
+    /// Makes the CAM canvas show the drawing as it is now. Does nothing when it already does.
+    func syncCADDrawingToCAM() async {
+        guard let document = await cadModel.currentDocument(), document != syncedCADDocument else {
+            return
+        }
+        syncedCADDocument = document
+        camModel.setCADDrawing(document, placement: projectData.cadPlacement)
     }
 
     /// The text of `parameters.json`, checked by the library, or nil when there is no such file or it can't
@@ -602,6 +625,11 @@ class ProjectModel: ObservableObject {
     /// an object was added, removed, moved, resized, or rotated, so the
     /// transform on disk always matches what's currently on screen.
     private func updateAssetTransforms(from objects: [D2_Object]) {
+        // The drawing is not an asset file: its placement is saved on its own
+        if let placement = objects.first(where: \.isCADDrawing)?.cadPlacement,
+           projectData.cadPlacement != placement {
+            projectData.cadPlacement = placement
+        }
         // The fixtures aren't an asset file either: they are saved with the stocks (`projectData.stocks`)
         guard var assets = projectData.assets, !assets.isEmpty else {
             return

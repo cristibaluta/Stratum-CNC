@@ -45,9 +45,12 @@ struct ProjectData: Identifiable, Codable, Hashable {
     var alignmentPins: [AlignmentPinsData]?
     /// The groups (virtual objects, see `ObjectGroup`). `nil` in projects saved before they existed.
     var objectGroups: [ObjectGroup]?
+    /// How the 2D drawing's object was moved, scaled and turned in CAM (see `CADPlacement`).
+    /// `nil` until it has been placed by hand, or in projects without a drawing.
+    var cadPlacement: CADPlacement?
 
     private enum CodingKeys: String, CodingKey {
-        case schemaVersion, id, name, assets, xyOffset, setups, stocks, alignmentPins, objectGroups
+        case schemaVersion, id, name, assets, xyOffset, setups, stocks, alignmentPins, objectGroups, cadPlacement
         // Read only, from files saved before: `stock` is now in `stocks`; `isStockVisible` is UI state
         case stock, isStockVisible
     }
@@ -64,6 +67,7 @@ struct ProjectData: Identifiable, Codable, Hashable {
         stocks = try c.decodeIfPresent([ProjectStock].self, forKey: .stocks)
         alignmentPins = try c.decodeIfPresent([AlignmentPinsData].self, forKey: .alignmentPins)
         objectGroups = try c.decodeIfPresent([ObjectGroup].self, forKey: .objectGroups)
+        cadPlacement = try c.decodeIfPresent(CADPlacement.self, forKey: .cadPlacement)
     }
 
     func encode(to encoder: Encoder) throws {
@@ -77,6 +81,7 @@ struct ProjectData: Identifiable, Codable, Hashable {
         try c.encodeIfPresent(stocks, forKey: .stocks)
         try c.encodeIfPresent(alignmentPins, forKey: .alignmentPins)
         try c.encodeIfPresent(objectGroups, forKey: .objectGroups)
+        try c.encodeIfPresent(cadPlacement, forKey: .cadPlacement)
     }
 
     init(id: UUID = UUID(),
