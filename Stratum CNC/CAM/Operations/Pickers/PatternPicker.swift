@@ -44,7 +44,7 @@ struct PatternPicker: View {
         }
         .buttonStyle(.plain)
         .help(isCompact ? "Clearing pattern: \(pattern.selectionHint)" : pattern.selectionHint)
-        .popover(isPresented: $isPresented, attachmentAnchor: .rect(.bounds), arrowEdge: .leading) {
+        .instantPopover(isPresented: $isPresented, arrowEdge: .leading) {
             PatternOptionsPopover(pattern: $pattern, available: available, isPresented: $isPresented)
         }
     }

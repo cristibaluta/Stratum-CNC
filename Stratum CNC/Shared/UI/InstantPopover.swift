@@ -7,21 +7,27 @@
 //  its own `NSPopover` (with `animates = false`) anchored to the view it is attached to. On
 //  iOS it is the regular popover.
 //
+//  Its content is not part of the view it is attached to, so it does not inherit the environment
+//  (objects, `dismiss`): pass what it needs, and close it through the binding.
+//
 
 import SwiftUI
 
 extension View {
 
-    /// Shows `content` in a popover under this view, without animation.
+    /// Shows `content` in a popover next to this view, without animation. `arrowEdge` is the side of
+    /// the view the popover opens on, as for `popover`: under it by default.
     func instantPopover<Content: View>(isPresented: Binding<Bool>,
+                                       arrowEdge: Edge = .bottom,
                                        @ViewBuilder content: @escaping () -> Content) -> some View {
         #if os(macOS)
         background {
-            InstantPopoverAnchor(isPresented: isPresented, content: content)
+            InstantPopoverAnchor(isPresented: isPresented, arrowEdge: arrowEdge, content: content)
                 .allowsHitTesting(false)
         }
         #else
         popover(isPresented: isPresented,
+                arrowEdge: arrowEdge,
                 content: content)
         #endif
     }
@@ -34,6 +40,7 @@ import AppKit
 @MainActor private struct InstantPopoverAnchor<Content: View>: NSViewRepresentable {
 
     @Binding var isPresented: Bool
+    let arrowEdge: Edge
     let content: () -> Content
 
     func makeCoordinator() -> Coordinator {
@@ -48,7 +55,8 @@ import AppKit
         context.coordinator.isPresented = $isPresented
         if isPresented {
             context.coordinator.show(content: content(),
-                                     from: nsView)
+                                     from: nsView,
+                                     edge: arrowEdge)
         } else {
             context.coordinator.close()
         }
@@ -70,7 +78,7 @@ import AppKit
             self.isPresented = isPresented
         }
 
-        func show(content: Content, from anchor: NSView) {
+        func show(content: Content, from anchor: NSView, edge: Edge) {
             if let popover, popover.isShown {
                 // Already open: keep what it shows current
                 hosting?.rootView = content
@@ -95,8 +103,23 @@ import AppKit
 
             popover.show(relativeTo: anchor.bounds,
                          of: anchor,
-                         preferredEdge: .minY)
+                         preferredEdge: Self.rectEdge(for: edge, in: anchor))
             startDismissing(whenClickedOutside: anchor)
+        }
+
+        /// The side of the anchor the popover opens on. The anchor is not flipped: `minY` is its bottom.
+        private static func rectEdge(for edge: Edge, in anchor: NSView) -> NSRectEdge {
+            let rightToLeft = anchor.userInterfaceLayoutDirection == .rightToLeft
+            switch edge {
+                case .top:
+                    return .maxY
+                case .bottom:
+                    return .minY
+                case .leading:
+                    return rightToLeft ? .maxX : .minX
+                case .trailing:
+                    return rightToLeft ? .minX : .maxX
+            }
         }
 
         @MainActor func close() {
@@ -123,8 +146,13 @@ import AppKit
                     }
                     return event
                 }
-                if event.window === popover.contentViewController?.view.window {
-                    return event
+                // The popover, and what it opens from its own content (another popover, a menu)
+                var window = event.window
+                while let current = window {
+                    if current === popover.contentViewController?.view.window {
+                        return event
+                    }
+                    window = current.parent
                 }
                 if let anchor, event.window === anchor.window {
                     let point = anchor.convert(event.locationInWindow, from: nil)

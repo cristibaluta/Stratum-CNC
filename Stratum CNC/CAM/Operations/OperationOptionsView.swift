@@ -462,7 +462,7 @@ struct OperationOptionsView: View {
                 RampingButton(ramping: $operation.ramping, available: availableRampTypes, isCompact: true) {
                     showRampEditor = true
                 }
-                .popover(isPresented: $showRampEditor, attachmentAnchor: .rect(.bounds), arrowEdge: .leading) {
+                .instantPopover(isPresented: $showRampEditor, arrowEdge: .leading) {
                     rampingEditor
                 }
                 if operation.ramping.type != .none {
@@ -515,7 +515,7 @@ struct OperationOptionsView: View {
             HoldingTabsButton(tabs: operation.options.contourTabs) {
                 showTabsEditor = true
             }
-            .popover(isPresented: $showTabsEditor, attachmentAnchor: .rect(.bounds), arrowEdge: .leading) {
+            .instantPopover(isPresented: $showTabsEditor, arrowEdge: .leading) {
                 HoldingTabsEditor(tabs: $operation.options.contourTabs, shapes: targetShapes)
                     .frame(width: 400)
             }
@@ -583,7 +583,7 @@ struct OperationOptionsView: View {
         LeadInOutRow(title: title, leadInOut: binding, needsAttention: needsAttention) {
             isPresented.wrappedValue = true
         }
-        .popover(isPresented: isPresented, attachmentAnchor: .rect(.bounds), arrowEdge: .leading) {
+        .instantPopover(isPresented: isPresented, arrowEdge: .leading) {
             LeadInOutEditor(role: role,
                             leadInOut: binding,
                             side: operation.contour,
@@ -801,7 +801,7 @@ struct OperationOptionsView: View {
         RampingButton(ramping: $operation.ramping, available: availableRampTypes) {
             showRampEditor = true
         }
-        .popover(isPresented: $showRampEditor, attachmentAnchor: .rect(.bounds), arrowEdge: .leading) {
+        .instantPopover(isPresented: $showRampEditor, arrowEdge: .leading) {
             rampingEditor
         }
     }

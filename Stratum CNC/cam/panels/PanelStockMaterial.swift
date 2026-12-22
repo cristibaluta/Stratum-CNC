@@ -85,9 +85,13 @@ struct PanelStockMaterial: View {
             }
             .buttonStyle(.borderless)
             .help("Pick from the material library")
-            .popover(isPresented: $showingLibrary, arrowEdge: .leading) {
+            .instantPopover(isPresented: $showingLibrary, arrowEdge: .leading) {
                 if let stocksStore {
-                    StocksLib_Sheet(store: stocksStore, onPick: { stock = $0 })
+                    StocksLib_Sheet(store: stocksStore,
+                                    onPick: { picked in
+                                        showingLibrary = false
+                                        stock = picked
+                                    })
                 }
             }
 

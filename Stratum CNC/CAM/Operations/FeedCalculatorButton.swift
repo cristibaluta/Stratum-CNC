@@ -73,7 +73,7 @@ struct FeedCalculatorButton: View {
         .fixedSize()
         .layoutPriority(1)
         .help("Calculate the feed rate from chip load, flutes and RPM")
-        .popover(isPresented: $isPresented, arrowEdge: .leading) {
+        .instantPopover(isPresented: $isPresented, arrowEdge: .leading) {
             FeedCalculatorView(
                 chipLoad: initialChipLoad,
                 flutes: operation.tool.numberOfFlutes ?? 0,

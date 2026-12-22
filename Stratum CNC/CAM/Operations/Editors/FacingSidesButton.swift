@@ -54,7 +54,7 @@ struct FacingSidesButton: View {
         .fixedSize()
         .layoutPriority(1)
         .help("Set how far the \(purpose == .facing ? "facing" : "pocket") extends past each side (\(sides.summary))")
-        .popover(isPresented: $isPresented, arrowEdge: .leading) {
+        .instantPopover(isPresented: $isPresented, arrowEdge: .leading) {
             FacingSidesEditor(sides: $sides, shapes: shapes, purpose: purpose)
                 .frame(width: 380)
         }

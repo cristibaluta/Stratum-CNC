@@ -76,7 +76,7 @@ struct ContourPicker<Value: CutSideOption>: View {
         }
         .buttonStyle(.plain)
         .help("\(title): \(selection.selectionHint)")
-        .popover(isPresented: $isPresented, attachmentAnchor: .rect(.bounds), arrowEdge: .leading) {
+        .instantPopover(isPresented: $isPresented, arrowEdge: .leading) {
             ContourOptionsPopover(selection: $selection, isPresented: $isPresented)
         }
     }

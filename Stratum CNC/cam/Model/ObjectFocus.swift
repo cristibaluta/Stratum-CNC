@@ -55,7 +55,7 @@ extension CAMModel {
             activateSetup(first.id)
             let owned = first.items.map(\.objectID).first { ids.contains($0) || canvasState.object(withID: $0) != nil }
             focusedObjectID = owned ?? ids[0]
-            isSetupSelected = false
+            isSetupSelected = true
             return
         }
 

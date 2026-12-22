@@ -156,7 +156,7 @@ private struct ToolChoicePopovers: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .popover(isPresented: $isListPresented, attachmentAnchor: .rect(.bounds), arrowEdge: arrowEdge) {
+            .instantPopover(isPresented: $isListPresented, arrowEdge: arrowEdge) {
                 ToolListPopover(current: current,
                                 fileTool: fileTool,
                                 // The last 8 tools picked, the newest addition first (see `AppModel`)
@@ -174,8 +174,12 @@ private struct ToolChoicePopovers: ViewModifier {
                                     DispatchQueue.main.async { isLibraryPresented = true }
                                 })
             }
-            .popover(isPresented: $isLibraryPresented, arrowEdge: arrowEdge) {
-                ToolsLib_Sheet(store: appModel.toolsStore, onPick: { onSelect($0) })
+            .instantPopover(isPresented: $isLibraryPresented, arrowEdge: arrowEdge) {
+                ToolsLib_Sheet(store: appModel.toolsStore,
+                               onPick: { tool in
+                                   isLibraryPresented = false
+                                   onSelect(tool)
+                               })
             }
     }
 }

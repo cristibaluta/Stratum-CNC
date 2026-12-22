@@ -414,9 +414,9 @@ struct PanelSetups: View {
         .foregroundStyle(.secondary)
         .disabled(onAddOperation == nil || (projectModel?.isChoosingOperationsToSend ?? false))
         .help("Add an operation to \(setup.name)")
-        .popover(isPresented: Binding(get: { choosingOperationFor == setup.id },
-                                      set: { if !$0 { choosingOperationFor = nil } }),
-                 attachmentAnchor: .rect(.bounds), arrowEdge: .leading) {
+        .instantPopover(isPresented: Binding(get: { choosingOperationFor == setup.id },
+                                             set: { if !$0 { choosingOperationFor = nil } }),
+                        arrowEdge: .leading) {
             OperationGridPickerTwoColumns(selected: nil) { kind in
                 choosingOperationFor = nil
                 expandedSetupIDs.insert(setup.id)

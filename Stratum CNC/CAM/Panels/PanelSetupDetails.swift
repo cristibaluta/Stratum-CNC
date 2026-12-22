@@ -402,8 +402,12 @@ struct PanelSetupDetails: View {
                 }
                 .buttonStyle(.borderless)
                 .help("Pick from the material library: it replaces this stock, or becomes a new one when other setups use it")
-                .popover(isPresented: $showingLibrary, arrowEdge: .leading) {
-                    StocksLib_Sheet(store: stocksStore, onPick: { onPickLibraryStock?($0) })
+                .instantPopover(isPresented: $showingLibrary, arrowEdge: .leading) {
+                    StocksLib_Sheet(store: stocksStore,
+                                    onPick: { stock in
+                                        showingLibrary = false
+                                        onPickLibraryStock?(stock)
+                                    })
                 }
             }
         }

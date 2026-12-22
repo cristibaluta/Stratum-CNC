@@ -191,7 +191,7 @@ struct STEPDisplayOptionsButton: View {
         }
         .buttonStyle(.bordered)
         .help("Display options")
-        .popover(isPresented: $isPresented, arrowEdge: .top) {
+        .instantPopover(isPresented: $isPresented, arrowEdge: .top) {
             STEPDisplayOptionsView(scene: scene)
         }
         .onChange(of: scene.displayMode, initial: true) { _, mode in

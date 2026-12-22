@@ -41,7 +41,7 @@ struct OperationPicker: View {
         .help(isCompact
               ? [kind.summary, kind.selectionHint].compactMap { $0 }.joined(separator: "\n")
               : (kind.selectionHint ?? "What this operation does"))
-        .popover(isPresented: $isPresented, attachmentAnchor: .rect(.bounds), arrowEdge: .leading) {
+        .instantPopover(isPresented: $isPresented, arrowEdge: .leading) {
             OperationGridPickerTwoColumns(selected: kind) { option in
                 kind = option
                 isPresented = false

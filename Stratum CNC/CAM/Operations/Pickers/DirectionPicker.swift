@@ -40,7 +40,7 @@ struct DirectionPicker: View {
         }
         .buttonStyle(.plain)
         .help("Direction: \(direction.selectionHint)")
-        .popover(isPresented: $isPresented, attachmentAnchor: .rect(.bounds), arrowEdge: .leading) {
+        .instantPopover(isPresented: $isPresented, arrowEdge: .leading) {
             DirectionOptionsPopover(direction: $direction, isPresented: $isPresented)
         }
     }
