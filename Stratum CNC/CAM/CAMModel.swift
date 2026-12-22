@@ -418,7 +418,7 @@ class CAMModel: ObservableObject {
         }
         // A fresh copy gets its own auto name for its operation.
         operation.name = operation.options.kind.nextName(among: Set(operations.map(\.name)))
-        operation.targets = targets
+        operation.targets = stampedTargets(targets)
         operation.stepTargets = stepTargets
         // Cut as deep as the selected edges are below z0. It no longer equals the operation's
         // default depth, so changing the operation later leaves it alone.
@@ -1401,7 +1401,7 @@ class CAMModel: ObservableObject {
         }
     }
 
-    private func endPicking() {
+    func endPicking() {
         pickingOperationID = nil
         canvasState.endPickingPaths()
         stepWorkspace.endPicking()
@@ -1574,7 +1574,7 @@ class CAMModel: ObservableObject {
               let index = operations.firstIndex(where: { $0.id == id }) else {
             return
         }
-        operations[index].targets = paths
+        operations[index].targets = stampedTargets(paths)
     }
 
     @discardableResult

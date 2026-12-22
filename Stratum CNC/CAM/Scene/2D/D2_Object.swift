@@ -6,6 +6,7 @@
 //
 
 import Foundation
+import StratumCAD
 import SwiftDXF
 import StratumCAM
 import CoreGraphics
@@ -74,6 +75,10 @@ final class D2_Object {
     /// coordinates. `position` minus this is how far the object was moved in CAM, which is kept when
     /// the drawing changes (see `CAMModel.setCADDrawing`).
     var cadOrigin: CGPoint?
+
+    /// For the object made from the 2D drawing, index-aligned with `paths`: the CAD entities each
+    /// path was chained from. After the drawing changes they tell which new path an operation's shape became.
+    var cadPathSources: [Set<CAD.ID>] = []
 
     var isCADDrawing: Bool {
         cadOrigin != nil

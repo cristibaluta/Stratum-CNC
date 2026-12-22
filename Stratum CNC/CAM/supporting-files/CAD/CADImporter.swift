@@ -28,9 +28,20 @@ struct CADImporter {
         let converted = CADDocumentAdapter.convert(document)
         let contours = EntityChainer.chain(converted.entities)
 
+        // The chainer gives back the geometry it was given, so each chained piece is matched to
+        // the entity it came from by what it is. Entities that are exactly alike are used up in order.
+        var unmatched: [String: [Int]] = [:]
+        for (index, entity) in converted.entities.enumerated() {
+            if let geometry = SC.Geometry(dxf: entity) {
+                unmatched[String(describing: geometry), default: []].append(index)
+            }
+        }
+
         var paths: [STBezierPath] = []
         // Index-aligned with `paths` — see D2_Object.contours
         var pathContours: [[SC.Contour]] = []
+        // Index-aligned with `paths` too
+        var pathSources: [Set<CAD.ID>] = []
 
         for contour in contours {
 
@@ -44,8 +55,19 @@ struct CADImporter {
             guard !path.isEmpty else {
                 continue
             }
+            var sources = Set<CAD.ID>()
+            for chained in contour.entities {
+                let key = String(describing: chained.geometry)
+                if let index = unmatched[key]?.first {
+                    unmatched[key]?.removeFirst()
+                    sources.insert(converted.entityIDs[index])
+                } else {
+                    print("CAD import: a chained piece matches none of the drawing's entities, so its shape can't be followed through edits")
+                }
+            }
             paths.append(path)
             pathContours.append([contour])
+            pathSources.append(sources)
         }
 
         guard let object = factory.makeObject(id: Self.objectID,
@@ -56,6 +78,7 @@ struct CADImporter {
             return nil
         }
         object.cadOrigin = object.position
+        object.cadPathSources = pathSources
         return object
     }
 }

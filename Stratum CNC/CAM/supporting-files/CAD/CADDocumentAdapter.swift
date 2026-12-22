@@ -22,12 +22,6 @@ enum CADDocumentAdapter {
         /// `entityIDs[i]` is the CAD entity that `entities[i]` was made from. Sorted by ID, so the
         /// same drawing always gives the same order, and with it the same path indexes in CAM.
         var entityIDs: [CAD.ID]
-        /// Left out because it is construction geometry.
-        var constructionCount = 0
-        /// Left out because the entity or its layer is hidden or frozen.
-        var hiddenCount = 0
-        /// Left out because the library does not draw it yet (ellipse, text, hatch...).
-        var unsupportedCount = 0
     }
 
     static func convert(_ document: CAD.Document) -> Result {
@@ -38,17 +32,13 @@ enum CADDocumentAdapter {
             guard let entity = document.modelSpace.entities[id] else {
                 continue
             }
-            if entity.isConstruction {
-                result.constructionCount += 1
-                continue
-            }
+            // Construction geometry, hidden things, and what the library does not draw yet are not cut
             let layer = document.tables.layers[entity.layer]
-            if !entity.isVisible || layer?.isHidden == true || layer?.isFrozen == true {
-                result.hiddenCount += 1
-                continue
-            }
-            guard let primitive = entity.curve.primitive(position: document.position(of:)) else {
-                result.unsupportedCount += 1
+            guard !entity.isConstruction,
+                  entity.isVisible,
+                  layer?.isHidden != true,
+                  layer?.isFrozen != true,
+                  let primitive = entity.curve.primitive(position: document.position(of:)) else {
                 continue
             }
             let converted = dxfEntity(from: primitive, layer: layer?.name ?? "0")
