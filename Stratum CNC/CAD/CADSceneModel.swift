@@ -36,6 +36,12 @@ final class CADSceneModel: ObservableObject {
     @Published private(set) var objects: [RenderObject] = []
 
     private var theme = CADTheme(isDark: true)
+    /// What is on screen; until the canvas reports it, the start view in a mid-sized window.
+    private var viewport = CanvasViewport(center: .zero, halfSize: SIMD2(160, 100), pointsPerWorldUnit: 5)
+    /// The spacing and the area of the grid as it was last built.
+    private var grid = CADGrid(pixelSize: 0.2)
+    private var gridMin = SIMD2<Double>.zero
+    private var gridMax = SIMD2<Double>.zero
     private var showsBackground = true
 
     private var documentBatches: [CADLineBatch] = []
@@ -73,6 +79,24 @@ final class CADSceneModel: ObservableObject {
         }
         showsBackground = shows
         rebuild()
+    }
+
+    /// Builds the grid again when the zoom calls for another spacing, or the view left the built area.
+    /// Most pans and small zooms change neither, and nothing is redone.
+    func setViewport(_ newViewport: CanvasViewport) {
+        viewport = newViewport
+        let newGrid = CADGrid(pixelSize: 1 / max(newViewport.pointsPerWorldUnit, 1e-9))
+        let low = newViewport.center - newViewport.halfSize
+        let high = newViewport.center + newViewport.halfSize
+        let isCovered = low.x >= gridMin.x && low.y >= gridMin.y && high.x <= gridMax.x && high.y <= gridMax.y
+        let isOversized = gridMax.x - gridMin.x > newViewport.halfSize.x * 16
+        guard newGrid != grid || !isCovered || isOversized else {
+            return
+        }
+        backgroundObjects = makeBackgroundObjects()
+        if showsBackground {
+            rebuild()
+        }
     }
 
     func setDocument(_ batches: [CADLineBatch]) {
@@ -147,27 +171,44 @@ final class CADSceneModel: ObservableObject {
                      hiddenLineStyle: .omitted)
     }
 
-    /// The grid, built once for a theme: minor lines, major lines, then the two axes on top.
-    private func makeBackgroundObjects(extent: Float = 1000,
-                                       step: Float = 10,
-                                       majorEvery: Int = 5) -> [RenderObject] {
+    /// The grid for the current zoom: minor lines, major lines, then the two axes on top. It covers
+    /// the view and as much again on every side, so that panning rarely needs a new one.
+    private func makeBackgroundObjects() -> [RenderObject] {
+        grid = CADGrid(pixelSize: 1 / max(viewport.pointsPerWorldUnit, 1e-9))
+        gridMin = viewport.center - viewport.halfSize * 3
+        gridMax = viewport.center + viewport.halfSize * 3
 
         var minor: [SIMD3<Float>] = []
         var major: [SIMD3<Float>] = []
 
-        let count = Int(extent / step)
-        for i in -count...count where i != 0 {
-            let v = Float(i) * step
-            if i % majorEvery == 0 {
-                major += [SIMD3(v, -extent, Level.major), SIMD3(v, extent, Level.major),
-                          SIMD3(-extent, v, Level.major), SIMD3(extent, v, Level.major)]
+        let minX = Float(gridMin.x)
+        let minY = Float(gridMin.y)
+        let maxX = Float(gridMax.x)
+        let maxY = Float(gridMax.y)
+
+        // Line 0 of each direction is an axis
+        for i in stride(from: Int((gridMin.x / grid.step).rounded(.up)),
+                        through: Int((gridMax.x / grid.step).rounded(.down)),
+                        by: 1) where i != 0 {
+            let x = Float(Double(i) * grid.step)
+            if i % grid.majorEvery == 0 {
+                major += [SIMD3(x, minY, Level.major), SIMD3(x, maxY, Level.major)]
             } else {
-                minor += [SIMD3(v, -extent, Level.minor), SIMD3(v, extent, Level.minor),
-                          SIMD3(-extent, v, Level.minor), SIMD3(extent, v, Level.minor)]
+                minor += [SIMD3(x, minY, Level.minor), SIMD3(x, maxY, Level.minor)]
             }
         }
-        let xAxis = [SIMD3<Float>(-extent, 0, Level.axes), SIMD3<Float>(extent, 0, Level.axes)]
-        let yAxis = [SIMD3<Float>(0, -extent, Level.axes), SIMD3<Float>(0, extent, Level.axes)]
+        for i in stride(from: Int((gridMin.y / grid.step).rounded(.up)),
+                        through: Int((gridMax.y / grid.step).rounded(.down)),
+                        by: 1) where i != 0 {
+            let y = Float(Double(i) * grid.step)
+            if i % grid.majorEvery == 0 {
+                major += [SIMD3(minX, y, Level.major), SIMD3(maxX, y, Level.major)]
+            } else {
+                minor += [SIMD3(minX, y, Level.minor), SIMD3(maxX, y, Level.minor)]
+            }
+        }
+        let xAxis = [SIMD3<Float>(minX, 0, Level.axes), SIMD3<Float>(maxX, 0, Level.axes)]
+        let yAxis = [SIMD3<Float>(0, minY, Level.axes), SIMD3<Float>(0, maxY, Level.axes)]
 
         return [lineObject(points: minor, color: theme.minorColor),
                 lineObject(points: major, color: theme.majorColor),

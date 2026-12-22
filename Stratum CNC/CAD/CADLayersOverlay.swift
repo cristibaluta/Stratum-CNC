@@ -47,7 +47,7 @@ private struct CADSnapOption: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .help("Snap points to the ends, middles, centers... of the drawn objects")
+            .help("Snap points to the ends, middles, centers... of the drawn objects, or to the grid")
 
             Spacer(minLength: 0)
 
@@ -73,6 +73,9 @@ private struct CADSnapOption: View {
             }
 
             Divider()
+
+            Toggle("Grid intersections", isOn: $model.snapsToGrid)
+                .help("Snap points to where the grid lines cross. Zoom in for a finer grid")
 
             Toggle("Alignment tracking", isOn: $model.snapTracking)
                 .help("Rest the cursor on a snap point, then move away: its horizontal and vertical lines snap the cursor")

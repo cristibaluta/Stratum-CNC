@@ -286,6 +286,8 @@ struct MetalCanvasView: STViewRepresentable {
     /// The pointer moved over the canvas (with where it is on the shapes' plane), or left it (nil).
     /// macOS only. Read once in `makeNSView`.
     var onHover: ((CanvasPointerEvent?) -> Void)? = nil
+    /// What a locked 2D canvas shows changed: a pan, a zoom or a resize.
+    var onViewChange: ((CanvasViewport) -> Void)? = nil
     /// The right button went down on the canvas. macOS only. Read once in `makeNSView`.
     var onRightClick: (() -> Void)? = nil
     /// The right button went down on the canvas, with where it is on the shapes' plane (nil when there is
@@ -374,6 +376,7 @@ struct MetalCanvasView: STViewRepresentable {
                 }
                 coordinator.frameReportScheduled = false
                 coordinator.updateZoomPercent()
+                coordinator.reportViewport()
                 coordinator.zoomModel?.frameRendered.send()
             }
         }
@@ -527,6 +530,8 @@ struct MetalCanvasView: STViewRepresentable {
         var isInsideSwiftUIUpdate = false
         /// A frame report is already queued for the next main-queue turn (see `onFrameRendered`).
         var frameReportScheduled = false
+        /// The last viewport given to `onViewChange`.
+        private var lastViewport: CanvasViewport?
         /// M4: id of the last `HeightmapMesh` actually uploaded to the GPU
         /// (see `updateNSView`). `nil` alongside `heightmapMesh == nil`
         /// means nothing's been uploaded yet.
@@ -1191,6 +1196,28 @@ struct MetalCanvasView: STViewRepresentable {
                 return
             }
             zoomModel.updatePercent(Double(pointsPerWorldUnit / truePointsPerWorldUnit) * 100)
+        }
+
+        /// Tells `onViewChange` what is on screen, when that changed since the last time.
+        func reportViewport() {
+            guard let onViewChange = parent.onViewChange,
+                  let camera = renderer?.camera,
+                  camera.isLocked2D,
+                  let view = metalView,
+                  view.bounds.width > 0,
+                  view.bounds.height > 0 else {
+                return
+            }
+            let halfHeight = Double(camera.distance * tan(camera.fov * 0.5))
+            let halfWidth = halfHeight * Double(view.bounds.width / view.bounds.height)
+            let viewport = CanvasViewport(center: SIMD2(Double(camera.target.x), Double(camera.target.y)),
+                                          halfSize: SIMD2(halfWidth, halfHeight),
+                                          pointsPerWorldUnit: Double(view.bounds.height) / (2 * halfHeight))
+            guard viewport != lastViewport else {
+                return
+            }
+            lastViewport = viewport
+            onViewChange(viewport)
         }
 
         /// A point on the shapes' plane (z = 0, the shapes' own coordinates) → where it is in this

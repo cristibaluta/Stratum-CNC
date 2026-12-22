@@ -39,7 +39,7 @@ private struct CADToolPicker: View {
     @ObservedObject var model: CADModel
 
     var body: some View {
-        HStack(spacing: 0) {
+        HStack(spacing: 8) {
             CADGlyphButton(kind: .pan, title: "Pan", isOn: model.tool == nil) {
                 model.tool = nil
             }
@@ -189,7 +189,7 @@ private struct CADModifyButtons: View {
     @ObservedObject var model: CADModel
 
     var body: some View {
-        HStack(spacing: 0) {
+        HStack(spacing: 8) {
             ForEach([ModifyTool.move, .copy, .rotate, .scale, .mirror]) { tool in
                 button(for: tool)
             }

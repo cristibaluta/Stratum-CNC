@@ -3,7 +3,7 @@
 //  Stratum CNC
 //
 //  The colors of the 2D CAD canvas in the light and the dark theme. Dark is the StratumCAD demo's:
-//  a dark ground, a grid with a line every 10 mm (a stronger one every 50 mm), the X axis in red and
+//  a dark ground, a grid whose spacing follows the zoom (see `CADGrid`), the X axis in red and
 //  the Y axis in green. Light is the same grid on a light ground. The colors the drawing and the
 //  rubber band are made in are for the dark ground, so `adapt` turns them to the theme.
 //

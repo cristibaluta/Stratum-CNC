@@ -45,6 +45,10 @@ struct CADCanvas: View {
                                 model.hover(nil)
                             }
                         },
+                        onViewChange: { viewport in
+                            scene.setViewport(viewport)
+                            model.zoomChanged(pixelSize: 1 / max(viewport.pointsPerWorldUnit, 1e-9))
+                        },
                         onContextClick: { pointer, show in
                             Task {
                                 await showContextMenu(at: pointer, show: show)

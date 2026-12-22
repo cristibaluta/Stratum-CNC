@@ -291,6 +291,9 @@ final class CADModel: ObservableObject {
     /// point is tracked, and its horizontal and vertical lines snap the cursor, like AutoCAD's object
     /// snap tracking. The last point clicked is always tracked. Part of snapping, so it needs `snapsToObjects`.
     @Published var snapTracking = true
+    /// Grid snapping: the cursor goes to the intersections of the grid lines on screen. Object points
+    /// and alignment crossings win over it. Part of snapping, so it needs `snapsToObjects`.
+    @Published var snapsToGrid = false
     /// The snap points the cursor rested on: tracked until the shape is finished or cancelled.
     private var trackedPoints: [SIMD2<Double>] = []
     /// The snap point the cursor is resting on, and the wait that tracks it when the cursor stays.
@@ -978,7 +981,52 @@ final class CADModel: ObservableObject {
         if snapsToObjects, let currentSnap, currentSnap.cursor.distance(to: raw) < viewPixelSize * 4 {
             return currentSnap.point
         }
+        // A click that came before the preview had its snap still lands on the grid
+        if snapsToObjects, snapsToGrid {
+            return CADGrid(pixelSize: viewPixelSize).nearest(to: raw)
+        }
         return raw
+    }
+
+    /// The zoom changed, maybe with the mouse at rest: the grid and the markers' size follow it.
+    func zoomChanged(pixelSize: Double) {
+        guard abs(pixelSize - viewPixelSize) > viewPixelSize * 1e-4 else {
+            return
+        }
+        viewPixelSize = pixelSize
+        // Only a tool in use has markers to redraw; the selection's hover is left alone
+        if !selecting && !modifyChoosingObjects && (tool != nil || modifyTool != nil) {
+            updatePreview()
+        }
+    }
+
+    /// Whether grid snapping decides where the cursor goes, given the object snap and the alignment
+    /// found there. Only `nearest` gives way to the grid; the other object snaps stay ahead of it.
+    private func gridWins(over kind: CAD.SnapKind?, aligned: CAD.TrackingResult?) -> Bool {
+        guard snapsToGrid else {
+            return false
+        }
+        if let kind, CADModel.trackableKinds.contains(kind) {
+            return false
+        }
+        if let aligned {
+            // A crossing fixes both coordinates; one line in the open leaves one for the grid
+            return aligned.lines.count == 1 && aligned.entity == nil
+        }
+        return kind == nil || kind == .nearest
+    }
+
+    /// The grid intersection next to `cursor`. On an alignment line, the coordinate the line fixes
+    /// is kept and only the other one goes to the grid.
+    private func gridPoint(for cursor: SIMD2<Double>, aligned: CAD.TrackingResult?) -> SIMD2<Double> {
+        var point = CADGrid(pixelSize: viewPixelSize).nearest(to: cursor)
+        if let line = aligned?.lines.first {
+            switch line.axis {
+            case .vertical: point.x = line.origin.x
+            case .horizontal: point.y = line.origin.y
+            }
+        }
+        return point
     }
 
     /// The cursor rests on `point` (a snap point that can be tracked), or on none (nil). When it stays on
@@ -1066,7 +1114,17 @@ final class CADModel: ObservableObject {
                     }
                     var solid: [CADVertex] = []
                     var dashed: [CADVertex] = []
-                    if let best, aligned == nil || CADModel.trackableKinds.contains(best.kind) {
+                    if gridWins(over: best?.kind, aligned: aligned) {
+                        trackDwell(on: nil)
+                        target = gridPoint(for: rawCursor, aligned: aligned)
+                        currentSnap = (cursor: rawCursor, point: target)
+                        solid += CADOverlay.crossVertices(center: target, size: size, color: CADOverlay.snapColor)
+                        for line in aligned?.lines ?? [] {
+                            dashed += CADOverlay.dashedSegmentVertices(from: line.origin,
+                                                                       to: target,
+                                                                       color: CADOverlay.trackingColor)
+                        }
+                    } else if let best, aligned == nil || CADModel.trackableKinds.contains(best.kind) {
                         // A point of an object wins over the alignment, and resting on it tracks it. The
                         // weaker snaps (nearest, tangent, perpendicular) give way to an alignment.
                         target = best.point
@@ -1376,10 +1434,11 @@ final class CADModel: ObservableObject {
                            from origin: SIMD2<Double>?) async -> (text: String,
                                                                   position: SIMD2<Double>,
                                                                   kind: CAD.SnapKind?,
+                                                                  isGrid: Bool,
                                                                   guides: [CAD.TrackingLine]) {
         // With snapping off a click is just its coordinates
         guard snapsToObjects else {
-            return (CADText.format(point), point, nil, [])
+            return (CADText.format(point), point, nil, false, [])
         }
         let click = await session.pointReference(at: point,
                                                  aperture: CAD.defaultSnapAperture,
@@ -1399,16 +1458,21 @@ final class CADModel: ObservableObject {
                                             origins: trackedPoints + (origin.map { [$0] } ?? []))
         }
 
+        if gridWins(over: kind, aligned: aligned) {
+            let onGrid = gridPoint(for: point, aligned: aligned)
+            return (CADText.format(onGrid), onGrid, nil, true, aligned?.lines ?? [])
+        }
+
         if let click, aligned == nil || kind.map({ CADModel.trackableKinds.contains($0) }) == true {
-            return (click.text, click.point, kind, [])
+            return (click.text, click.point, kind, false, [])
         }
         if let aligned {
-            return (CADText.format(aligned.point), aligned.point, nil, aligned.lines)
+            return (CADText.format(aligned.point), aligned.point, nil, false, aligned.lines)
         }
         if let click {
-            return (click.text, click.point, kind, [])
+            return (click.text, click.point, kind, false, [])
         }
-        return (CADText.format(point), point, nil, [])
+        return (CADText.format(point), point, nil, false, [])
     }
 
     /// A click of a modify tool. For the tools that work on the selection, a click first toggles objects in the
@@ -1696,11 +1760,16 @@ final class CADModel: ObservableObject {
         // Resting on a point of an object tracks it; the alignment lines of the tracked points are drawn
         // as dotted lines, and the cursor snaps to them
         trackDwell(on: snapTracking && hit.kind.map({ CADModel.trackableKinds.contains($0) }) == true ? hit.position : nil)
+        if hit.isGrid {
+            vertices += CADOverlay.crossVertices(center: hit.position, size: radius * 0.4, color: CADOverlay.snapColor)
+        }
         if !hit.guides.isEmpty {
-            vertices += CADOverlay.snapMarkerVertices(kind: .intersection,
-                                                      at: hit.position,
-                                                      size: radius * 0.4,
-                                                      color: CADOverlay.trackingColor)
+            if !hit.isGrid {
+                vertices += CADOverlay.snapMarkerVertices(kind: .intersection,
+                                                          at: hit.position,
+                                                          size: radius * 0.4,
+                                                          color: CADOverlay.trackingColor)
+            }
             for line in hit.guides {
                 dashed += CADOverlay.dashedSegmentVertices(from: line.origin,
                                                            to: hit.position,
