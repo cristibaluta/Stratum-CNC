@@ -291,7 +291,7 @@ final class CADModel: ObservableObject {
     /// point is tracked, and its horizontal and vertical lines snap the cursor, like AutoCAD's object
     /// snap tracking. The last point clicked is always tracked. Part of snapping, so it needs `snapsToObjects`.
     @Published var snapTracking = true
-    /// Grid snapping: the cursor goes to the intersections of the grid lines on screen. Object points
+    /// Grid snapping: a cursor close to an intersection of the grid lines on screen goes to it. Object points
     /// and alignment crossings win over it. Part of snapping, so it needs `snapsToObjects`.
     @Published var snapsToGrid = false
     /// The snap points the cursor rested on: tracked until the shape is finished or cancelled.
@@ -982,8 +982,8 @@ final class CADModel: ObservableObject {
             return currentSnap.point
         }
         // A click that came before the preview had its snap still lands on the grid
-        if snapsToObjects, snapsToGrid {
-            return CADGrid(pixelSize: viewPixelSize).nearest(to: raw)
+        if snapsToObjects, snapsToGrid, let onGrid = gridPoint(for: raw, aligned: nil) {
+            return onGrid
         }
         return raw
     }
@@ -1016,15 +1016,25 @@ final class CADModel: ObservableObject {
         return kind == nil || kind == .nearest
     }
 
-    /// The grid intersection next to `cursor`. On an alignment line, the coordinate the line fixes
-    /// is kept and only the other one goes to the grid.
-    private func gridPoint(for cursor: SIMD2<Double>, aligned: CAD.TrackingResult?) -> SIMD2<Double> {
-        var point = CADGrid(pixelSize: viewPixelSize).nearest(to: cursor)
+    /// The grid intersection the cursor is close enough to snap to, or nil when it is near none.
+    /// On an alignment line, the coordinate the line fixes is kept, and only the other one has to
+    /// be close to a grid line.
+    private func gridPoint(for cursor: SIMD2<Double>, aligned: CAD.TrackingResult?) -> SIMD2<Double>? {
+        let grid = CADGrid(pixelSize: viewPixelSize)
+        var point = grid.nearest(to: cursor)
+        var reached = cursor
         if let line = aligned?.lines.first {
             switch line.axis {
-            case .vertical: point.x = line.origin.x
-            case .horizontal: point.y = line.origin.y
+            case .vertical:
+                point.x = line.origin.x
+                reached.x = line.origin.x
+            case .horizontal:
+                point.y = line.origin.y
+                reached.y = line.origin.y
             }
+        }
+        guard reached.distance(to: point) <= grid.snapRadius(pixelSize: viewPixelSize) else {
+            return nil
         }
         return point
     }
@@ -1114,9 +1124,10 @@ final class CADModel: ObservableObject {
                     }
                     var solid: [CADVertex] = []
                     var dashed: [CADVertex] = []
-                    if gridWins(over: best?.kind, aligned: aligned) {
+                    if gridWins(over: best?.kind, aligned: aligned),
+                       let onGrid = gridPoint(for: rawCursor, aligned: aligned) {
                         trackDwell(on: nil)
-                        target = gridPoint(for: rawCursor, aligned: aligned)
+                        target = onGrid
                         currentSnap = (cursor: rawCursor, point: target)
                         solid += CADOverlay.crossVertices(center: target, size: size, color: CADOverlay.snapColor)
                         for line in aligned?.lines ?? [] {
@@ -1458,8 +1469,8 @@ final class CADModel: ObservableObject {
                                             origins: trackedPoints + (origin.map { [$0] } ?? []))
         }
 
-        if gridWins(over: kind, aligned: aligned) {
-            let onGrid = gridPoint(for: point, aligned: aligned)
+        if gridWins(over: kind, aligned: aligned),
+           let onGrid = gridPoint(for: point, aligned: aligned) {
             return (CADText.format(onGrid), onGrid, nil, true, aligned?.lines ?? [])
         }
 

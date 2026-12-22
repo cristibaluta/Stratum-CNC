@@ -75,7 +75,7 @@ private struct CADSnapOption: View {
             Divider()
 
             Toggle("Grid intersections", isOn: $model.snapsToGrid)
-                .help("Snap points to where the grid lines cross. Zoom in for a finer grid")
+                .help("Snap points to where the grid lines cross, when the cursor is close. Zoom in for a finer grid")
 
             Toggle("Alignment tracking", isOn: $model.snapTracking)
                 .help("Rest the cursor on a snap point, then move away: its horizontal and vertical lines snap the cursor")

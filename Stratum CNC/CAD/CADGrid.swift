@@ -17,6 +17,8 @@ struct CADGrid: Equatable {
 
     /// The closest two lines get on screen, in points, before the next coarser step is used.
     private static let minSpacing = 12.0
+    /// How close, in screen points, the cursor has to be to an intersection to snap to it.
+    private static let snapDistance = 5.0
 
     /// `pixelSize` is the model units (mm) per screen point. The steps are ... 0.1, 0.5, 1, 5, 10,
     /// 50 ... mm. Each one divides the next, so zooming in only adds lines and never moves them.
@@ -39,5 +41,11 @@ struct CADGrid: Equatable {
     func nearest(to point: SIMD2<Double>) -> SIMD2<Double> {
         SIMD2((point.x / step).rounded() * step,
               (point.y / step).rounded() * step)
+    }
+
+    /// How far (mm) from an intersection the cursor still snaps to it. Never more than a quarter
+    /// of the step, so there is always free room between two lines that are close on screen.
+    func snapRadius(pixelSize: Double) -> Double {
+        min(Self.snapDistance * pixelSize, step / 4)
     }
 }
