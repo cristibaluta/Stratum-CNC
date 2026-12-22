@@ -5,7 +5,8 @@
 //  The 2D CAD screen: the shared Metal canvas locked in 2D (`CADCanvas`) with the legend at its
 //  bottom-left, where the other canvases have theirs, the options of the picked shape tool at its
 //  top-left and the zoom buttons at its bottom-right. The tools themselves are in the title bar
-//  (`CADBarItems`). Drag pans, the scroll wheel zooms towards the cursor.
+//  (`CADBarItems`). Drag pans, the scroll wheel zooms towards the cursor. The constraints of the drawing
+//  are badges over the canvas (`CADConstraintsOverlay`): click one to select it, Delete to remove it.
 //
 
 import SwiftUI
@@ -19,6 +20,9 @@ struct CADView: View {
         CADCanvas(model: model)
             .onDeleteCommand {
                 model.deleteSelection()
+            }
+            .overlay {
+                CADConstraintsOverlay(model: model)
             }
             .overlay(alignment: .top) {
                 if let message = model.errorMessage {
@@ -37,6 +41,9 @@ struct CADView: View {
             .overlay(alignment: .topLeading) {
                 if let tool = model.tool {
                     CADToolPanel(model: model, tool: tool)
+                        .padding(12)
+                } else if let constraintTool = model.constraintTool {
+                    CADConstraintPanel(model: model, tool: constraintTool)
                         .padding(12)
                 } else if model.selecting || model.modifyTool != nil {
                     CADSelectPanel(model: model)

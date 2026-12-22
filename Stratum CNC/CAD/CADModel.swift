@@ -128,6 +128,9 @@ final class CADModel: ObservableObject {
             if tool != nil && modifyTool != nil {
                 modifyTool = nil
             }
+            if tool != nil && constraintTool != nil {
+                constraintTool = nil
+            }
         }
     }
     /// The modify tool of the title bar. Move, Copy, Rotate, Scale and Mirror work on the selection: with
@@ -140,6 +143,7 @@ final class CADModel: ObservableObject {
             if modifyTool != nil {
                 tool = nil
                 selecting = false
+                constraintTool = nil
             }
             modifyChoosing = false
             cancelDrawing()
@@ -160,6 +164,7 @@ final class CADModel: ObservableObject {
             if selecting {
                 tool = nil
                 modifyTool = nil
+                constraintTool = nil
             }
             cancelDrawing()
             readout.pick = nil
@@ -276,6 +281,50 @@ final class CADModel: ObservableObject {
     @Published var gearBacklash = 0.0
     /// The diameter of the hole in the middle, 0 for none.
     @Published var gearBore = 0.0
+
+    // Constraints (see `CADModel+Constraints.swift`).
+    /// The constraint or dimension tool of the title bar. The clicks pick the points and objects it holds.
+    @Published var constraintTool: ConstraintTool? {
+        didSet {
+            guard constraintTool != oldValue else {
+                return
+            }
+            if constraintTool != nil {
+                tool = nil
+                modifyTool = nil
+                selecting = false
+            }
+            cancelDrawing()
+            readout.pick = nil
+        }
+    }
+    /// The points and objects clicked so far by the constraint tool.
+    @Published var constraintPicks: [ConstraintPick] = []
+    /// Why the last click of the constraint tool was not taken.
+    @Published var constraintError: String?
+    /// The legend's option: the badges and dimensions of the constraints, and the geometry they hold completely in green.
+    @Published var showsConstraints = true {
+        didSet {
+            Task {
+                await refresh()
+            }
+        }
+    }
+    /// The badges over the canvas, as of the last refresh.
+    @Published var constraintMarks: [ConstraintMark] = []
+    /// The constraints picked by clicking their badges. Delete removes them.
+    @Published var selectedConstraints: Set<CAD.ID> = []
+    /// The constraints a refused constraint was in conflict with, in red until the next command.
+    @Published var conflictingConstraints: Set<CAD.ID> = []
+    /// The dimension whose value is being typed.
+    @Published var editingDimension: CAD.ID?
+    /// The degrees of freedom left in the drawing, nil while it has no constraints.
+    @Published var degreesOfFreedom: Int?
+    /// Drawing commands add the constraints their input implies (`INFER`).
+    @Published var infersConstraints = false
+    /// The constraints of the drawing as of the last refresh, for the value editor.
+    var latestConstraints: [CAD.ID: CAD.Constraint] = [:]
+    var constraintHoverGeneration = 0
 
     /// The pick distance of the selecting and the modify tools, in screen points.
     static let pickAperture = CAD.defaultPickAperture
@@ -442,7 +491,7 @@ final class CADModel: ObservableObject {
     /// Runs one command and records it in the history. Returns what the session answered, nil for UNDO and REDO.
     /// With `showsErrors` off a refused command is only in the history, not in the red banner over the canvas.
     @discardableResult
-    private func send(_ command: String, showsErrors: Bool = true) async -> CommandResult? {
+    func send(_ command: String, showsErrors: Bool = true) async -> CommandResult? {
         let action = session.registry.command(named: Self.commandName(of: command))?.action
 
         // UNDO and REDO typed in the command line move along the timeline like the buttons do
@@ -458,6 +507,8 @@ final class CADModel: ObservableObject {
         let revisionBefore = await session.snapshot().revision
         let result = await session.execute(command)
         log.append(command)
+        // A refused constraint names the ones it clashes with; they are shown in red until the next command
+        conflictingConstraints = Set(result.conflicts)
         guard result.succeeded else {
             history.append(CADHistoryEntry(command: command, succeeded: false, messages: result.messages))
             trimHistory()
@@ -545,6 +596,8 @@ final class CADModel: ObservableObject {
         let snapshot = await session.snapshot()
         let batch = snapshot.renderBatch(pixelSize: CADDraw.flattenPixelSize, origin: .zero)
         var batches = CADDraw.lineBatches(from: batch)
+        // The constraints: the geometry they hold completely, the dimension lines and the badges
+        batches += await refreshConstraints(in: snapshot)
         // The selected objects are drawn again over the document, in blue
         selection = selection.pruned(in: snapshot.document)
         if !selection.isEmpty {
@@ -698,6 +751,10 @@ final class CADModel: ObservableObject {
     func hover(_ point: SIMD2<Double>?) {
         cursor = point
         readout.point = point
+        if let constraintTool {
+            updateConstraintHover(constraintTool, at: point)
+            return
+        }
         if selecting || modifyChoosingObjects {
             updateSelectHover()
         } else {
@@ -718,11 +775,16 @@ final class CADModel: ObservableObject {
             clickModify(modifyTool, rawPoint)
             return
         }
+        if let constraintTool {
+            clickConstraint(constraintTool, rawPoint)
+            return
+        }
         guard let tool else {
             // Panning: a click that did not drag deselects
             if !selection.isEmpty {
                 clearSelection()
             }
+            selectedConstraints = []
             return
         }
         let point = snappedPoint(for: rawPoint)
@@ -764,6 +826,12 @@ final class CADModel: ObservableObject {
     func finish(close: Bool = false) async {
         if let modifyTool {
             await finishModify(modifyTool)
+            return
+        }
+        if let constraintTool {
+            // A right click starts the constraint again
+            cancelDrawing()
+            updateConstraintHover(constraintTool, at: cursor)
             return
         }
         guard tool == .line || tool == .polyline || tool == .spline, pending.count >= 2 else {
@@ -884,6 +952,8 @@ final class CADModel: ObservableObject {
         cornerEdit = nil
         cornerError = nil
         draggedHandle = nil
+        constraintPicks = []
+        constraintError = nil
         previewBatches = []
         setCommandText(writtenCommandText())
     }
@@ -1360,6 +1430,9 @@ final class CADModel: ObservableObject {
     private func clickSelect(_ point: SIMD2<Double>, combine: CAD.SelectionCombine? = nil) {
         let pixelSize = viewPixelSize
         let how = combine ?? selectCombine
+        if how == .replace {
+            selectedConstraints = []
+        }
         Task {
             let snapshot = await session.snapshot()
             if let corner = selectCorner {
@@ -1378,24 +1451,26 @@ final class CADModel: ObservableObject {
         }
     }
 
-    /// True when the Delete key and the Delete button have something to do: objects are selected and no shape
-    /// is half drawn, where the keys belong to the drawing.
+    /// True when the Delete key and the Delete button have something to do: objects or constraints are selected
+    /// and no shape is half drawn, where the keys belong to the drawing.
     var canDeleteSelection: Bool {
-        !selection.isEmpty && pending.isEmpty && cornerEdit == nil
+        (!selection.isEmpty || !selectedConstraints.isEmpty) && pending.isEmpty && cornerEdit == nil
     }
 
-    /// Erases the selected objects with the library's ERASE, which is one undo step. The selection is cleared
+    /// Erases the selected objects and constraints with the library's ERASE, which is one undo step. The selection is cleared
     /// when it worked; when it did not (objects on a locked layer) it stays and the error is shown. The command
     /// text is left alone, as the user may be typing.
     func deleteSelection() {
         guard canDeleteSelection else {
             return
         }
-        let command = "ERASE " + selection.references
+        let references = [selection.references] + selectedConstraints.sorted().map { "#\($0)" }
+        let command = "ERASE " + references.filter { !$0.isEmpty }.joined(separator: " ")
         Task {
             let result = await send(command)
             if result?.succeeded == true {
                 selection.clear()
+                selectedConstraints = []
             }
             await refresh()
             updatePreview()

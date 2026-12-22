@@ -4,7 +4,7 @@
 //
 //  The legend of the 2D CAD canvas: the same list the controller and CAM canvases have
 //  (`CanvasLayersList`), with the layers the 2D CAD canvas draws (only the background for now) and,
-//  under them, the snapping option.
+//  under them, the snapping option and the constraints option.
 //
 
 import SwiftUI
@@ -18,7 +18,45 @@ struct CADLayersOverlay: View {
         CanvasLayersList(layers: model.layers,
                          isVisible: { model.isVisible($0) },
                          setVisible: { model.setVisible($0, $1) },
-                         footer: AnyView(CADSnapOption(model: model)))
+                         footer: AnyView(footer))
+    }
+
+    private var footer: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            CADSnapOption(model: model)
+            CADConstraintsOption(model: model)
+        }
+    }
+}
+
+/// Shows or hides the badges and dimensions of the constraints, and the green of the geometry they hold
+/// completely. Under it, how many degrees of freedom the drawing has left.
+private struct CADConstraintsOption: View {
+
+    @ObservedObject var model: CADModel
+
+    private var tint: Color {
+        Color(canvasColor: CADConstraintLayout.constrainedColor)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Button {
+                model.showsConstraints.toggle()
+            } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: model.showsConstraints ? "checkmark.square.fill" : "square")
+                    Text("Constraints")
+                        .font(.caption)
+                }
+                .foregroundStyle(tint)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help("Show the constraints and dimensions of the drawing")
+
+            CADFreedomLabel(model: model)
+        }
     }
 }
 

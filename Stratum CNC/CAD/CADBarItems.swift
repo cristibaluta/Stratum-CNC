@@ -3,8 +3,8 @@
 //  Stratum CNC
 //
 //  The tools of the 2D CAD title bar, as in the StratumCAD demo, in one row in the middle: Pan and the
-//  shapes to draw, Select, and the tools that change what is drawn, in three groups with only a
-//  divider and some spacing between them, and no background. Related tools share one
+//  shapes to draw, Select, the tools that change what is drawn, and the constraints and dimensions (one
+//  submenu), in four groups with only a divider and some spacing between them, and no background. Related tools share one
 //  button, which opens them in a popover without animation (`instantPopover`). The
 //  icons are drawn in code after the AutoCAD ribbon (`CADGlyphs.swift`). The Parameters button is at
 //  the right end of the bar (`CADParametersView.swift`).
@@ -24,6 +24,8 @@ struct CADBarItems: ToolbarContent {
                 CADSelectButton(model: model)
                 CADBarDivider()
                 CADModifyButtons(model: model)
+                CADBarDivider()
+                CADConstraintButtons(model: model)
             }
         }
         // At the right end of the title bar
@@ -227,5 +229,29 @@ private struct CADModifyButtons: View {
     /// Picking the tool that is in use turns it off.
     private func pick(_ tool: ModifyTool) {
         model.modifyTool = model.modifyTool == tool ? nil : tool
+    }
+}
+
+/// The constraint tools: the geometric constraints and the dimensions, all in one submenu so the bar fits
+/// narrow windows.
+private struct CADConstraintButtons: View {
+
+    @ObservedObject var model: CADModel
+
+    var body: some View {
+        CADGroupButton(items: group(ConstraintTool.geometric + ConstraintTool.dimensions))
+    }
+
+    private func group(_ tools: [ConstraintTool]) -> [CADGroupItem] {
+        tools.map { tool in
+            CADGroupItem(kind: tool.glyph, title: tool.title, isOn: model.constraintTool == tool) {
+                pick(tool)
+            }
+        }
+    }
+
+    /// Picking the tool that is in use turns it off.
+    private func pick(_ tool: ConstraintTool) {
+        model.constraintTool = model.constraintTool == tool ? nil : tool
     }
 }
