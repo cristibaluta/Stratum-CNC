@@ -4,7 +4,7 @@
 //
 //  The legend of the 2D CAD canvas: the same list the controller and CAM canvases have
 //  (`CanvasLayersList`), with the layers the 2D CAD canvas draws (only the background for now) and,
-//  under them, the snapping option and the constraints option.
+//  under them, the snapping option, the dimensions option and the constraints option.
 //
 
 import SwiftUI
@@ -24,8 +24,35 @@ struct CADLayersOverlay: View {
     private var footer: some View {
         VStack(alignment: .leading, spacing: 6) {
             CADSnapOption(model: model)
+            CADDimensionsOption(model: model)
             CADConstraintsOption(model: model)
         }
+    }
+}
+
+/// Shows or hides the sizes of the drawn objects. The shape being drawn always shows its sizes.
+private struct CADDimensionsOption: View {
+
+    @ObservedObject var model: CADModel
+
+    private var tint: Color {
+        Color(canvasColor: CADDraw.liveDimensionColor)
+    }
+
+    var body: some View {
+        Button {
+            model.showsDimensions.toggle()
+        } label: {
+            HStack(spacing: 6) {
+                Image(systemName: model.showsDimensions ? "checkmark.square.fill" : "square")
+                Text("Dimensions")
+                    .font(.caption)
+            }
+            .foregroundStyle(tint)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help("Show the sizes of the drawn objects: the length of each line, the diameter of each circle, the radius of each arc")
     }
 }
 

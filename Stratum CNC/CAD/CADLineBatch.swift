@@ -37,6 +37,30 @@ enum CADDraw {
     static let flattenPixelSize = 0.05
     /// Width of the lines of the selected objects, in points on screen.
     static let selectedLineWidth: Float = 2
+    /// The live dimensions of the shape being drawn.
+    static let liveDimensionColor = SIMD4<Float>(0.72, 0.84, 1.0, 1)
+    /// The sizes of the drawn objects, shown with the legend's Dimensions option.
+    static let objectDimensionColor = SIMD4<Float>(0.58, 0.63, 0.7, 1)
+
+    /// The dimension runs of a `CAD.RenderBatch` (lines, arrow outlines and the strokes of the text) as one
+    /// batch of lines in `color`. The filled arrow triangles are left out: the outlines are drawn.
+    static func dimensionBatches(from batch: CAD.RenderBatch, color: SIMD4<Float>) -> [CADLineBatch] {
+        var vertices: [CADVertex] = []
+        for run in batch.dimensions {
+            var i = run.indexRange.lowerBound
+            while i + 1 < run.indexRange.upperBound {
+                let a = batch.vertices[Int(batch.indices[i])]
+                let b = batch.vertices[Int(batch.indices[i + 1])]
+                vertices.append(CADVertex(position: SIMD3<Float>(a.x, a.y, 0), color: color))
+                vertices.append(CADVertex(position: SIMD3<Float>(b.x, b.y, 0), color: color))
+                i += 2
+            }
+        }
+        guard !vertices.isEmpty else {
+            return []
+        }
+        return [CADLineBatch(vertices: vertices)]
+    }
 
     /// AutoCAD colour indices 1 to 7 on a dark background; anything else is a neutral grey.
     static func color(_ c: CAD.Color) -> SIMD4<Float> {

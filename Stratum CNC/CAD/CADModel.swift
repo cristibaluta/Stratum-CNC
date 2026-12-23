@@ -96,6 +96,13 @@ final class CADModel: ObservableObject {
     // What the canvas draws.
     @Published private(set) var documentBatches: [CADLineBatch] = []
     @Published private(set) var documentRevision = 0
+    /// The drawing as of the last refresh, without the sizes of the objects.
+    private var drawingBatches: [CADLineBatch] = []
+    /// The sizes of the objects (`showsDimensions`), laid out for the zoom `dimensionsPixelSize`.
+    private var objectDimensionBatches: [CADLineBatch] = []
+    private var dimensionsPixelSize = 0.0
+    /// Lays the sizes out again once the zoom has stopped changing for a moment.
+    private var dimensionsTask: Task<Void, Never>?
     @Published private(set) var errorMessage: String?
     /// Every command sent so far, oldest first. The command line shows it in its expanded view.
     @Published private(set) var history: [CADHistoryEntry] = []
@@ -312,6 +319,18 @@ final class CADModel: ObservableObject {
     }
     /// The badges over the canvas, as of the last refresh.
     @Published var constraintMarks: [ConstraintMark] = []
+    /// The legend's option: the sizes of the drawn objects (the length of a line, the diameter of a circle, the
+    /// radius of an arc). The shape being drawn always shows its sizes, whatever this is.
+    @Published var showsDimensions = false {
+        didSet {
+            guard showsDimensions != oldValue else {
+                return
+            }
+            Task {
+                await updateObjectDimensions()
+            }
+        }
+    }
     /// The constraints picked by clicking their badges. Delete removes them.
     @Published var selectedConstraints: Set<CAD.ID> = []
     /// The constraints a refused constraint was in conflict with, in red until the next command.
@@ -607,8 +626,9 @@ final class CADModel: ObservableObject {
             batches += CADDraw.lineBatches(from: selected, color: CADOverlay.selectedColor,
                                            lineWidth: CADDraw.selectedLineWidth)
         }
-        documentBatches = batches
-        documentRevision += 1
+        drawingBatches = batches
+        objectDimensionBatches = objectDimensions(in: snapshot)
+        publishDocument()
         latestDocument = snapshot.document
         isDocumentStale = false
         canUndo = await session.canUndo
@@ -616,6 +636,33 @@ final class CADModel: ObservableObject {
         let global = await session.globalParameters
         latestParameters = global
         parameters = global.all.map { CADParameterRow(parameter: $0, quantity: global.value(of: $0.name)) }
+    }
+
+    /// Hands the canvas the drawing with the sizes of the objects over it.
+    private func publishDocument() {
+        documentBatches = drawingBatches + objectDimensionBatches
+        documentRevision += 1
+    }
+
+    /// The sizes of the drawn objects at the current zoom, or nothing with the legend's option off. Their text
+    /// and arrows keep their size on screen, so they are laid out for the zoom.
+    private func objectDimensions(in snapshot: CAD.Snapshot) -> [CADLineBatch] {
+        guard showsDimensions else {
+            return []
+        }
+        dimensionsPixelSize = viewPixelSize
+        let context = CAD.LiveDimensionContext(style: .standard,
+                                               pixelSize: viewPixelSize,
+                                               units: snapshot.document.header.units)
+        let batch = snapshot.objectDimensionBatch(context: context)
+        return CADDraw.dimensionBatches(from: batch, color: CADDraw.objectDimensionColor)
+    }
+
+    /// Lays out the sizes of the objects again (the option or the zoom changed), without redrawing the rest.
+    func updateObjectDimensions() async {
+        let snapshot = await session.snapshot()
+        objectDimensionBatches = objectDimensions(in: snapshot)
+        publishDocument()
     }
 
     // MARK: - Saving and loading
@@ -1065,6 +1112,17 @@ final class CADModel: ObservableObject {
             return
         }
         viewPixelSize = pixelSize
+        // The sizes of the objects keep their size on screen: laid out again once the zoom settles
+        if showsDimensions && abs(pixelSize - dimensionsPixelSize) > dimensionsPixelSize * 0.01 {
+            dimensionsTask?.cancel()
+            dimensionsTask = Task { [weak self] in
+                try? await Task.sleep(nanoseconds: 40_000_000)
+                guard !Task.isCancelled, let self else {
+                    return
+                }
+                await self.updateObjectDimensions()
+            }
+        }
         // Only a tool in use has markers to redraw; the selection's hover is left alone
         if !selecting && !modifyChoosingObjects && (tool != nil || modifyTool != nil) {
             updatePreview()
@@ -1254,12 +1312,15 @@ final class CADModel: ObservableObject {
                     previewBatches = marker
                     continue
                 }
-                let result = await session.preview(command, pixelSize: CADDraw.flattenPixelSize)
+                let result = await session.preview(command,
+                                                   pixelSize: CADDraw.flattenPixelSize,
+                                                   dimensionPixelSize: viewPixelSize)
                 guard token == generation else {
                     continue
                 }
                 let rubberBand = result.succeeded
                     ? CADDraw.lineBatches(from: result.batch, color: CADDraw.previewColor)
+                        + CADDraw.dimensionBatches(from: result.liveDimensionBatch, color: CADDraw.liveDimensionColor)
                     : []
                 previewBatches = rubberBand + marker
             }
@@ -1279,12 +1340,16 @@ final class CADModel: ObservableObject {
             candidates.append(typed + " " + CADText.format(cursor))
         }
         for candidate in candidates {
-            let result = await session.preview(candidate, pixelSize: CADDraw.flattenPixelSize)
+            let result = await session.preview(candidate,
+                                               pixelSize: CADDraw.flattenPixelSize,
+                                               dimensionPixelSize: viewPixelSize)
             guard token == generation else {
                 return
             }
             if result.succeeded {
-                previewBatches = CADDraw.lineBatches(from: result.batch, color: CADDraw.previewColor) + marker
+                previewBatches = CADDraw.lineBatches(from: result.batch, color: CADDraw.previewColor)
+                    + CADDraw.dimensionBatches(from: result.liveDimensionBatch, color: CADDraw.liveDimensionColor)
+                    + marker
                 return
             }
         }
