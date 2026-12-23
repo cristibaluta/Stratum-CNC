@@ -604,7 +604,8 @@ final class CADModel: ObservableObject {
             let selected = snapshot.renderBatch(pixelSize: CADDraw.flattenPixelSize,
                                                 origin: .zero,
                                                 entities: selection.ids)
-            batches += CADDraw.lineBatches(from: selected, color: CADOverlay.selectedColor)
+            batches += CADDraw.lineBatches(from: selected, color: CADOverlay.selectedColor,
+                                           lineWidth: CADDraw.selectedLineWidth)
         }
         documentBatches = batches
         documentRevision += 1

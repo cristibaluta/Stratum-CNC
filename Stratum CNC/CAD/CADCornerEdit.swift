@@ -253,7 +253,8 @@ extension CADModel {
         let lines = snapshot.renderBatch(pixelSize: CADDraw.flattenPixelSize,
                                          origin: .zero,
                                          entities: Set([edit.a.entity, edit.b.entity].compactMap { $0 }))
-        batches += CADDraw.lineBatches(from: lines, color: CADOverlay.selectedColor)
+        batches += CADDraw.lineBatches(from: lines, color: CADOverlay.selectedColor,
+                                       lineWidth: CADDraw.selectedLineWidth)
         if result.succeeded {
             batches += CADDraw.lineBatches(from: result.batch, color: CADDraw.previewColor)
         }

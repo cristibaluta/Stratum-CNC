@@ -154,13 +154,15 @@ final class CADSceneModel: ObservableObject {
         return colors.map { color in
             lineObject(points: pointsByColor[color] ?? [],
                        color: color,
-                       isDashed: batch.isDashed)
+                       isDashed: batch.isDashed,
+                       lineWidth: batch.lineWidth)
         }
     }
 
     private func lineObject(points: [SIMD3<Float>],
                             color: SIMD4<Float>,
-                            isDashed: Bool = false) -> RenderObject {
+                            isDashed: Bool = false,
+                            lineWidth: Float = 0) -> RenderObject {
         // Not hidden behind anything: the renderer's second pass would draw a line that has another
         // one over it again, in its own color, on top of that one.
         RenderObject(points: points,
@@ -168,6 +170,7 @@ final class CADSceneModel: ObservableObject {
                      primitive: .lineList,
                      isDashed: isDashed,
                      dashLength: Self.dashLength,
+                     lineWidth: lineWidth,
                      hiddenLineStyle: .omitted)
     }
 

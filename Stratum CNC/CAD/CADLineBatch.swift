@@ -22,6 +22,8 @@ struct CADLineBatch {
     var vertices: [CADVertex]
     var isDashed = false
     var dashLength: Float = 3
+    /// Width in points on screen; 0 is the usual 1px hairline.
+    var lineWidth: Float = 0
 }
 
 enum CADDraw {
@@ -33,6 +35,8 @@ enum CADDraw {
     static let pointMarkerSize: Float = 1.5
     /// Model units per pixel the circles are flattened for.
     static let flattenPixelSize = 0.05
+    /// Width of the lines of the selected objects, in points on screen.
+    static let selectedLineWidth: Float = 2
 
     /// AutoCAD colour indices 1 to 7 on a dark background; anything else is a neutral grey.
     static func color(_ c: CAD.Color) -> SIMD4<Float> {
@@ -53,7 +57,8 @@ enum CADDraw {
     /// Pass `color` to draw everything in it (the preview) instead of the color of each run.
     static func lineBatches(from batch: CAD.RenderBatch,
                             color override: SIMD4<Float>? = nil,
-                            dashLength: Float = 3) -> [CADLineBatch] {
+                            dashLength: Float = 3,
+                            lineWidth: Float = 0) -> [CADLineBatch] {
 
         var solid: [CADVertex] = []
         var dashed: [CADVertex] = []
@@ -91,10 +96,10 @@ enum CADDraw {
 
         var out: [CADLineBatch] = []
         if !solid.isEmpty {
-            out.append(CADLineBatch(vertices: solid))
+            out.append(CADLineBatch(vertices: solid, lineWidth: lineWidth))
         }
         if !dashed.isEmpty {
-            out.append(CADLineBatch(vertices: dashed, isDashed: true, dashLength: dashLength))
+            out.append(CADLineBatch(vertices: dashed, isDashed: true, dashLength: dashLength, lineWidth: lineWidth))
         }
         return out
     }
