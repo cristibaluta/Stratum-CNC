@@ -29,6 +29,16 @@ enum CADText {
         "LINE " + points.map { format($0) }.joined(separator: " ")
     }
 
+    /// The ARC command for the three clicked points of an arc tool, in the order that tool takes them.
+    static func arcCommand(_ tool: DrawTool, _ points: [SIMD2<Double>]) -> String {
+        let text = points.map { format($0) }
+        switch tool {
+        case .arcStartCenterEnd: return "ARC \(text[0]) C \(text[1]) \(text[2])"
+        case .arcCenterStartEnd: return "ARC C " + text.joined(separator: " ")
+        default: return "ARC " + text.joined(separator: " ")
+        }
+    }
+
     static func splineCommand(_ points: [SIMD2<Double>]) -> String {
         "SPLINE " + points.map { format($0) }.joined(separator: " ")
     }

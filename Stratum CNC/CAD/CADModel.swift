@@ -258,11 +258,6 @@ final class CADModel: ObservableObject {
             refreshCommandText()
         }
     }
-    @Published var arcMode = ArcMode.threePoints {
-        didSet {
-            refreshCommandText()
-        }
-    }
     /// The polyline tool: the segments clicked from now on are arcs tangent to the previous segment.
     @Published var polylineArcs = false
     @Published var slotWidth = 10.0
@@ -967,22 +962,19 @@ final class CADModel: ObservableObject {
             return "GEAR \(CADText.format(gearModule)) \(gearTeeth) "
         case .point:
             return "POINT "
-        case .arc:
-            switch arcMode {
-            case .threePoints:
-                return "ARC " + points
-            case .startCenterEnd:
-                var text = "ARC "
-                if pending.count > 0 {
-                    text += CADText.format(pending[0]) + " "
-                }
-                if pending.count > 1 {
-                    text += "C " + CADText.format(pending[1]) + " "
-                }
-                return text
-            case .centerStartEnd:
-                return "ARC C " + points
+        case .arcThreePoints:
+            return "ARC " + points
+        case .arcStartCenterEnd:
+            var text = "ARC "
+            if pending.count > 0 {
+                text += CADText.format(pending[0]) + " "
             }
+            if pending.count > 1 {
+                text += "C " + CADText.format(pending[1]) + " "
+            }
+            return text
+        case .arcCenterStartEnd:
+            return "ARC C " + points
         }
     }
 
@@ -1082,7 +1074,7 @@ final class CADModel: ObservableObject {
                 return nil
             }
             return "CIRCLE \(CADText.format(points[0])) \(CADText.format(radius))"
-        case .arc:
+        case .arcThreePoints, .arcStartCenterEnd, .arcCenterStartEnd:
             // With two points so far the rubber band is the line to the cursor.
             if points.count == 2 {
                 return CADText.lineCommand(points)
@@ -1090,7 +1082,7 @@ final class CADModel: ObservableObject {
             guard points.count == 3 else {
                 return nil
             }
-            return arcMode.command(points)
+            return CADText.arcCommand(tool, points)
         }
     }
 

@@ -14,7 +14,8 @@ enum CADGlyphKind {
     // Navigation and selection
     case pan, select
     // Draw
-    case line, polyline, rectangle, polygon, slot, gear, point, circle, arc, spline
+    case line, polyline, rectangle, polygon, slot, gear, point, circle, spline
+    case arcThreePoints, arcStartCenterEnd, arcCenterStartEnd
     // Modify
     case move, copy, rotate, scale, mirror, rectangularPattern, circularPattern, offset, trim, extend, fillet, chamfer, erase
     // Constraints
@@ -36,7 +37,9 @@ extension DrawTool {
         case .gear: .gear
         case .point: .point
         case .circle: .circle
-        case .arc: .arc
+        case .arcThreePoints: .arcThreePoints
+        case .arcStartCenterEnd: .arcStartCenterEnd
+        case .arcCenterStartEnd: .arcCenterStartEnd
         case .spline: .spline
         }
     }
@@ -206,6 +209,25 @@ private struct CADGlyphPainter {
                      with: .color(CADGlyphPainter.accent))
     }
 
+    /// The outline of a grip, for the points of a tool that are clicked after the first one.
+    private func hollowGrip(_ x: CGFloat, _ y: CGFloat) {
+        let r = side * 0.07 - lineWidth / 2
+        let square = Path(CGRect(x: x * side - r, y: y * side - r, width: r * 2, height: r * 2))
+        // Clears the curve that ends here, so the inside of the grip shows what is behind the icon
+        var eraser = context
+        eraser.blendMode = .destinationOut
+        eraser.fill(square, with: .color(.black))
+        blue(square)
+    }
+
+    /// The curve that the three arc tools share.
+    private func drawArcCurve() {
+        var path = Path()
+        path.move(to: p(0.15, 0.85))
+        path.addQuadCurve(to: p(0.85, 0.15), control: p(0.20, 0.20))
+        ink(path)
+    }
+
     // MARK: - Glyphs
 
     func draw(_ kind: CADGlyphKind) {
@@ -259,14 +281,24 @@ private struct CADGlyphPainter {
             ink(Path(ellipseIn: CGRect(x: 0.14 * side, y: 0.14 * side, width: 0.72 * side, height: 0.72 * side)))
             grip(0.5, 0.5)
             grip(0.86, 0.5)
-        case .arc:
-            var path = Path()
-            path.move(to: p(0.15, 0.85))
-            path.addQuadCurve(to: p(0.85, 0.15), control: p(0.20, 0.20))
-            ink(path)
+        case .arcThreePoints:
+            // The three clicks are all on the arc: its start, a point on it and its end.
+            drawArcCurve()
             grip(0.15, 0.85)
             grip(0.35, 0.35)
             grip(0.85, 0.15)
+        case .arcStartCenterEnd:
+            // The filled grip is the first click: the start.
+            drawArcCurve()
+            grip(0.85, 0.15)
+            hollowGrip(0.85, 0.85)
+            hollowGrip(0.15, 0.85)
+        case .arcCenterStartEnd:
+            // The filled grip is the first click: the center.
+            drawArcCurve()
+            grip(0.85, 0.85)
+            hollowGrip(0.85, 0.15)
+            hollowGrip(0.15, 0.85)
         case .spline:
             let points = (0...24).map { i -> CGPoint in
                 let t = CGFloat(i) / 24

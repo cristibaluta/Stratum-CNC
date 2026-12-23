@@ -5,7 +5,7 @@
 //  The tools of the 2D CAD title bar, as in the StratumCAD demo, in one row in the middle: Pan and the
 //  shapes to draw, Select, the tools that change what is drawn, and the constraints and dimensions (one
 //  submenu), in four groups with only a divider and some spacing between them, and no background. Related tools share one
-//  button, which opens them in a popover without animation (`instantPopover`). The
+//  button: its icon picks a tool and its triangle opens them in a popover without animation (`instantPopover`). The
 //  icons are drawn in code after the AutoCAD ribbon (`CADGlyphs.swift`). The Parameters button is at
 //  the right end of the bar (`CADParametersView.swift`).
 //
@@ -54,16 +54,19 @@ private struct CADToolPicker: View {
                 .help(tool.title)
             }
 
-            CADGroupButton(items: groupedShapes)
+            CADGroupButton(name: "Arc", items: group(CADToolPicker.arcTools))
+
+            CADGroupButton(items: group(CADToolPicker.groupedTools))
         }
     }
 
     /// The shapes with a button of their own, in the order of the bar.
-    private static let barTools: [DrawTool] = [.point, .line, .rectangle, .circle, .arc]
+    private static let barTools: [DrawTool] = [.point, .line, .rectangle, .circle]
+    private static let arcTools: [DrawTool] = [.arcThreePoints, .arcStartCenterEnd, .arcCenterStartEnd]
+    private static let groupedTools: [DrawTool] = [.polyline, .polygon, .gear, .spline, .slot]
 
-    private var groupedShapes: [CADGroupItem] {
-        let tools: [DrawTool] = [.polyline, .polygon, .gear, .spline, .slot]
-        return tools.map { tool in
+    private func group(_ tools: [DrawTool]) -> [CADGroupItem] {
+        tools.map { tool in
             CADGroupItem(kind: tool.glyph, title: tool.title, isOn: model.tool == tool) {
                 model.tool = tool
             }
@@ -80,10 +83,12 @@ private struct CADGroupItem {
     let pick: () -> Void
 }
 
-/// One button for the tools of a submenu. It shows the one that is in use, or was picked last, and a
-/// small triangle in the corner. A click opens the submenu.
+/// One button for the tools of a submenu. It shows the one that is in use, or was picked last: a click
+/// on the icon picks that tool, and a click on the small triangle in the corner opens the submenu.
 private struct CADGroupButton: View {
 
+    /// What the tooltip calls the group; nil lists the names of its tools.
+    var name: String?
     let items: [CADGroupItem]
 
     @State private var isShowing = false
@@ -93,32 +98,31 @@ private struct CADGroupButton: View {
         items.first { $0.isOn }
     }
 
-    private var shownKind: CADGlyphKind {
-        active?.kind ?? lastPicked ?? items[0].kind
+    private var shown: CADGroupItem {
+        active ?? items.first { $0.kind == lastPicked } ?? items[0]
     }
 
     private var title: String {
-        items.map(\.title).joined(separator: ", ")
+        let tools = items.map(\.title).joined(separator: ", ")
+        guard let name else {
+            return tools
+        }
+        return "\(name): \(tools)"
     }
 
     var body: some View {
-        CADGlyphButton(kind: shownKind, title: title, isOn: active != nil) {
-            isShowing.toggle()
+        CADGlyphButton(kind: shown.kind, title: shown.title, isOn: active != nil) {
+            pick(shown)
         }
+        .help(shown.title)
         .overlay(alignment: .bottomTrailing) {
-            Image(systemName: "arrowtriangle.down.fill")
-                .font(.system(size: 6))
-                .foregroundStyle(.secondary)
-                .padding(2)
-                .allowsHitTesting(false)
+            arrowButton
         }
-        .help(title)
         .instantPopover(isPresented: $isShowing) {
             VStack(alignment: .leading, spacing: 2) {
                 ForEach(items, id: \.kind) { item in
                     CADGroupRow(item: item) {
-                        lastPicked = item.kind
-                        item.pick()
+                        pick(item)
                         isShowing = false
                     }
                 }
@@ -126,6 +130,28 @@ private struct CADGroupButton: View {
             .padding(6)
             .frame(width: 200)
         }
+    }
+
+    /// The triangle, with an area around it that is large enough to click.
+    private var arrowButton: some View {
+        Button {
+            isShowing.toggle()
+        } label: {
+            Image(systemName: "arrowtriangle.down.fill")
+                .font(.system(size: 6))
+                .foregroundStyle(.secondary)
+                .padding(2)
+                .frame(width: 15, height: 15, alignment: .bottomTrailing)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help(title)
+        .accessibilityLabel("Show " + title)
+    }
+
+    private func pick(_ item: CADGroupItem) {
+        lastPicked = item.kind
+        item.pick()
     }
 }
 

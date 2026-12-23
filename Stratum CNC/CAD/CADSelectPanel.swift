@@ -31,8 +31,6 @@ struct CADSelectPanel: View {
             Text(hint)
                 .font(.caption)
                 .foregroundStyle(.secondary)
-
-            CADCursorLabel(readout: model.readout)
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 8)

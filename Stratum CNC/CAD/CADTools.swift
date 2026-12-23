@@ -2,7 +2,7 @@
 //  CADTools.swift
 //  Stratum CNC
 //
-//  The shapes of the 2D CAD title bar and how an arc is clicked, as in the StratumCAD demo.
+//  The shapes and the modify tools of the 2D CAD title bar, as in the StratumCAD demo.
 //  Every shape is sent as its own command: LINE, PLINE, RECTANG, POLYGON, SLOT, GEAR, POINT, CIRCLE,
 //  ARC or SPLINE.
 //
@@ -10,47 +10,11 @@
 import Foundation
 import StratumCAD
 
-enum ArcMode: String, CaseIterable, Identifiable {
-    case threePoints, startCenterEnd, centerStartEnd
-
-    var id: String {
-        rawValue
-    }
-
-    var title: String {
-        switch self {
-        case .threePoints: "3 Points"
-        case .startCenterEnd: "Start, Center, End"
-        case .centerStartEnd: "Center, Start, End"
-        }
-    }
-
-    /// What the click number `index` (0, 1 or 2) sets.
-    func hint(clickIndex index: Int) -> String {
-        let names: [String]
-        switch self {
-        case .threePoints: names = ["the start point", "a point on the arc", "the end point"]
-        case .startCenterEnd: names = ["the start point", "the center", "the end (sets where the arc stops)"]
-        case .centerStartEnd: names = ["the center", "the start point", "the end (sets where the arc stops)"]
-        }
-        return "Click " + names[Swift.min(index, 2)]
-    }
-
-    /// The ARC command for three clicked points.
-    func command(_ points: [SIMD2<Double>]) -> String {
-        let text = points.map { CADText.format($0) }
-        switch self {
-        case .threePoints: return "ARC " + text.joined(separator: " ")
-        case .startCenterEnd: return "ARC \(text[0]) C \(text[1]) \(text[2])"
-        case .centerStartEnd: return "ARC C " + text.joined(separator: " ")
-        }
-    }
-}
-
 /// The shapes that can be drawn with the mouse. Every shape is sent as its own command: LINE, PLINE, RECTANG,
-/// POLYGON, SLOT, GEAR, POINT, CIRCLE, ARC or SPLINE.
+/// POLYGON, SLOT, GEAR, POINT, CIRCLE, ARC or SPLINE. An arc has one tool for each order of its three clicks.
 enum DrawTool: String, CaseIterable, Identifiable {
-    case line, polyline, rectangle, polygon, slot, gear, point, circle, arc, spline
+    case line, polyline, rectangle, polygon, slot, gear, point, circle, spline
+    case arcThreePoints, arcStartCenterEnd, arcCenterStartEnd
 
     var id: String {
         rawValue
@@ -66,7 +30,9 @@ enum DrawTool: String, CaseIterable, Identifiable {
         case .gear: "Gear"
         case .point: "Point"
         case .circle: "Circle"
-        case .arc: "Arc"
+        case .arcThreePoints: "3 Points"
+        case .arcStartCenterEnd: "Start, Center, End"
+        case .arcCenterStartEnd: "Center, Start, End"
         case .spline: "Spline"
         }
     }
@@ -82,7 +48,7 @@ enum DrawTool: String, CaseIterable, Identifiable {
         case .gear: "GEAR"
         case .point: "POINT"
         case .circle: "CIRCLE"
-        case .arc: "ARC"
+        case .arcThreePoints, .arcStartCenterEnd, .arcCenterStartEnd: "ARC"
         case .spline: "SPLINE"
         }
     }
@@ -97,7 +63,7 @@ enum DrawTool: String, CaseIterable, Identifiable {
         case .gear: "gearshape"
         case .point: "smallcircle.filled.circle"
         case .circle: "circle"
-        case .arc: "circle.bottomhalf.filled"
+        case .arcThreePoints, .arcStartCenterEnd, .arcCenterStartEnd: "circle.bottomhalf.filled"
         case .spline: "scribble"
         }
     }
@@ -108,7 +74,15 @@ enum DrawTool: String, CaseIterable, Identifiable {
         case .line, .polyline, .spline: return 0
         case .point, .gear: return 1
         case .rectangle, .polygon, .slot, .circle: return 2
-        case .arc: return 3
+        case .arcThreePoints, .arcStartCenterEnd, .arcCenterStartEnd: return 3
+        }
+    }
+
+    /// True for the three arc tools.
+    var isArc: Bool {
+        switch self {
+        case .arcThreePoints, .arcStartCenterEnd, .arcCenterStartEnd: true
+        default: false
         }
     }
 
@@ -129,7 +103,15 @@ enum DrawTool: String, CaseIterable, Identifiable {
         case (.point, _): "Click the location of the point"
         case (.circle, 0): "Click the center"
         case (.circle, _): "Click a point on the circle (sets the radius)"
-        case (.arc, _): "Pick an arc mode, then click"
+        case (.arcThreePoints, 0): "Click the start point"
+        case (.arcThreePoints, 1): "Click a point on the arc"
+        case (.arcThreePoints, _): "Click the end point"
+        case (.arcStartCenterEnd, 0): "Click the start point"
+        case (.arcStartCenterEnd, 1): "Click the center"
+        case (.arcStartCenterEnd, _): "Click the end (sets where the arc stops)"
+        case (.arcCenterStartEnd, 0): "Click the center"
+        case (.arcCenterStartEnd, 1): "Click the start point"
+        case (.arcCenterStartEnd, _): "Click the end (sets where the arc stops)"
         case (.spline, 0): "Click the first fit point"
         case (.spline, _): "Click the next fit point | Right-click or Return to finish"
         }

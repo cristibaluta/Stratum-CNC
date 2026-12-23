@@ -3,8 +3,9 @@
 //  Stratum CNC
 //
 //  The options of the picked shape tool over the canvas: what to click next, the settings of the
-//  shape (arc mode, slot width, polygon sides, gear module and teeth...) and Finish / Close / Cancel for the shapes that
+//  shape (slot width, polygon sides, gear module and teeth...) and Finish / Close / Cancel for the shapes that
 //  go on until they are finished. Like the demo's drawing panel, without its demo-only controls.
+//  The arc tools have no settings, so they have no panel (see `CADStatusReadout`).
 //
 
 import SwiftUI
@@ -36,15 +37,6 @@ struct CADToolPanel: View {
                 if tool == .polyline {
                     Toggle("Tangent arcs", isOn: $model.polylineArcs)
                         .toggleStyle(.button)
-                }
-                if tool == .arc {
-                    Picker("Arc", selection: $model.arcMode) {
-                        ForEach(ArcMode.allCases) { mode in
-                            Text(mode.title).tag(mode)
-                        }
-                    }
-                    .pickerStyle(.menu)
-                    .fixedSize()
                 }
                 if tool == .slot {
                     Stepper("Width: \(CADText.format(model.slotWidth))", value: $model.slotWidth, in: 1...100)
@@ -94,33 +86,13 @@ struct CADToolPanel: View {
                 }
             }
 
-            Text(tool == .arc
-                 ? model.arcMode.hint(clickIndex: model.pending.count)
-                 : tool.hint(pointCount: model.pending.count))
+            Text(tool.hint(pointCount: model.pending.count))
                 .font(.caption)
                 .foregroundStyle(.secondary)
-
-            CADCursorLabel(readout: model.readout)
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 8)
         .fixedSize()
         .canvasChrome()
-    }
-}
-
-/// The cursor position. Only this view redraws when the mouse moves.
-struct CADCursorLabel: View {
-
-    @ObservedObject var readout: CADCursorReadout
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(readout.text)
-            if let pick = readout.pick {
-                Text(pick)
-            }
-        }
-        .font(.system(.caption, design: .monospaced))
     }
 }

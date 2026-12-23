@@ -4,7 +4,7 @@
 //
 //  The 2D CAD screen: the shared Metal canvas locked in 2D (`CADCanvas`) with the legend at its
 //  bottom-left, where the other canvases have theirs, the options of the picked shape tool at its
-//  top-left and the zoom buttons at its bottom-right. The tools themselves are in the title bar
+//  top-left and the cursor position and zoom buttons at its bottom-right. The tools themselves are in the title bar
 //  (`CADBarItems`). Drag pans, the scroll wheel zooms towards the cursor. The constraints of the drawing
 //  are badges over the canvas (`CADConstraintsOverlay`): click one to select it, Delete to remove it.
 //
@@ -40,8 +40,10 @@ struct CADView: View {
             }
             .overlay(alignment: .topLeading) {
                 if let tool = model.tool {
-                    CADToolPanel(model: model, tool: tool)
-                        .padding(12)
+                    if !tool.isArc {
+                        CADToolPanel(model: model, tool: tool)
+                            .padding(12)
+                    }
                 } else if let constraintTool = model.constraintTool {
                     CADConstraintPanel(model: model, tool: constraintTool)
                         .padding(12)
@@ -59,16 +61,20 @@ struct CADView: View {
                     .padding(12)
             }
             .overlay(alignment: .bottomTrailing) {
-                HStack(spacing: 8) {
-                    Button {
-                        model.resetView()
-                    } label: {
-                        Image(systemName: "scope")
-                    }
-                    .buttonStyle(.bordered)
-                    .help("Center the view on the origin")
+                VStack(alignment: .trailing, spacing: 8) {
+                    CADStatusReadout(model: model)
 
-                    CanvasZoomButton(zoomModel: model.zoomModel)
+                    HStack(spacing: 8) {
+                        Button {
+                            model.resetView()
+                        } label: {
+                            Image(systemName: "scope")
+                        }
+                        .buttonStyle(.bordered)
+                        .help("Center the view on the origin")
+
+                        CanvasZoomButton(zoomModel: model.zoomModel)
+                    }
                 }
                 .padding(12)
             }

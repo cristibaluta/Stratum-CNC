@@ -43,11 +43,7 @@ struct CADConstraintPanel: View {
                     .foregroundStyle(.red)
             }
 
-            HStack(spacing: 12) {
-                CADCursorLabel(readout: model.readout)
-                Spacer(minLength: 0)
-                CADFreedomLabel(model: model)
-            }
+            CADFreedomLabel(model: model)
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 8)
