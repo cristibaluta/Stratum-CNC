@@ -47,12 +47,12 @@ private struct CADToolPicker: View {
             }
             .help("Pan and zoom only")
 
-            ForEach(CADToolPicker.barTools) { tool in
-                CADGlyphButton(kind: tool.glyph, title: tool.title, isOn: model.tool == tool) {
-                    model.tool = tool
-                }
-                .help(tool.title)
-            }
+            button(for: .point)
+
+            CADGroupButton(items: group(CADToolPicker.lineTools))
+
+            button(for: .rectangle)
+            button(for: .circle)
 
             CADGroupButton(name: "Arc", items: group(CADToolPicker.arcTools))
 
@@ -60,10 +60,17 @@ private struct CADToolPicker: View {
         }
     }
 
-    /// The shapes with a button of their own, in the order of the bar.
-    private static let barTools: [DrawTool] = [.point, .line, .rectangle, .circle]
+    /// The tools of each submenu, in the order of its rows.
+    private static let lineTools: [DrawTool] = [.line, .polyline, .spline]
     private static let arcTools: [DrawTool] = [.arcThreePoints, .arcStartCenterEnd, .arcCenterStartEnd]
-    private static let groupedTools: [DrawTool] = [.polyline, .polygon, .gear, .spline, .slot]
+    private static let groupedTools: [DrawTool] = [.polygon, .gear, .slot]
+
+    private func button(for tool: DrawTool) -> some View {
+        CADGlyphButton(kind: tool.glyph, title: tool.title, isOn: model.tool == tool) {
+            model.tool = tool
+        }
+        .help(tool.title)
+    }
 
     private func group(_ tools: [DrawTool]) -> [CADGroupItem] {
         tools.map { tool in
