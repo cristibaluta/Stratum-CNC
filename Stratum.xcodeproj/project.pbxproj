@@ -29,23 +29,23 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
-		560F76AA3052C5A40017EE04 /* Stratum CNC Tests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = "Stratum CNC Tests.xctest"; sourceTree = BUILT_PRODUCTS_DIR; };
+		560F76AA3052C5A40017EE04 /* Stratum Tests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = "Stratum Tests.xctest"; sourceTree = BUILT_PRODUCTS_DIR; };
 		560F76B63053164E0017EE04 /* StratumCAM */ = {isa = PBXFileReference; lastKnownFileType = wrapper; name = StratumCAM; path = ../StratumCAM; sourceTree = SOURCE_ROOT; };
 		566CEBFE30D74DF5000115B5 /* StratumCAD */ = {isa = PBXFileReference; lastKnownFileType = wrapper; name = StratumCAD; path = ../StratumCAD; sourceTree = SOURCE_ROOT; };
 		5691E590309DDF690028FFE5 /* SwiftSTEP */ = {isa = PBXFileReference; lastKnownFileType = wrapper; name = SwiftSTEP; path = ../SwiftSTEP; sourceTree = SOURCE_ROOT; };
-		56CEA04D30356265008167CA /* Stratum CNC.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "Stratum CNC.app"; sourceTree = BUILT_PRODUCTS_DIR; };
+		56CEA04D30356265008167CA /* Stratum.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Stratum.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		6D244741308958F300A01698 /* StratumLink */ = {isa = PBXFileReference; lastKnownFileType = wrapper; name = StratumLink; path = ../StratumLink; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
-		560F76AB3052C5A40017EE04 /* Stratum CNC Tests */ = {
+		560F76AB3052C5A40017EE04 /* Stratum Tests */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
-			path = "Stratum CNC Tests";
+			path = "Stratum Tests";
 			sourceTree = "<group>";
 		};
-		56CEA04F30356265008167CA /* Stratum CNC */ = {
+		56CEA04F30356265008167CA /* Stratum */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
-			path = "Stratum CNC";
+			path = Stratum;
 			sourceTree = "<group>";
 		};
 /* End PBXFileSystemSynchronizedRootGroup section */
@@ -91,8 +91,8 @@
 				5691E590309DDF690028FFE5 /* SwiftSTEP */,
 				6D244741308958F300A01698 /* StratumLink */,
 				560F76B63053164E0017EE04 /* StratumCAM */,
-				56CEA04F30356265008167CA /* Stratum CNC */,
-				560F76AB3052C5A40017EE04 /* Stratum CNC Tests */,
+				56CEA04F30356265008167CA /* Stratum */,
+				560F76AB3052C5A40017EE04 /* Stratum Tests */,
 				560F78F2305336B90017EE04 /* Frameworks */,
 				56CEA04E30356265008167CA /* Products */,
 			);
@@ -101,8 +101,8 @@
 		56CEA04E30356265008167CA /* Products */ = {
 			isa = PBXGroup;
 			children = (
-				56CEA04D30356265008167CA /* Stratum CNC.app */,
-				560F76AA3052C5A40017EE04 /* Stratum CNC Tests.xctest */,
+				56CEA04D30356265008167CA /* Stratum.app */,
+				560F76AA3052C5A40017EE04 /* Stratum Tests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -110,9 +110,9 @@
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
-		560F76A93052C5A40017EE04 /* Stratum CNC Tests */ = {
+		560F76A93052C5A40017EE04 /* Stratum Tests */ = {
 			isa = PBXNativeTarget;
-			buildConfigurationList = 560F76B03052C5A50017EE04 /* Build configuration list for PBXNativeTarget "Stratum CNC Tests" */;
+			buildConfigurationList = 560F76B03052C5A50017EE04 /* Build configuration list for PBXNativeTarget "Stratum Tests" */;
 			buildPhases = (
 				560F76A63052C5A40017EE04 /* Sources */,
 				560F76A73052C5A40017EE04 /* Frameworks */,
@@ -124,18 +124,18 @@
 				560F76AF3052C5A40017EE04 /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
-				560F76AB3052C5A40017EE04 /* Stratum CNC Tests */,
+				560F76AB3052C5A40017EE04 /* Stratum Tests */,
 			);
-			name = "Stratum CNC Tests";
+			name = "Stratum Tests";
 			packageProductDependencies = (
 			);
 			productName = "Stratum CNC Tests";
-			productReference = 560F76AA3052C5A40017EE04 /* Stratum CNC Tests.xctest */;
+			productReference = 560F76AA3052C5A40017EE04 /* Stratum Tests.xctest */;
 			productType = "com.apple.product-type.bundle.unit-test";
 		};
-		56CEA04C30356265008167CA /* Stratum CNC */ = {
+		56CEA04C30356265008167CA /* Stratum */ = {
 			isa = PBXNativeTarget;
-			buildConfigurationList = 56CEA05930356266008167CA /* Build configuration list for PBXNativeTarget "Stratum CNC" */;
+			buildConfigurationList = 56CEA05930356266008167CA /* Build configuration list for PBXNativeTarget "Stratum" */;
 			buildPhases = (
 				56CEA04930356265008167CA /* Sources */,
 				56CEA04A30356265008167CA /* Frameworks */,
@@ -146,9 +146,9 @@
 			dependencies = (
 			);
 			fileSystemSynchronizedGroups = (
-				56CEA04F30356265008167CA /* Stratum CNC */,
+				56CEA04F30356265008167CA /* Stratum */,
 			);
-			name = "Stratum CNC";
+			name = Stratum;
 			packageProductDependencies = (
 				5679E83E303C292E00B08A35 /* PocketSVG */,
 				6D0235C8304D268A004AE6F8 /* SwiftDXF */,
@@ -161,7 +161,7 @@
 				566CEF4530D74E84000115B5 /* StratumCAD */,
 			);
 			productName = "MakeraStudio Lite";
-			productReference = 56CEA04D30356265008167CA /* Stratum CNC.app */;
+			productReference = 56CEA04D30356265008167CA /* Stratum.app */;
 			productType = "com.apple.product-type.application";
 		};
 /* End PBXNativeTarget section */
@@ -184,7 +184,7 @@
 					};
 				};
 			};
-			buildConfigurationList = 56CEA04830356265008167CA /* Build configuration list for PBXProject "Stratum CNC" */;
+			buildConfigurationList = 56CEA04830356265008167CA /* Build configuration list for PBXProject "Stratum" */;
 			developmentRegion = en;
 			hasScannedForEncodings = 0;
 			knownRegions = (
@@ -205,8 +205,8 @@
 			projectDirPath = "";
 			projectRoot = "";
 			targets = (
-				56CEA04C30356265008167CA /* Stratum CNC */,
-				560F76A93052C5A40017EE04 /* Stratum CNC Tests */,
+				56CEA04C30356265008167CA /* Stratum */,
+				560F76A93052C5A40017EE04 /* Stratum Tests */,
 			);
 		};
 /* End PBXProject section */
@@ -248,7 +248,7 @@
 /* Begin PBXTargetDependency section */
 		560F76AF3052C5A40017EE04 /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
-			target = 56CEA04C30356265008167CA /* Stratum CNC */;
+			target = 56CEA04C30356265008167CA /* Stratum */;
 			targetProxy = 560F76AE3052C5A40017EE04 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
@@ -269,7 +269,7 @@
 				SDKROOT = macosx;
 				SWIFT_EMIT_LOC_STRINGS = NO;
 				SWIFT_VERSION = 5.0;
-				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Stratum CNC.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Stratum CNC";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Stratum.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Stratum";
 			};
 			name = Debug;
 		};
@@ -288,7 +288,7 @@
 				SDKROOT = macosx;
 				SWIFT_EMIT_LOC_STRINGS = NO;
 				SWIFT_VERSION = 5.0;
-				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Stratum CNC.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Stratum CNC";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Stratum.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Stratum";
 			};
 			name = Release;
 		};
@@ -414,16 +414,16 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CLANG_ENABLE_MODULES = YES;
-				CODE_SIGN_ENTITLEMENTS = "Stratum-CNC.entitlements";
+				CODE_SIGN_ENTITLEMENTS = Stratum.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = 5NHDC5EV44;
 				ENABLE_HARDENED_RUNTIME = YES;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_FILE = "Stratum-CNC-Info.plist";
+				INFOPLIST_FILE = "Stratum-Info.plist";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.productivity";
-				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "Stratum CNC needs local network access to find and control your Makera CNC machine.";
+				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "Stratum needs local network access to find and control your Makera CNC machine.";
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphoneos*]" = YES;
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphonesimulator*]" = YES;
 				"INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents[sdk=iphoneos*]" = YES;
@@ -439,7 +439,7 @@
 				"LD_RUNPATH_SEARCH_PATHS[sdk=macosx*]" = "@executable_path/../Frameworks";
 				MACOSX_DEPLOYMENT_TARGET = 15.0;
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = "ro.imagin.stratum-cnc";
+				PRODUCT_BUNDLE_IDENTIFIER = ro.imagin.stratum;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				REGISTER_APP_GROUPS = YES;
 				SDKROOT = auto;
@@ -459,16 +459,16 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CLANG_ENABLE_MODULES = YES;
-				CODE_SIGN_ENTITLEMENTS = "Stratum-CNC.entitlements";
+				CODE_SIGN_ENTITLEMENTS = Stratum.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = 5NHDC5EV44;
 				ENABLE_HARDENED_RUNTIME = YES;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_FILE = "Stratum-CNC-Info.plist";
+				INFOPLIST_FILE = "Stratum-Info.plist";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.productivity";
-				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "Stratum CNC needs local network access to find and control your Makera CNC machine.";
+				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "Stratum needs local network access to find and control your Makera CNC machine.";
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphoneos*]" = YES;
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphonesimulator*]" = YES;
 				"INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents[sdk=iphoneos*]" = YES;
@@ -484,7 +484,7 @@
 				"LD_RUNPATH_SEARCH_PATHS[sdk=macosx*]" = "@executable_path/../Frameworks";
 				MACOSX_DEPLOYMENT_TARGET = 15.0;
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = "ro.imagin.stratum-cnc";
+				PRODUCT_BUNDLE_IDENTIFIER = ro.imagin.stratum;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				REGISTER_APP_GROUPS = YES;
 				SDKROOT = auto;
@@ -500,7 +500,7 @@
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
-		560F76B03052C5A50017EE04 /* Build configuration list for PBXNativeTarget "Stratum CNC Tests" */ = {
+		560F76B03052C5A50017EE04 /* Build configuration list for PBXNativeTarget "Stratum Tests" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
 				560F76B13052C5A50017EE04 /* Debug */,
@@ -509,7 +509,7 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
-		56CEA04830356265008167CA /* Build configuration list for PBXProject "Stratum CNC" */ = {
+		56CEA04830356265008167CA /* Build configuration list for PBXProject "Stratum" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
 				56CEA05730356266008167CA /* Debug */,
@@ -518,7 +518,7 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
-		56CEA05930356266008167CA /* Build configuration list for PBXNativeTarget "Stratum CNC" */ = {
+		56CEA05930356266008167CA /* Build configuration list for PBXNativeTarget "Stratum" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
 				56CEA05A30356266008167CA /* Debug */,

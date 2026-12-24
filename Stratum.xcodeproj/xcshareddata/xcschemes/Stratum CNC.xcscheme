@@ -16,9 +16,9 @@
             <BuildableReference
                BuildableIdentifier = "primary"
                BlueprintIdentifier = "56CEA04C30356265008167CA"
-               BuildableName = "Stratum CNC.app"
-               BlueprintName = "Stratum CNC"
-               ReferencedContainer = "container:Stratum CNC.xcodeproj">
+               BuildableName = "Stratum.app"
+               BlueprintName = "Stratum"
+               ReferencedContainer = "container:Stratum.xcodeproj">
             </BuildableReference>
          </BuildActionEntry>
       </BuildActionEntries>
@@ -36,9 +36,9 @@
             <BuildableReference
                BuildableIdentifier = "primary"
                BlueprintIdentifier = "560F76A93052C5A40017EE04"
-               BuildableName = "Stratum CNC Tests.xctest"
-               BlueprintName = "Stratum CNC Tests"
-               ReferencedContainer = "container:Stratum CNC.xcodeproj">
+               BuildableName = "Stratum Tests.xctest"
+               BlueprintName = "Stratum Tests"
+               ReferencedContainer = "container:Stratum.xcodeproj">
             </BuildableReference>
          </TestableReference>
       </Testables>
@@ -58,9 +58,9 @@
          <BuildableReference
             BuildableIdentifier = "primary"
             BlueprintIdentifier = "56CEA04C30356265008167CA"
-            BuildableName = "Stratum CNC.app"
-            BlueprintName = "Stratum CNC"
-            ReferencedContainer = "container:Stratum CNC.xcodeproj">
+            BuildableName = "Stratum.app"
+            BlueprintName = "Stratum"
+            ReferencedContainer = "container:Stratum.xcodeproj">
          </BuildableReference>
       </BuildableProductRunnable>
    </LaunchAction>
@@ -75,9 +75,9 @@
          <BuildableReference
             BuildableIdentifier = "primary"
             BlueprintIdentifier = "56CEA04C30356265008167CA"
-            BuildableName = "Stratum CNC.app"
-            BlueprintName = "Stratum CNC"
-            ReferencedContainer = "container:Stratum CNC.xcodeproj">
+            BuildableName = "Stratum.app"
+            BlueprintName = "Stratum"
+            ReferencedContainer = "container:Stratum.xcodeproj">
          </BuildableReference>
       </BuildableProductRunnable>
    </ProfileAction>
