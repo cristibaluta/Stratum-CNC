@@ -29,7 +29,6 @@ struct CADConstraintPanel: View {
                 Button("Cancel") {
                     model.cancelDrawing()
                 }
-                .keyboardShortcut(.cancelAction)
                 .disabled(model.constraintPicks.isEmpty)
             }
 

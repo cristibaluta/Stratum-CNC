@@ -126,6 +126,9 @@ final class CADModel: ObservableObject {
     /// The shape tool picked in the title bar; nil means the mouse only pans and zooms.
     @Published var tool: DrawTool? {
         didSet {
+            if let oldValue, oldValue != tool {
+                lastTool = .draw(oldValue)
+            }
             if tool != oldValue {
                 cancelDrawing()
             }
@@ -147,6 +150,9 @@ final class CADModel: ObservableObject {
             guard modifyTool != oldValue else {
                 return
             }
+            if let oldValue {
+                lastTool = .modify(oldValue)
+            }
             if modifyTool != nil {
                 tool = nil
                 selecting = false
@@ -161,6 +167,15 @@ final class CADModel: ObservableObject {
             }
         }
     }
+    /// The draw, modify or constraint tool that was in use last, which Escape goes back to from Select.
+    private var lastTool: LastTool?
+
+    private enum LastTool {
+        case draw(DrawTool)
+        case modify(ModifyTool)
+        case constraint(ConstraintTool)
+    }
+
     /// The Select tool: a click on an object selects it, a click on empty space starts a rectangle and the
     /// next click ends it. Left to right is a window, right to left is crossing.
     @Published var selecting = false {
@@ -290,6 +305,9 @@ final class CADModel: ObservableObject {
         didSet {
             guard constraintTool != oldValue else {
                 return
+            }
+            if let oldValue {
+                lastTool = .constraint(oldValue)
             }
             if constraintTool != nil {
                 tool = nil
@@ -975,6 +993,38 @@ final class CADModel: ObservableObject {
             return text
         case .arcCenterStartEnd:
             return "ARC C " + points
+        }
+    }
+
+    /// Escape. The first press drops what is being done (the points of a shape, a selection rectangle,
+    /// the picks of a tool, typed text). With nothing to drop it switches to Select, and from Select back
+    /// to the tool used last.
+    func escape() {
+        if cornerEdit != nil {
+            cancelCornerEdit()
+        } else if isActionInProgress {
+            cancelDrawing()
+            if let constraintTool {
+                updateConstraintHover(constraintTool, at: cursor)
+            }
+        } else if selecting {
+            selectLastTool()
+        } else {
+            selecting = true
+        }
+    }
+
+    private var isActionInProgress: Bool {
+        !pending.isEmpty || modifyInProgress || !constraintPicks.isEmpty || isTypingCommand
+    }
+
+    /// Each of these turns Select off. With no tool used yet, Select stays on.
+    private func selectLastTool() {
+        switch lastTool {
+        case .draw(let last)?: tool = last
+        case .modify(let last)?: modifyTool = last
+        case .constraint(let last)?: constraintTool = last
+        case nil: break
         }
     }
 

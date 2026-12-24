@@ -3,7 +3,7 @@
 //  Stratum CNC
 //
 //  The cursor position at the bottom of the 2D CAD canvas. The arc tools have no options panel, so
-//  what to click next is here too, and so is the Escape key that drops the points clicked so far.
+//  what to click next is here too.
 //
 
 import SwiftUI
@@ -25,22 +25,6 @@ struct CADStatusReadout: View {
         .padding(.vertical, 6)
         .fixedSize()
         .canvasChrome()
-        .background {
-            if model.tool?.isArc == true {
-                cancelShortcut
-            }
-        }
-    }
-
-    /// An invisible button that only carries the shortcut.
-    private var cancelShortcut: some View {
-        Button("Cancel") {
-            model.cancelDrawing()
-        }
-        .keyboardShortcut(.cancelAction)
-        .disabled(model.pending.isEmpty && !model.isTypingCommand)
-        .opacity(0)
-        .accessibilityHidden(true)
     }
 }
 

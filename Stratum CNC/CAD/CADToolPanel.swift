@@ -65,7 +65,6 @@ struct CADToolPanel: View {
                 Button("Cancel") {
                     model.cancelDrawing()
                 }
-                .keyboardShortcut(.cancelAction)
                 .disabled(model.pending.isEmpty && !model.isTypingCommand)
             }
 

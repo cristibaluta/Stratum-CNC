@@ -21,6 +21,9 @@ struct CADView: View {
             .onDeleteCommand {
                 model.deleteSelection()
             }
+            .background {
+                CADEscapeShortcut(model: model)
+            }
             .overlay {
                 CADConstraintsOverlay(model: model)
             }
@@ -85,3 +88,22 @@ struct CADView: View {
         #endif
     }
 }
+
+#if os(macOS)
+/// An invisible button that only carries the Escape key, for every tool (see `CADModel.escape`).
+private struct CADEscapeShortcut: View {
+
+    @ObservedObject var model: CADModel
+
+    var body: some View {
+        Button("Escape") {
+            model.escape()
+        }
+        .keyboardShortcut(.cancelAction)
+        // While a dimension is typed, Escape closes its editor
+        .disabled(model.editingDimension != nil)
+        .opacity(0)
+        .accessibilityHidden(true)
+    }
+}
+#endif

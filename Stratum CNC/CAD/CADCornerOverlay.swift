@@ -76,7 +76,6 @@ struct CADCornerOverlay: View {
                 Button("Cancel") {
                     model.cancelCornerEdit()
                 }
-                .keyboardShortcut(.cancelAction)
                 Button("OK") {
                     Task {
                         await model.applyCornerEdit()

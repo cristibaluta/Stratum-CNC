@@ -54,7 +54,6 @@ struct CADSelectPanel: View {
             Button("Cancel box") {
                 model.cancelDrawing()
             }
-            .keyboardShortcut(.cancelAction)
             .disabled(model.selectCorner == nil)
 
             Button("Clear selection") {
@@ -163,7 +162,6 @@ struct CADSelectPanel: View {
             Button("Cancel") {
                 model.cancelDrawing()
             }
-            .keyboardShortcut(.cancelAction)
             .disabled(!model.modifyInProgress)
         }
     }
