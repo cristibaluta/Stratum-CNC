@@ -102,19 +102,20 @@ struct SplashpageViewV2: View {
                 Divider()
                     .padding(.horizontal, 32)
 
+                // Only this part scrolls; the banner and the buttons stay put.
+                projectsContent
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+//                    .background(Color.primary.opacity(0.045))
+//                    .clipShape(RoundedRectangle(cornerRadius: 14))
+//                    .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Color.stSeparator))
+                    .padding(.horizontal, 32)
+                    .padding(.bottom, 16)
+
                 projectsHeader
                     .padding(.horizontal, 32)
                     .padding(.top, 20)
                     .padding(.bottom, 10)
 
-                // Only this part scrolls; the banner and the buttons stay put.
-                projectsContent
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .background(Color.primary.opacity(0.045))
-                    .clipShape(RoundedRectangle(cornerRadius: 14))
-                    .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Color.stSeparator))
-                    .padding(.horizontal, 32)
-                    .padding(.bottom, 16)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         }
@@ -185,11 +186,12 @@ struct SplashpageViewV2: View {
 
     private var actionRow: some View {
         HStack(spacing: 10) {
+            Spacer()
             newProjectMenu
             openMenu
             librariesMenu
+            controllerMenu
             Spacer()
-//            controllerMenu
         }
     }
 
@@ -209,7 +211,7 @@ struct SplashpageViewV2: View {
                 Label("Try Without a Project", systemImage: "arrow.right.circle")
             }
         } label: {
-            ActionPill(title: "New Project", systemImage: "plus")
+            ActionPill(title: "New Project", systemImage: "plus", tinted: true)
         }
         .pillMenuStyle()
     }
@@ -282,7 +284,7 @@ struct SplashpageViewV2: View {
                 }
             }
         } label: {
-            ActionPill(title: "Controller", systemImage: "dial.medium", tinted: true)
+            ActionPill(title: "Controller", systemImage: "dial.medium", tinted: false)
         }
         .pillMenuStyle()
     }
@@ -301,7 +303,7 @@ struct SplashpageViewV2: View {
 
             Spacer()
 
-            searchField
+//            searchField
 
             Menu {
                 Picker("Sort By", selection: $sort) {
@@ -315,7 +317,7 @@ struct SplashpageViewV2: View {
                     Image(systemName: "chevron.down")
                         .font(.system(size: 9, weight: .semibold))
                 }
-                .font(.system(size: 12))
+                .font(.system(size: 10))
                 .padding(.horizontal, 10)
                 .frame(height: 28)
                 .background(RoundedRectangle(cornerRadius: 8).fill(Color.primary.opacity(0.07)))
@@ -402,7 +404,7 @@ struct SplashpageViewV2: View {
                             }
                         }
                         // Room for the hover outline and shadow, which the scroll view would clip
-                        .padding(16)
+                        .padding(.top, 16)
                     case .list:
                         LazyVStack(spacing: 2) {
                             ForEach(visible) { project in
@@ -418,7 +420,7 @@ struct SplashpageViewV2: View {
                                     .contextMenu { actions(for: project) }
                             }
                         }
-                        .padding(10)
+                        .padding(.top, 10)
                 }
             }
         }
@@ -517,7 +519,7 @@ private struct ActionPill: View {
                 .font(.system(size: 9, weight: .semibold))
                 .opacity(0.7)
         }
-        .foregroundStyle(tinted ? Color.accentColor : Color.primary)
+//        .foregroundStyle(tinted ? Color.accentColor : Color.primary)
         .padding(.horizontal, 14)
         .frame(height: 36)
         .background {
