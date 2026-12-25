@@ -17,7 +17,6 @@ enum ShadedPreviewRasterizer {
     private static let sampling = 2
     /// Empty border around the model, as a fraction of the shorter side.
     private static let marginFraction: Float = 0.06
-    private static let faceColor = SIMD3<Float>(0.70, 0.73, 0.78)
 
     // The view, as unit vectors in model space: from the (+x, -y) side, looking down.
     private static let right = normalized(SIMD3<Float>(1, 1, 0))
@@ -26,7 +25,11 @@ enum ShadedPreviewRasterizer {
     /// From above and a little to the left, so the three visible sides differ in brightness.
     private static let light = normalized(SIMD3<Float>(0.1, -0.5, 0.85))
 
-    /// Premultiplied RGBA rows, top row first, transparent around the model. `vertices` holds
+    /// Halfway between the light and the viewer, for the highlight on curved surfaces.
+    private static let halfway = normalized(light + toViewer)
+
+    /// Premultiplied grey RGBA rows (the card colors them after the stock), top row first,
+    /// transparent around the model. `vertices` holds
     /// three corners per triangle. Nil when there is nothing to draw.
     static func render(_ vertices: [PreviewVertex], width: Int, height: Int) -> [UInt8]? {
         let count = vertices.count - vertices.count % 3
@@ -130,10 +133,11 @@ enum ShadedPreviewRasterizer {
                 guard hits > 0 else {
                     continue
                 }
-                let color = faceColor * (total / samples)
+                // Premultiplied: the samples that missed the model count as black
+                let grey = UInt8(min(max(total / samples, 0), 1) * 255)
                 let index = (row * width + column) * 4
                 for channel in 0..<3 {
-                    pixels[index + channel] = UInt8(min(max(color[channel], 0), 1) * 255)
+                    pixels[index + channel] = grey
                 }
                 pixels[index + 3] = UInt8(hits / samples * 255)
             }
@@ -147,7 +151,14 @@ enum ShadedPreviewRasterizer {
         if dot(n, toViewer) < 0 {
             n = -n
         }
-        return 0.38 + 0.47 * max(dot(n, light), 0) + 0.2 * max(dot(n, toViewer), 0)
+        let diffuse = max(dot(n, light), 0)
+        let facing = max(dot(n, toViewer), 0)
+        var highlight = max(dot(n, halfway), 0)
+        // To the 16th power, for a tight metallic glint
+        for _ in 0..<4 {
+            highlight *= highlight
+        }
+        return 0.36 + 0.5 * diffuse + 0.12 * facing + 0.25 * highlight
     }
 
     private static func dot(_ a: SIMD3<Float>, _ b: SIMD3<Float>) -> Float {

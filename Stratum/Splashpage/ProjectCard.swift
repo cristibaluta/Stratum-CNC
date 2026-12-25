@@ -35,11 +35,11 @@ struct ProjectCard: View {
         VStack(alignment: .leading, spacing: 0) {
 
             // Preview
-            ProjectPreview(image: previewImage, isShaded: isShadedPreview)
+            ProjectPreview(image: previewImage, isShaded: isShadedPreview, material: stockMaterial)
                 .frame(height: 150)
                 .frame(maxWidth: .infinity)
                 .background {
-                    if let c = stockMaterial?.surfaceColor {
+                    if let c = stockMaterial?.previewColor {
                         Color(red: Double(c.x), green: Double(c.y), blue: Double(c.z)).opacity(0.15)
                     } else {
                         Rectangle().fill(.quaternary.opacity(0.5))

@@ -22,6 +22,7 @@ struct AppearanceToggle: View {
         } label: {
             Label(isDarkMode ? "Switch to Light Mode" : "Switch to Dark Mode",
                   systemImage: isDarkMode ? "moon.fill" : "sun.max.fill")
+            .font(.headline)
         }
         .help(isDarkMode ? "Switch to light mode" : "Switch to dark mode")
     }

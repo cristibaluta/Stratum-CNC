@@ -104,9 +104,6 @@ struct SplashpageViewV2: View {
                 // Only this part scrolls; the banner and the buttons stay put.
                 projectsContent
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-//                    .background(Color.primary.opacity(0.045))
-//                    .clipShape(RoundedRectangle(cornerRadius: 14))
-//                    .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Color.stSeparator))
                     .padding(.horizontal, 32)
                     .padding(.bottom, 16)
 
@@ -140,6 +137,7 @@ struct SplashpageViewV2: View {
         .labelStyle(.iconOnly)
         .buttonStyle(.borderless)
         .controlSize(.large)
+        .font(.headline)
         .padding(.horizontal, 8)
         .padding(.vertical, 3)
         .background(.regularMaterial, in: Capsule())
@@ -182,8 +180,8 @@ struct SplashpageViewV2: View {
             Spacer()
             newProjectMenu
             openMenu
-            librariesMenu
             controllerMenu
+            librariesMenu
             Spacer()
         }
     }
@@ -277,7 +275,7 @@ struct SplashpageViewV2: View {
                 }
             }
         } label: {
-            ActionPill(title: "Controller", systemImage: "dial.medium", tinted: false)
+            ActionPill(title: "Machine", systemImage: "dial.medium", tinted: false)
         }
         .pillMenuStyle()
     }
@@ -526,7 +524,6 @@ private struct ActionPill: View {
                 .font(.system(size: 9, weight: .semibold))
                 .opacity(0.7)
         }
-//        .foregroundStyle(tinted ? Color.accentColor : Color.primary)
         .padding(.horizontal, 14)
         .frame(height: 36)
         .background {

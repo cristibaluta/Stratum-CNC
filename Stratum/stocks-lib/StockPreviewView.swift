@@ -114,6 +114,17 @@ extension StockMaterialType {
         let mid = stockTextureKind.palette.mid
         return SIMD4(mid.x, mid.y, mid.z, 1)
     }
+
+    /// The color of the project cards: the grey 3D preview is multiplied by it, so it is the
+    /// palette's `light` tone.
+    var previewColor: SIMD3<Float> {
+        switch self {
+            // A circuit board reads as green, and carbon fiber's own tone is lost on a dark card
+            case .pcb: return SIMD3(0.36, 0.70, 0.50)
+            case .carbon_fiber: return SIMD3(0.46, 0.46, 0.50)
+            default: return stockTextureKind.palette.light
+        }
+    }
 }
 
 private extension SIMD3 where Scalar == Float {

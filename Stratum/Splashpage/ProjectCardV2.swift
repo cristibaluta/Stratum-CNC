@@ -75,7 +75,7 @@ struct ProjectCardV2: View {
                 .frame(height: 150)
                 .frame(maxWidth: .infinity)
                 .background {
-                    if let c = stockMaterial?.surfaceColor {
+                    if let c = stockMaterial?.previewColor {
                         Color(red: Double(c.x), green: Double(c.y), blue: Double(c.z)).opacity(0.15)
                     } else {
                         Rectangle().fill(.quaternary.opacity(0.5))
@@ -137,7 +137,7 @@ struct ProjectCardV2: View {
     @ViewBuilder
     private var preview: some View {
         if let previewImage {
-            ProjectPreview(image: previewImage, isShaded: isShadedPreview)
+            ProjectPreview(image: previewImage, isShaded: isShadedPreview, material: stockMaterial)
                 .padding(8)
         } else {
             Image(systemName: "cube")
@@ -184,7 +184,7 @@ struct ProjectRowV2: View {
         HStack(spacing: 12) {
             Group {
                 if let previewImage {
-                    ProjectPreview(image: previewImage, isShaded: isShadedPreview)
+                    ProjectPreview(image: previewImage, isShaded: isShadedPreview, material: stockMaterial)
                         .padding(4)
                 } else {
                     Image(systemName: "cube")
@@ -194,7 +194,7 @@ struct ProjectRowV2: View {
             }
             .frame(width: 64, height: 44)
             .background {
-                if let c = stockMaterial?.surfaceColor {
+                if let c = stockMaterial?.previewColor {
                     Color(red: Double(c.x), green: Double(c.y), blue: Double(c.z)).opacity(0.15)
                 } else {
                     Rectangle().fill(.quaternary.opacity(0.5))
