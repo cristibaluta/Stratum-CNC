@@ -771,10 +771,6 @@ class MetalRenderer: NSObject {
         guard viewSize.width > 0, viewSize.height > 0, pointSize.width > 0, pointSize.height > 0 else {
             return
         }
-        // Wait for the model: nothing to frame until the roles to fit are on the canvas
-        guard let extents = contentExtents(of: lastObjects) else {
-            return
-        }
         let content = fitContentSize()
         let framedBefore = autoFit?.content ?? 0
 
@@ -789,6 +785,13 @@ class MetalRenderer: NSObject {
                   content > last.content || pointSize != last.size else {
                 return
             }
+        }
+
+        // Walks every vertex of the fitted objects, so only once a fit is really going to happen:
+        // this runs from `draw(in:)`, and doing it first made every orbit/zoom frame pay for it.
+        // Also waits for the model: nothing to frame until the roles to fit are on the canvas.
+        guard let extents = contentExtents(of: lastObjects) else {
+            return
         }
 
         // The model is centred in what the panels over the canvas leave free (`fitInsets`)
@@ -1138,10 +1141,16 @@ extension MetalRenderer: MTKViewDelegate {
     func draw(in view: MTKView) {
 
         let perfStart = PerfLog.now()
+        var fitTime = 0.0
+        var waitTime = 0.0
         defer {
             let took = PerfLog.ms(since: perfStart)
-            if took > 20 {
-                PerfLog.log("canvas", "draw(in:) took \(PerfLog.fmt(took)) (\(renderBatches.count) batches)")
+            if took > 12 {
+                let lineVertices = renderBatches.reduce(0) { $0 + $1.drawVertexCount }
+                let solidVertices = renderBatches.reduce(0) { $0 + $1.solidVertexCount }
+                PerfLog.log("canvas", "draw(in:) took \(PerfLog.fmt(took)): fit \(PerfLog.fmt(fitTime)), "
+                            + "drawable wait \(PerfLog.fmt(waitTime)), \(renderBatches.count) batches, "
+                            + "\(lineVertices) line + \(solidVertices) solid vertices")
             }
         }
         guard view.drawableSize.width > 0, view.drawableSize.height > 0 else {
@@ -1152,11 +1161,18 @@ extension MetalRenderer: MTKViewDelegate {
         pixelScale = view.bounds.width > 0 ? Float(view.drawableSize.width / view.bounds.width) : 1
         let halfHeight = camera.distance * tan(camera.fov * 0.5)
         pixelsPerUnit = halfHeight > 0 ? Float(view.drawableSize.height) / (2 * halfHeight) : 1
+        let fitStart = PerfLog.now()
         attemptInitialFit(viewSize: view.drawableSize,
                           pointSize: view.bounds.size,
                           truePointsPerMM: Float(view.window.map { TrueToLife.pointsPerMM(in: $0) } ?? TrueToLife.fallbackPointsPerMM))
+        fitTime = PerfLog.ms(since: fitStart)
 
-        guard let descriptor = view.currentRenderPassDescriptor,
+        // Blocks here when the GPU is behind and no drawable is free
+        let waitStart = PerfLog.now()
+        let passDescriptor = view.currentRenderPassDescriptor
+        waitTime = PerfLog.ms(since: waitStart)
+
+        guard let descriptor = passDescriptor,
               let commandBuffer = commandQueue.makeCommandBuffer(),
               let renderEncoder = commandBuffer.makeRenderCommandEncoder(descriptor: descriptor) else {
             return
@@ -1179,6 +1195,12 @@ extension MetalRenderer: MTKViewDelegate {
         renderEncoder.endEncoding()
         if let drawable = view.currentDrawable {
             commandBuffer.present(drawable)
+        }
+        commandBuffer.addCompletedHandler { @Sendable buffer in
+            let gpuTime = (buffer.gpuEndTime - buffer.gpuStartTime) * 1000
+            if gpuTime > 12 {
+                PerfLog.log("canvas", "GPU frame took \(PerfLog.fmt(gpuTime))")
+            }
         }
         commandBuffer.commit()
 
