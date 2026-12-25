@@ -55,6 +55,17 @@ struct ProjectPaths {
         projectDirectory.appendingPathComponent("preview.png")
     }
 
+    /// The preview of a 3D model. Only one of the two previews exists at a time.
+    var shadedPreview: URL {
+        projectDirectory.appendingPathComponent("preview-3d.png")
+    }
+
+    var hasPreview: Bool {
+        [preview, shadedPreview].contains {
+            FileManager.default.fileExists(atPath: $0.path)
+        }
+    }
+
     var ncFile: URL {
         projectDirectory.appendingPathComponent("job.nc")
     }

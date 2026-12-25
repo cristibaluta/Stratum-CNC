@@ -31,7 +31,7 @@ struct SplashpageViewV2: View {
     @State private var layout: ProjectLayout = .grid
 
     private let columns = [
-        GridItem(.adaptive(minimum: 200, maximum: 280), spacing: 16, alignment: .top)
+        GridItem(.adaptive(minimum: 240, maximum: 320), spacing: 16, alignment: .top)
     ]
 
     private enum ProjectSort: String, CaseIterable, Identifiable {
@@ -96,8 +96,7 @@ struct SplashpageViewV2: View {
 
                 actionRow
                     .padding(.horizontal, 32)
-                    .padding(.top, 16)
-                    .padding(.bottom, 16)
+                    .padding(.bottom, 32)
 
                 Divider()
                     .padding(.horizontal, 32)
@@ -152,11 +151,12 @@ struct SplashpageViewV2: View {
 
     // MARK: - Banner
 
-    /// The whole banner image (3.2:1) is always visible. Its height follows the window, between
-    /// 170 and 280 pt, so the projects keep their room; on a wide window the image stays centered
+    /// The whole banner image (16:3) is always visible. Its height follows the window, between
+    /// 140 and 168 pt, so the projects keep their room; on a wide window the image stays centered
     /// and its left and right edges fade out instead of ending in a hard cut.
     private func banner(width: CGFloat, windowHeight: CGFloat) -> some View {
-        let height = min(width / 3.2, max(170, windowHeight * 0.36), 280)
+        let aspectRatio: CGFloat = 1600 / 300
+        let height = min(width / aspectRatio, max(140, windowHeight * 0.22), 168)
 
         return Image("StratumBanner")
             .resizable()
@@ -169,13 +169,6 @@ struct SplashpageViewV2: View {
                                        .init(color: .clear, location: 1)],
                                startPoint: .leading,
                                endPoint: .trailing)
-            )
-            .mask(
-                LinearGradient(stops: [.init(color: .black, location: 0),
-                                       .init(color: .black, location: 0.70),
-                                       .init(color: .clear, location: 1)],
-                               startPoint: .top,
-                               endPoint: .bottom)
             )
             .frame(maxWidth: .infinity)
             .frame(height: height)
@@ -393,10 +386,12 @@ struct SplashpageViewV2: View {
                             ForEach(visible) { project in
                                 ProjectCardV2(project: project,
                                               previewImage: projectsStore.previewImage(for: project),
+                                              isShadedPreview: projectsStore.hasShadedPreview(for: project),
                                               stockSummary: projectsStore.stockSummary(for: project),
                                               stockMaterial: projectsStore.stockMaterialType(for: project),
                                               onOpen: { open(project) },
                                               onShowInFinder: { showInFinder(project) },
+                                              onDeletePreview: { deletePreview(project) },
                                               onHide: { hide(project) },
                                               onMoveToTrash: { moveToTrash(project) })
                                     .onTapGesture { open(project) }
@@ -410,10 +405,12 @@ struct SplashpageViewV2: View {
                             ForEach(visible) { project in
                                 ProjectRowV2(project: project,
                                              previewImage: projectsStore.previewImage(for: project),
+                                             isShadedPreview: projectsStore.hasShadedPreview(for: project),
                                              stockSummary: projectsStore.stockSummary(for: project),
                                              stockMaterial: projectsStore.stockMaterialType(for: project),
                                              onOpen: { open(project) },
                                              onShowInFinder: { showInFinder(project) },
+                                             onDeletePreview: { deletePreview(project) },
                                              onHide: { hide(project) },
                                              onMoveToTrash: { moveToTrash(project) })
                                     .onTapGesture { open(project) }
@@ -429,6 +426,7 @@ struct SplashpageViewV2: View {
     private func actions(for project: Project) -> some View {
         ProjectActionsMenu(onOpen: { open(project) },
                            onShowInFinder: { showInFinder(project) },
+                           onDeletePreview: { deletePreview(project) },
                            onHide: { hide(project) },
                            onMoveToTrash: { moveToTrash(project) })
     }
@@ -472,6 +470,15 @@ struct SplashpageViewV2: View {
     private func openController() {
         QuickActionUsage.shared.recordClick(.openController)
         projectsStore.openZombieProject(tab: .controller)
+    }
+
+    /// The picture is drawn again the next time the project is opened.
+    private func deletePreview(_ project: Project) {
+        do {
+            try projectsStore.deletePreview(for: project)
+        } catch {
+            errorMessage = "Couldn't delete the preview of \(project.name): \(error.localizedDescription)"
+        }
     }
 
     /// Takes the project off the list; its folder stays where it is.

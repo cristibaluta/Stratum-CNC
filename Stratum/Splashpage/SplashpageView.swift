@@ -251,6 +251,7 @@ struct SplashpageView: View {
                         ForEach(visibleProjects) { project in
                             ProjectCard(project: project,
                                         previewImage: projectsStore.previewImage(for: project),
+                                        isShadedPreview: projectsStore.hasShadedPreview(for: project),
                                         stockSummary: projectsStore.stockSummary(for: project),
                                         stockMaterial: projectsStore.stockMaterialType(for: project))
                                 .onTapGesture(count: 2) {

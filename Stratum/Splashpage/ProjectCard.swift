@@ -11,6 +11,7 @@ struct ProjectCard: View {
 
     let project: Project
     let previewImage: STImage?
+    var isShadedPreview = false
     /// Material and size of the stock, if the project has one.
     var stockSummary: String? = nil
     /// Material of the project's stock; tints the preview background.
@@ -34,7 +35,7 @@ struct ProjectCard: View {
         VStack(alignment: .leading, spacing: 0) {
 
             // Preview
-            ProjectPreview(image: previewImage)
+            ProjectPreview(image: previewImage, isShaded: isShadedPreview)
                 .frame(height: 150)
                 .frame(maxWidth: .infinity)
                 .background {

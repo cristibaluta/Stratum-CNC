@@ -14,12 +14,14 @@ struct ProjectActionsMenu: View {
 
     let onOpen: () -> Void
     let onShowInFinder: () -> Void
+    let onDeletePreview: () -> Void
     let onHide: () -> Void
     let onMoveToTrash: () -> Void
 
     var body: some View {
         Button("Open", action: onOpen)
         Button("Show in Finder", action: onShowInFinder)
+        Button("Delete Preview", action: onDeletePreview)
         Divider()
         Button("Hide", action: onHide)
         Button("Move to Trash", role: .destructive, action: onMoveToTrash)
@@ -46,10 +48,12 @@ struct ProjectCardV2: View {
 
     let project: Project
     let previewImage: STImage?
+    var isShadedPreview = false
     var stockSummary: String? = nil
     var stockMaterial: StockMaterialType? = nil
     let onOpen: () -> Void
     let onShowInFinder: () -> Void
+    let onDeletePreview: () -> Void
     let onHide: () -> Void
     let onMoveToTrash: () -> Void
 
@@ -133,7 +137,7 @@ struct ProjectCardV2: View {
     @ViewBuilder
     private var preview: some View {
         if let previewImage {
-            ProjectPreview(image: previewImage)
+            ProjectPreview(image: previewImage, isShaded: isShadedPreview)
                 .padding(8)
         } else {
             Image(systemName: "cube")
@@ -146,6 +150,7 @@ struct ProjectCardV2: View {
         Menu {
             ProjectActionsMenu(onOpen: onOpen,
                                onShowInFinder: onShowInFinder,
+                               onDeletePreview: onDeletePreview,
                                onHide: onHide,
                                onMoveToTrash: onMoveToTrash)
         } label: {
@@ -164,10 +169,12 @@ struct ProjectRowV2: View {
 
     let project: Project
     let previewImage: STImage?
+    var isShadedPreview = false
     var stockSummary: String? = nil
     var stockMaterial: StockMaterialType? = nil
     let onOpen: () -> Void
     let onShowInFinder: () -> Void
+    let onDeletePreview: () -> Void
     let onHide: () -> Void
     let onMoveToTrash: () -> Void
 
@@ -177,7 +184,7 @@ struct ProjectRowV2: View {
         HStack(spacing: 12) {
             Group {
                 if let previewImage {
-                    ProjectPreview(image: previewImage)
+                    ProjectPreview(image: previewImage, isShaded: isShadedPreview)
                         .padding(4)
                 } else {
                     Image(systemName: "cube")
@@ -214,6 +221,7 @@ struct ProjectRowV2: View {
             Menu {
                 ProjectActionsMenu(onOpen: onOpen,
                                    onShowInFinder: onShowInFinder,
+                                   onDeletePreview: onDeletePreview,
                                    onHide: onHide,
                                    onMoveToTrash: onMoveToTrash)
             } label: {

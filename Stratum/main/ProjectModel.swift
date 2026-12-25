@@ -153,6 +153,9 @@ class ProjectModel: ObservableObject {
     private static let autosaveInterval: TimeInterval = 30
     private var cancellables = Set<AnyCancellable>()
     private var loadedAssetNames = Set<String>()
+    /// STEP, STL and 2D drawing loads still running; a preview is drawn once all are done.
+    private var pendingPreviewSources = 0
+    private var needsPreview = false
 
     init(project: Project,
          paths: ProjectPaths,
@@ -211,6 +214,8 @@ class ProjectModel: ObservableObject {
         if let unreadableMetadata {
             markUnreadable(paths.projectMetadata, error: unreadableMetadata)
         }
+        // Read before the load, which already counts on it
+        needsPreview = !paths.hasPreview
         loadProjectData()
 
         // Restore the Controller's XY offset, then keep project.json in step
@@ -301,6 +306,44 @@ class ProjectModel: ObservableObject {
         // What the subtitle shows until something is saved in this session: the file's own date.
         lastSavedAt = (try? FileManager.default.attributesOfItem(atPath: paths.projectMetadata.path))?[.modificationDate] as? Date
         hasUnsavedChanges = migrated.didMigrate && !projectFileUnreadable
+
+        drawPreviewIfReady()
+    }
+
+    /// Draws the card's picture again when it was deleted, or never made.
+    func generatePreviewIfMissing() {
+        let hasPreview = (try? withFolderAccess { paths.hasPreview }) ?? true
+        needsPreview = !hasPreview
+        drawPreviewIfReady()
+    }
+
+    private func previewSourceFinished() {
+        pendingPreviewSources -= 1
+        drawPreviewIfReady()
+    }
+
+    /// 3D models are drawn shaded; a project without any shows its 2D objects.
+    private func drawPreviewIfReady() {
+        guard needsPreview, pendingPreviewSources == 0 else {
+            return
+        }
+        needsPreview = false
+
+        let scenes = camModel.stepWorkspace.sources.compactMap {
+            camModel.stepWorkspace.documents[$0.id]
+        }
+        if !scenes.isEmpty {
+            updatePreview(from: scenes)
+            return
+        }
+        // Alignment pins are fixtures, not part of the design
+        let objects = camModel.canvasState.objects.filter {
+            !$0.isParametric
+        }
+        let hasVisibleObjects = objects.contains {
+            $0.isVisible
+        }
+        updatePreview(from: objects, ignoringVisibility: !hasVisibleObjects)
     }
 
     func loadProjectData() {
@@ -320,7 +363,17 @@ class ProjectModel: ObservableObject {
                 }
                 continue
             }
-            if let object = camModel.loadAndParseFileAt(url, restoring: asset.objects) {
+            // An STL loads in the background, like a STEP file
+            let isSTL = url.pathExtension.lowercased() == "stl"
+            if isSTL {
+                pendingPreviewSources += 1
+            }
+            let onFinished: @MainActor () -> Void = { [weak self] in
+                if isSTL {
+                    self?.previewSourceFinished()
+                }
+            }
+            if let object = camModel.loadAndParseFileAt(url, restoring: asset.objects, onSTEPFinished: onFinished) {
                 loadedAssetNames.insert(asset.name)
                 if asset.objects == nil, let transform = asset.transform {
                     camModel.canvasState.restoreTransform(transform, objectID: object.id)
@@ -367,8 +420,10 @@ class ProjectModel: ObservableObject {
         camModel.ensureDefaultSetups()
 
         // 4. The 2D CAD drawing, with its history. It is replayed, so it arrives a moment later.
+        pendingPreviewSources += 1
         Task {
             await loadCADDrawing()
+            previewSourceFinished()
         }
     }
 
@@ -540,12 +595,14 @@ class ProjectModel: ObservableObject {
         if let states = projectData.assets?.first(where: { $0.name == asset.name })?.stepBodies ?? asset.stepBodies {
             camModel.stepWorkspace.restoreBodyStates(states, for: id)
         }
+        pendingPreviewSources += 1
         camModel.loadAndParseFileAt(paths.assetsDirectory.appendingPathComponent(asset.name), stepImportID: id,
                                    onSTEPFinished: { [weak self] in
             // Also called when the load failed or was cancelled, then there is no scene
-            if generatePreview, let geometry = self?.camModel.stepWorkspace.documents[id]?.arrangedGeometry {
-                self?.updatePreview(from: geometry)
+            if generatePreview, let scene = self?.camModel.stepWorkspace.documents[id] {
+                self?.updatePreview(from: [scene])
             }
+            self?.previewSourceFinished()
             endAccess()
         })
     }
@@ -595,24 +652,41 @@ class ProjectModel: ObservableObject {
         writePreview(data)
     }
 
-    /// Draws an imported STEP model (its edges, isometric) into `preview.png`. Called when the
-    /// model has finished loading. Big models have many edges, so the drawing is off the main thread.
-    func updatePreview(from geometry: STEPDisplayGeometry) {
+    /// Draws 3D models, shaded and isometric, into `preview-3d.png`. Called when they have finished
+    /// loading. Big models have many triangles, so the drawing is off the main thread.
+    func updatePreview(from scenes: [STEPDocumentScene]) {
+        let triangles = scenes.flatMap { $0.arrangedTriangles }
+        // A model that couldn't be tessellated has no faces: its edges are drawn instead
+        let geometries = scenes.map { $0.arrangedGeometry }
+
         Task { [weak self] in
-            let data = await Task.detached(priority: .utility) {
-                ProjectPreviewRenderer.pngData(forSTEP: geometry)
+            let picture = await Task.detached(priority: .utility) { () -> (data: Data, isShaded: Bool)? in
+                if let data = ProjectPreviewRenderer.pngData(forTriangles: triangles) {
+                    return (data: data, isShaded: true)
+                }
+                guard let first = geometries.first else {
+                    return nil
+                }
+                let merged = STEPDisplayGeometry(origin: first.origin, bodies: geometries.flatMap { $0.bodies })
+                return ProjectPreviewRenderer.pngData(forSTEP: merged).map { (data: $0, isShaded: false) }
             }.value
-            guard let data else {
+            guard let picture else {
                 return
             }
-            self?.writePreview(data)
+            self?.writePreview(picture.data, isShaded: picture.isShaded)
         }
     }
 
-    private func writePreview(_ data: Data) {
+    /// Writes one preview file and removes the other, so the card never shows an old picture.
+    private func writePreview(_ data: Data, isShaded: Bool = false) {
         do {
             try withFolderAccess {
-                try data.write(to: paths.preview, options: .atomic)
+                let url = isShaded ? paths.shadedPreview : paths.preview
+                let other = isShaded ? paths.preview : paths.shadedPreview
+                try data.write(to: url, options: .atomic)
+                if FileManager.default.fileExists(atPath: other.path) {
+                    try FileManager.default.removeItem(at: other)
+                }
             }
         } catch {
             print("Failed to write preview: \(error)")

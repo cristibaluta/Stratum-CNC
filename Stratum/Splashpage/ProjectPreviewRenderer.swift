@@ -61,6 +61,25 @@ enum ProjectPreviewRenderer {
         }
     }
 
+    /// The PNG of a 3D model: its faces, lit and seen from the same side as `pngData(forSTEP:)`,
+    /// with no edges. Nil when there are no faces. Safe to call off the main thread.
+    static func pngData(forTriangles vertices: [PreviewVertex]) -> Data? {
+        let width = Int(imageSize.width)
+        let height = Int(imageSize.height)
+
+        guard let pixels = ShadedPreviewRasterizer.render(vertices, width: width, height: height),
+              let provider = CGDataProvider(data: Data(pixels) as CFData),
+              let image = CGImage(width: width, height: height,
+                                  bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: width * 4,
+                                  space: CGColorSpaceCreateDeviceRGB(),
+                                  bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue),
+                                  provider: provider, decode: nil,
+                                  shouldInterpolate: true, intent: .defaultIntent) else {
+            return nil
+        }
+        return pngData(from: image)
+    }
+
     /// The PNG of a STEP model: its edges seen from the front right, above (isometric), so a
     /// part reads as a part and not as the rectangle its top makes. Nil when it has no edges.
     /// Heavy for big models, so it is safe to call off the main thread.
@@ -156,6 +175,10 @@ enum ProjectPreviewRenderer {
             return nil
         }
 
+        return pngData(from: image)
+    }
+
+    private static func pngData(from image: CGImage) -> Data? {
         #if os(macOS)
         return NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])
         #else

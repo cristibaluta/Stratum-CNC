@@ -236,6 +236,25 @@ final class STEPDocumentScene: ObservableObject, Identifiable {
         })
     }
 
+    /// The faces of every body where it sits on the canvas, three corners per triangle, for the
+    /// project's preview picture. Empty when nothing could be tessellated.
+    var arrangedTriangles: [PreviewVertex] {
+        var vertices: [PreviewVertex] = []
+        for body in content.geometry.bodies {
+            guard let mesh = content.surfaces.mesh(for: body.id) else {
+                continue
+            }
+            let placement = content.placement(of: body.id)
+            let offset = position(of: body.id)
+            vertices.reserveCapacity(vertices.count + mesh.indices.count)
+            for meshIndex in mesh.indices {
+                vertices.append(PreviewVertex(position: placement.point(mesh.positions[Int(meshIndex)]) + offset,
+                                              normal: placement.direction(mesh.normals[Int(meshIndex)])))
+            }
+        }
+        return vertices
+    }
+
     /// Rebuilds the drawn objects: of one body, or of all of them. The bodies keep their order, so
     /// `baseObjects[i]` and `solidObjects[i]` stay those of `content.geometry.bodies[i]`.
     private func rebuildObjects(only body: STEP.BodyID? = nil) {

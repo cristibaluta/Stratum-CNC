@@ -351,6 +351,7 @@ final class ProjectsStore: ObservableObject {
         // The same folder in two models would overwrite each other's saves: bring that window
         // forward instead. `openWindow(value:)` with a value that is already open does that.
         if let existing = sessions.values.first(where: { !$0.isScratch && $0.project.id == project.id }) {
+            existing.model.generatePreviewIfMissing()
             windowActions.showProject(existing.id)
             return
         }
@@ -804,8 +805,32 @@ final class ProjectsStore: ObservableObject {
     /// an external folder can't be read once access is released.
     func previewImage(for project: Project) -> STImage? {
         withAccess(to: project) { paths in
-            (try? Data(contentsOf: paths.preview)).flatMap { STImage(data: $0) }
+            let data = (try? Data(contentsOf: paths.shadedPreview)) ?? (try? Data(contentsOf: paths.preview))
+            return data.flatMap { STImage(data: $0) }
         } ?? nil
+    }
+
+    /// The preview is a shaded 3D picture, shown in its own colors.
+    func hasShadedPreview(for project: Project) -> Bool {
+        withAccess(to: project) { paths in
+            FileManager.default.fileExists(atPath: paths.shadedPreview.path)
+        } ?? false
+    }
+
+    /// Removes the card's picture. `ProjectModel` draws a new one when the project is next opened.
+    func deletePreview(for project: Project) throws {
+        // Publishes a change, so the grid reads the previews again
+        defer {
+            objectWillChange.send()
+        }
+        let removed: Void? = try withAccess(to: project) { paths in
+            for url in [paths.preview, paths.shadedPreview] where FileManager.default.fileExists(atPath: url.path) {
+                try FileManager.default.removeItem(at: url)
+            }
+        }
+        if removed == nil {
+            throw ProjectError.projectFolderMissing
+        }
     }
 
     /// The project's first stock, read from its own file: the first of `stocks`, or the root `stock`

@@ -130,8 +130,18 @@ struct CAMView: View {
                         if ProjectModel.isSTEPAsset(asset.name) {
                             try projectModel.loadSTEPAsset(asset, generatePreview: true)
                         } else {
-                            camModel.loadAndParseFileAt(projectModel.paths.assetsDirectory.appendingPathComponent(asset.name))
-                            projectModel.updatePreview(from: camModel.canvasState.objects)
+                            let url = projectModel.paths.assetsDirectory.appendingPathComponent(asset.name)
+                            if url.pathExtension.lowercased() == "stl" {
+                                camModel.loadAndParseFileAt(url, onSTEPFinished: {
+                                    let scenes = camModel.stepWorkspace.sources.compactMap {
+                                        camModel.stepWorkspace.documents[$0.id]
+                                    }
+                                    projectModel.updatePreview(from: scenes)
+                                })
+                            } else {
+                                camModel.loadAndParseFileAt(url)
+                                projectModel.updatePreview(from: camModel.canvasState.objects)
+                            }
                         }
                     } catch {
                         fileError = String(describing: error)
